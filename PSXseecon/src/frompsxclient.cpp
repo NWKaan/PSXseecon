@@ -255,7 +255,7 @@ namespace {
   }
 
   const std::set<uint32_t> l_VirtualQhvars{
-    134U, 169U, 183U, 267U, 268U, 269U, 270U, 275U, 276U, 277U, 278U, 279U, 413U
+    134U, 169U, 183U, 267U, 268U, 269U, 270U, 275U, 276U, 277U, 278U, 279U, 397U, 413U
   };
 
   [[nodiscard]] auto lf_isVirtualQhvar(const uint32_t n) {
