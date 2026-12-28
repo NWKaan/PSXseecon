@@ -201,7 +201,7 @@ namespace {
     });
 
     Qi175Needed_ = QiCallFr_ || anyRegistered({
-      Qcode::Qi106, Qcode::Qi107, Qcode::Qi109,
+      Qcode::Qi106, Qcode::Qi107, Qcode::Qi108, Qcode::Qi109,
       Qcode::Qi98, Qcode::Qi99, Qcode::Qi100, Qcode::Qi101,
       Qcode::Qi102, Qcode::Qi103, Qcode::Qi104
     });
