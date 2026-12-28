@@ -298,20 +298,19 @@ namespace {
       return;
     }
 
-    if (type == 's') {
-      const auto num = static_cast<uint32_t>(str2int32(msg.substr(2, separator - 2)));
-      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
-        g_log.line(kRecv + msg);
-      }
-      decodeQs(static_cast<Qcode>(num), msg.substr(valueStart));
-      return;
-    }
-
     const auto num = lf_fromChars<uint32_t>(std::string_view(msg).substr(2, separator - 2));
     if (!num) {
       return;
     }
-    if (type == 'h') {
+    if (type == 's') {
+      if (*num >= gf_qcodeNumber(Qcode::QsSIZE, Qcode::Qs0)) {
+        return;
+      }
+      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(*num)) {
+        g_log.line(kRecv + msg);
+      }
+      decodeQs(static_cast<Qcode>(*num), msg.substr(valueStart));
+    } else if (type == 'h') {
       if (*num >= gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)) {
         return;
       }
