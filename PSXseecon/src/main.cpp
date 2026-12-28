@@ -47,9 +47,6 @@ namespace nwk {
 
     QcodeVector l_CduVar;
 
-    QcodeValueData l_ifr_val{ Qcode::QCODE_DUMMY_END, 0 };
-    DeltaColVal l_dc_val{ Qcode::QCODE_DUMMY_END,{} };
-
     auto lf_getVarptr(const Qcode q) -> SharedVarPtr {
       SharedVarPtr r{ nullptr };
       if (l_varpoolPtr) {
@@ -167,12 +164,12 @@ namespace nwk {
         if (fiveHz) {
           std::ranges::for_each(std::as_const(l_infovars), [](auto const p) -> auto {(*p).check(); });
         }
-        if (gf_getIFRData(l_ifr_val)) { // only one rotary value per tick
-          (*l_toPSXPtr).writeToBuffer(l_ifr_val);
+        if (const auto rotary = gf_getIFRData()) { // only one rotary value per tick
+          l_toPSXPtr->writeToBuffer(*rotary);
         }
-        if (gf_getDCVData(l_dc_val)) {  // only one collection of rotary values per tick
-          g_str[static_cast<uint32_t>(l_dc_val.qcode)] = l_dc_val.val;
-          (*l_toPSXPtr).writeToBuffer(l_dc_val.qcode);
+        if (auto collection = gf_getDCVData()) {  // only one collection of rotary values per tick
+          g_str[gf_qcodeIndex(collection->qcode)] = std::move(collection->val);
+          l_toPSXPtr->writeToBuffer(collection->qcode);
         }
         (*l_toPSXPtr).flushBuffer();
         (*l_toSIOCPtr).flushBuffer();

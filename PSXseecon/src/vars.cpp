@@ -87,31 +87,29 @@ namespace nwk {
 		l_InfiniteRotaryQueue_.push(std::move(e));
 	}
 
-	auto gf_getIFRData(QcodeValueData& e) -> bool {
-		auto b{false};
+	auto gf_getIFRData() -> std::optional<QcodeValueData> {
 		const std::lock_guard mut(if_mutex);
-		if (!l_InfiniteRotaryQueue_.empty()) {
-			e = l_InfiniteRotaryQueue_.front();
-			l_InfiniteRotaryQueue_.pop();
-			b = true;
+		if (l_InfiniteRotaryQueue_.empty()) {
+			return std::nullopt;
 		}
-		return b;
+		auto update = l_InfiniteRotaryQueue_.front();
+		l_InfiniteRotaryQueue_.pop();
+		return update;
 	}
 
-	auto lf_putDCVInQueue(const DeltaColVal& e) {
+	auto lf_putDCVInQueue(DeltaColVal e) {
 		const std::lock_guard mut(dc_mutex);
-		l_DeltaCollectionQueue_.push(e);
+		l_DeltaCollectionQueue_.push(std::move(e));
 	}
 
-	auto gf_getDCVData(DeltaColVal& e) -> bool {
-		auto b{false};
+	auto gf_getDCVData() -> std::optional<DeltaColVal> {
 		const std::lock_guard mut(dc_mutex);
-		if (!l_DeltaCollectionQueue_.empty()) {
-			e = l_DeltaCollectionQueue_.front();
-			l_DeltaCollectionQueue_.pop();
-			b = true;
+		if (l_DeltaCollectionQueue_.empty()) {
+			return std::nullopt;
 		}
-		return b;
+		auto update = std::move(l_DeltaCollectionQueue_.front());
+		l_DeltaCollectionQueue_.pop();
+		return update;
 	}
 
 	auto updateOCCduKeys(const CDUArray& codes) noexcept -> void {
@@ -772,7 +770,7 @@ namespace nwk {
 			s.pop_back();
 		}
 		std::ranges::for_each(elements_, [](auto& e) -> auto {e = 0; });
-		lf_putDCVInQueue(DeltaColVal{ qcode_, s });
+		lf_putDCVInQueue(DeltaColVal{ qcode_, std::move(s) });
 	}
 
 
@@ -789,7 +787,7 @@ namespace nwk {
       s = std::format("0;{};0", elements_[0]);
     }
     elements_[0] = 0;
-    lf_putDCVInQueue(DeltaColVal{qcode_, s});
+    lf_putDCVInQueue(DeltaColVal{qcode_, std::move(s)});
   }
 
 

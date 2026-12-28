@@ -72,7 +72,7 @@ namespace nwk {
 
 	auto updateOCCduKeys(const CDUArray& codes) noexcept -> void;
 
-	auto gf_getIFRData(QcodeValueData& e) -> bool;
+	auto gf_getIFRData() -> std::optional<QcodeValueData>;
 
 	enum class LCR : uint32_t {
 		left, center, right
@@ -90,7 +90,7 @@ namespace nwk {
 		std::string val;
 	};
 
-	auto gf_getDCVData(DeltaColVal& e) -> bool;
+	auto gf_getDCVData() -> std::optional<DeltaColVal>;
 
 	class ControlVar : public Var {
 	public:
