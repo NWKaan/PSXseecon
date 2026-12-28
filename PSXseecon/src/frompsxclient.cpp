@@ -87,6 +87,11 @@ namespace {
       return std::ranges::any_of(codes, isRegistered);
     };
 
+    const auto anyRegisteredInRange = [&registeredvars](Qcode first, Qcode last) {
+      const auto it = registeredvars.lower_bound(first);
+      return it != registeredvars.end() && *it <= last;
+    };
+
     Qs106_ = anyRegistered({
       Qcode::Qi92,
       Qcode::L_ActVHFL, Qcode::L_StbVHFL,
@@ -142,8 +147,7 @@ namespace {
 
     for (size_t i = 0; i < weatherZones.size(); ++i) {
       const auto [first, last] = weatherZones[i];
-      const auto it = registeredvars.lower_bound(first);
-      weatherZoneRegistered_[i] = it != registeredvars.end() && *it <= last;
+      weatherZoneRegistered_[i] = anyRegisteredInRange(first, last);
     }
 
     Qs357_0_ = isRegistered(Qcode::ToeBrakeLeft);
@@ -191,21 +195,9 @@ namespace {
     Qs459_ = anyRegistered({Qcode::RcpCa, Qcode::RcpCs});
     Qs460_ = anyRegistered({Qcode::RcpRa, Qcode::RcpRs});
 
-    QiCallFr_ = anyRegistered({
-      Qcode::CallFrVhfL_L, Qcode::CallFrVhfL_C, Qcode::CallFrVhfL_R,
-      Qcode::CallFrVhfC_L, Qcode::CallFrVhfC_C, Qcode::CallFrVhfC_R,
-      Qcode::CallFrVhfR_L, Qcode::CallFrVhfR_C, Qcode::CallFrVhfR_R,
-      Qcode::CallFrIntph_L, Qcode::CallFrIntph_C, Qcode::CallFrIntph_R,
-      Qcode::CallFrCabin_L, Qcode::CallFrCabin_C, Qcode::CallFrCabin_R,
-      Qcode::CallFrHfL_L, Qcode::CallFrHfL_C, Qcode::CallFrHfL_R,
-      Qcode::CallFrHfR_L, Qcode::CallFrHfR_C, Qcode::CallFrHfR_R
-    });
-
-    Qi175Needed_ = QiCallFr_ || anyRegistered({
-      Qcode::Qi106, Qcode::Qi107, Qcode::Qi108, Qcode::Qi109,
-      Qcode::Qi98, Qcode::Qi99, Qcode::Qi100, Qcode::Qi101,
-      Qcode::Qi102, Qcode::Qi103, Qcode::Qi104
-    });
+    QiCallFr_ = anyRegisteredInRange(Qcode::CallFrVhfL_L, Qcode::CallFrHfR_R);
+    Qi175Needed_ = QiCallFr_ || anyRegisteredInRange(Qcode::Qi98, Qcode::Qi104) ||
+                   anyRegisteredInRange(Qcode::Qi106, Qcode::Qi109);
 
     AutobrVirtual_ = isRegistered(Qcode::AutobrVirtual);
     GearLockOvrdVirtual_ = isRegistered(Qcode::GearLockOvrdVirtual);
