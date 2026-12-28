@@ -9,7 +9,7 @@
 //
 
 namespace nwk {
-  inline const VersionData gkCurrentVersion{ VER_FILEVERSION_STR };
+	inline const VersionData gkCurrentVersion{ VER_FILEVERSION_STR };
 
 	auto gf_getCfgData() -> void;
 
@@ -24,7 +24,7 @@ namespace nwk {
 		g_CfgInvertDeltaStbyIasBug3, g_CfgInvertAbsStbyIasBug1, g_CfgInvertAbsStbyIasBug2, g_CfgInvertAbsStbyIasBug3, g_CfgInvertEcpMinsCp,
 		g_CfgInvertEcpBaroCp, g_CfgInvertEcpMinsFo, g_CfgInvertEcpBaroFo, g_CfgInvertMcpTurnSpd, g_CfgInvertMcpTurnHdg, g_CfgInvertMcpTurnVs,
 		g_CfgInvertMcpTurnAlt, g_CfgInvertTurnStbyBaro, g_CfgMONITOR_PSX_IN_Qh, g_CfgMONITOR_PSX_IN_Qi, g_CfgMONITOR_PSX_IN_Qs, g_CfgMONITOR_PSX_IN_NONQ,
-		g_CfgMONITOR_PSX_OUT, g_CfgMONITOR_SIOC_IN, g_CfgMONITOR_SIOC_OUT, g_cfgEngStartersDominant, g_cfgPTTSwitchesDominant,
+		g_CfgMONITOR_PSX_OUT, g_CfgMONITOR_SIOC_IN, g_CfgMONITOR_SIOC_OUT, g_cfgDominance, g_cfgEngStartersDominant, g_cfgPTTSwitchesDominant,
 		g_cfgAutobrakesDominant, g_cfgParkBrkLevDominant,	
     g_cfgFireEng1Dominant, g_cfgFireEng2Dominant, g_cfgFireEng3Dominant, g_cfgFireEng4Dominant, g_cfgFireApuDominant,
 		g_cfgGearLockOverrideDominant, g_CfgDualRCPLeft, g_CfgDualRCPCenter, g_CfgDualRCPRight, g_CfgSquawkAsInt;

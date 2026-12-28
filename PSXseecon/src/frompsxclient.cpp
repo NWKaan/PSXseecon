@@ -1712,7 +1712,7 @@ namespace {
     }
     if (ptr) {  // are we using this var?
       if (isQh) {
-        if (lf_dominanceWanted(e.qcode)) {
+        if (*g_cfgDominance && lf_dominanceWanted(e.qcode)) {
           (*ptr).act();  // re-send, momentary action switches too, except for the keyboard vars above
         }
       } else {  // Qi or Qs exp
