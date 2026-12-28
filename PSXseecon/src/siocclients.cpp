@@ -142,6 +142,10 @@ namespace nwk {
 					pendingVar = static_cast<Qcode>(*number);
 				} else {
 					const auto value = str2int32(token);
+					const auto index = gf_qcodeIndex(*pendingVar);
+					if (!varpool_[index]) {
+						throw std::runtime_error(std::format("unregistered SIOC variable {}", index));
+					}
 					writeToBuffer({*pendingVar, value});
 					pendingVar.reset();
 				}
