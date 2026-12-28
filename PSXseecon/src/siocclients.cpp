@@ -42,9 +42,9 @@ namespace nwk {
 	auto ToSiocClient::sendInicio(QcodeSet const& registeredvars) -> void {
 		std::string inicio;
 		for (auto qcode : registeredvars) {
-			inicio += gf_Qcode2Str(qcode) + gkColonStr;
+			inicio += gf_Qcode2Str(qcode) + ":";
 			if (inicio.size() > kMaxBytesToSIOC) {
-				sendData(kArnInicio + inicio + gkCrLfStr);
+				sendData(kArnInicio + inicio + "\r\n");
 				if (*g_CfgMONITOR_SIOC_OUT) {
 					g_log.line(kSendS + kArnInicio + inicio);
 				}
@@ -52,7 +52,7 @@ namespace nwk {
 			}
 		}
 		if (!inicio.empty()) {
-			sendData(kArnInicio + inicio + gkCrLfStr);
+			sendData(kArnInicio + inicio + "\r\n");
 			if (*g_CfgMONITOR_SIOC_OUT) {
 				g_log.line(kSendS + kArnInicio + inicio);
 			}
@@ -62,7 +62,7 @@ namespace nwk {
 
 	auto ToSiocClient::endOfFlush() -> void {
 		if (!flushbuf_.empty()) {
-			sendData(kArnResp + flushbuf_ + gkCrLfStr);
+			sendData(kArnResp + flushbuf_ + "\r\n");
 			if (*g_CfgMONITOR_SIOC_OUT) {
 				g_log.line(kSendS + kArnResp + flushbuf_);
 			}
@@ -71,7 +71,7 @@ namespace nwk {
 	}
 
 	auto ToSiocClient::exit() -> void {
-		sendData(kArnFin + gkCrLfStr);
+		sendData(kArnFin + "\r\n");
 		if (*g_CfgMONITOR_SIOC_OUT) {
 			g_log.line("Fin sent to SIOC"s);
 		}
@@ -128,7 +128,7 @@ namespace nwk {
 					throw FinReceivedException();
 				}
 				if (token == kVivo) {
-					(*toTCPIPClientPtr_).sendData(kArnkVivo + gkCrLfStr);
+					(*toTCPIPClientPtr_).sendData(kArnkVivo + "\r\n");
 					// continue with this line, because Vivo and Resp can be in one message
 				} else if (token == kResp || token == kArn) {
 					// just eat it up, continue  ...
@@ -145,7 +145,7 @@ namespace nwk {
 			UNREFERENCED_PARAMETER(e);
 			throw;  // re-throw,  main will handle this
 		} catch (const std::exception& e) {
-			throw std::runtime_error("From SIOC: "s + line + gkCommaStr + gkSpaceStr + e.what() + gkNewLineStr);  // re-throw, main will handle this
+			throw std::runtime_error("From SIOC: "s + line + ", " + e.what() + "\n");  // re-throw, main will handle this
 		}
 	}
 } // namespace nwk

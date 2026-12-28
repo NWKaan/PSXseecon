@@ -13,7 +13,7 @@ namespace nwk {
 	}
 
 	auto gf_updateCfgPar(std::string const& arg, std::string const& value) -> void {
-		const auto newPar{ arg + gkEqualStr + value };
+		const auto newPar{ arg + "=" + value };
 		g_log.line(newPar);
 
 		if (TxtFileReader t; t.openFile(gkProductNameCfgPath)) {

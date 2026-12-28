@@ -28,7 +28,7 @@ namespace nwk {
 
 		StringPar hostaddress = { {}, "IOCP_HOSTADDRESS" };
 		Uint16Par port = { 0, "IOCP_port" };
-		StringPar configfile = { {gkQuestionmarkStr}, "CONFIG_FILE" };
+		StringPar configfile = { {"?"}, "CONFIG_FILE" };
 	};
 
 	using SiocParametersPtr = std::shared_ptr<SiocParameters>;

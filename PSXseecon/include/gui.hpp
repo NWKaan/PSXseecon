@@ -41,10 +41,7 @@ namespace nwk {
 		static constexpr uint32_t kCDUNumScreenChars{ 24U };
 		static constexpr uint32_t kBlankScreen{ 98U };
 		static constexpr uint32_t kWriteScreen{ 99U };
-		const std::string k24Plus = "++++++++++++++++++++++++";
-		const std::string k24Min = "------------------------";
-		const std::string k24Empty = "                        ";
-		const std::string k48Empty = k24Empty + k24Plus;
+		const std::string kBlankCduLine = std::string(kCDUNumScreenChars, ' ') + std::string(kCDUNumScreenChars, '+');
 
 		auto writePSX() -> void;
 		auto selectFont(const bool big) noexcept -> void;  // true = big, false = small

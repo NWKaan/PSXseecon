@@ -304,17 +304,17 @@ namespace nwk {
       SiocIniFileReader sio(t);
       auto sioptr{ lf_get(sio, t / std::filesystem::path(kSiociniStr)) };
       if ((!cfgptr) && (!sioptr)) {
-        throw UserErrorException(11, kSiociniStr + " and "s + gkProductNameCfgStr + " not found"s);
+        throw UserErrorException(11, kSiociniStr + " and "s + gkProductNameCfgPath.string() + " not found"s);
       }
       if (!cfgptr) {
         lf_complete(*sioptr, kSiociniStr);
         result = sioptr;
       } else if (!sioptr) {
-        lf_complete(*cfgptr, gkProductNameCfgStr);
+        lf_complete(*cfgptr, gkProductNameCfgPath.string());
         result = cfgptr;
       } else {
         lf_merge(*cfgptr, *sioptr);
-        const std::string mergestring{ "merge of "s + kSiociniStr + " and  "s + gkProductNameCfgStr };
+        const std::string mergestring{ "merge of "s + kSiociniStr + " and  "s + gkProductNameCfgPath.string() };
         lf_complete(*cfgptr, mergestring);
         result = cfgptr;
       }

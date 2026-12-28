@@ -70,13 +70,12 @@ namespace nwk {
 	// #todo, als Learner geen version check uitvoert komt er een sys err failed to create the socket. !!!!!!!!!!!!!!!!!!!!
 
 	auto lf_getVersionStringFromInternet() -> std::string{
-		const auto me{ "lf_getVersionStringFromInternet"s };
 		std::string version{};
 
 		// {"dev":"","major":32,"minor":0,"patch":0}
 
 		try {
-			if (const HINTERNET hInet{ InternetOpen(utf8_to_wide(me).c_str(), INTERNET_OPEN_TYPE_DIRECT, nullptr, nullptr, 0) }; hInet != nullptr) {
+			if (const HINTERNET hInet{ InternetOpen(utf8_to_wide(__func__).c_str(), INTERNET_OPEN_TYPE_DIRECT, nullptr, nullptr, 0) }; hInet != nullptr) {
 			    const auto file{ "https://www.lekseecon.nl/PSXseecon.json"s };
 				if (const HINTERNET hUrl{ InternetOpenUrl(
 					  hInet, 
@@ -91,7 +90,7 @@ namespace nwk {
 					if (InternetReadFile(hUrl, buffer, sizeof(buffer), &dwRead)) {
 						if (dwRead > 0) {
 							for (DWORD i{ 0 }; i < dwRead; ++i) {
-								if (buffer[i] == gkLfChar) {
+								if (buffer[i] == '\n') {
 									break;
 								} 
 								version += buffer[i];

@@ -49,7 +49,7 @@ namespace nwk {
 		g_CfgkWindowX = { "MAIN_WINDOW_X"s, 400, -30'000, 30'000 };
 		g_CfgkWindowY = { "MAIN_WINDOW_Y"s, 20, -30'000, 30'000 };
 
-		g_CfgPSXHostAddress = { "PSX_HOSTADDRESS"s, gkEmptyStr };
+		g_CfgPSXHostAddress = { "PSX_HOSTADDRESS"s, "" };
 
 		g_CfgPSXseeconAsCduWindowWidth = { "PSXSEECON_AS_CDU_WIDTH"s, 900, 600, 1200 };
 		g_CfgPSXseeconAsCduWindowHeight = { "PSXSEECON_AS_CDU_HEIGHT"s, 650, 400, 900 };
@@ -244,7 +244,7 @@ namespace nwk {
 				if (TxtFileReader r; r.openFile(gkProductNameCfgPath)) {
 					if (const auto h{ r.findArgIPaddress(g_CfgPSXHostAddress.arg_) }; !h.empty()) {
 						g_CfgPSXHostAddress.value_ = h;
-						g_log.line(g_CfgPSXHostAddress.arg_ + gkEqualStr + *g_CfgPSXHostAddress);
+						g_log.line(g_CfgPSXHostAddress.arg_ + "=" + *g_CfgPSXHostAddress);
 					}
 					r.closeFile();
 				}
@@ -256,29 +256,29 @@ namespace nwk {
 
 				const std::regex kCommaSeparator{ R"([^,]+)" };
 
-				CfgString lCfgQhVarList{ "Qh_VarList"s, gkEmptyStr };
+				CfgString lCfgQhVarList{ "Qh_VarList"s, "" };
 				lCfgQhVarList.readValue();
 				if (!lCfgQhVarList.value_.empty()) {
 					lf_string2QhVarnumSet(*lCfgQhVarList, kCommaSeparator, l_Qh_VarList);
 				}
-				CfgString lCfgQiVarList{ "Qi_VarList"s, gkEmptyStr };
+				CfgString lCfgQiVarList{ "Qi_VarList"s, "" };
 				lCfgQiVarList.readValue();
 				if (!lCfgQiVarList.value_.empty()) {
 					lf_string2QiVarnumSet(*lCfgQiVarList, kCommaSeparator, l_Qi_VarList);
 				}
-				CfgString lCfgQsVarList{ "Qs_VarList"s, gkEmptyStr };
+				CfgString lCfgQsVarList{ "Qs_VarList"s, "" };
 				lCfgQsVarList.readValue();
 				if (!lCfgQsVarList.value_.empty()) {
 					lf_string2QsVarnumSet(*lCfgQsVarList, kCommaSeparator, l_Qs_VarList);
 				}
 
-				CfgString lCfgBvars{ "BLACKLIST"s, gkEmptyStr };
+				CfgString lCfgBvars{ "BLACKLIST"s, "" };
 				lCfgBvars.readValue();
 				if (!lCfgBvars.value_.empty()) {
 					lf_string2QcodeSet(*lCfgBvars, kCommaSeparator, g_blacklist_vars);
 				}
 
-				CfgString lCfgWvars{ "WHITELIST"s, gkEmptyStr };
+				CfgString lCfgWvars{ "WHITELIST"s, "" };
 				lCfgWvars.readValue();
 				if (!lCfgWvars.value_.empty()) {
 					lf_string2QcodeSet(*lCfgWvars, kCommaSeparator, g_whitelist_vars);

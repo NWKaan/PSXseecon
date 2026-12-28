@@ -10,6 +10,8 @@ FturnS//
 namespace nwk {
 	using namespace std::literals;
 
+	static constexpr uint32_t kLightsTestMask{ 1U << 13 };
+
 	Var::Var(const Qcode var, std::string name)
 		:
 		name_(std::move(name)),
@@ -29,11 +31,11 @@ namespace nwk {
 	}
 
 	auto Var::getType() const -> std::string {
-		return gkEmptyStr;
+		return "";
 	}
 
 	auto Var::getExpandedQcode() const -> std::string {
-		return gkEmptyStr;
+		return "";
 	}
 
 	auto gf_var2Qcode(Qcode q) -> std::string {
@@ -259,7 +261,7 @@ namespace nwk {
 	}
 
 	auto MomentaryActionSwitch::getType() const -> std::string {
-		return gkMStr;
+		return "M";
 	}
 
 
@@ -281,7 +283,7 @@ namespace nwk {
 	}
 
 	auto AlternateActionSwitch::getType() const -> std::string {
-		return gkAStr;
+		return "A";
 	}
 
 
@@ -343,11 +345,11 @@ namespace nwk {
 	auto MalFunctionControlVar::act() -> void {
 		const auto eqi{static_cast<uint32_t>(expqcode_)};
 		const auto severity{val_ % 4};
-		auto res{gkDigit0Str};
+		std::string res{"0"};
 		if (severity > 0) {
 			// severity determined by SIOC
 			if (severity == 2) {
-				res = gkDigit1Str;
+				res = "1";
 			}
 		} else {
 			// take severity from instructor 
@@ -439,7 +441,7 @@ namespace nwk {
 	}
 
 	auto QiMomentaryActionSwitch::getType() const -> std::string {
-		return gkMStr;
+		return "M";
 	}
 
 
@@ -460,7 +462,7 @@ namespace nwk {
 	}
 
 	auto QiAlternateActionSwitch::getType() const -> std::string {
-		return gkAStr;
+		return "A";
 	}
 
 
@@ -589,7 +591,7 @@ namespace nwk {
 	}
 
 	auto InfiniteRotarySelector::getType() const -> std::string {
-		return gkEStr;
+		return "e";
 	}
 
 
@@ -719,32 +721,32 @@ namespace nwk {
 		for (auto i{ 0U }; i < num_elements_; ++i) {
 			const char p{ panel.at(i) };
 			const auto c{ elements_.at(i) };
-			if (p == gkxChar || p == gkRChar) {
+			if (p == 'x' || p == 'R') {
 				// do nothing
-			} else if (p == gknChar) {
+			} else if (p == 'n') {
 				if (1 == c) {
-					panel.at(i) = gkNChar;
+					panel.at(i) = 'N';
 				}
-			} else if (p == gkNChar) {
+			} else if (p == 'N') {
 				if (0 == c) {
-					panel.at(i) = gknChar;
+					panel.at(i) = 'n';
 				}
-			} else if (p == gkyChar) {
+			} else if (p == 'y') {
 				if (1 == c) {
-					panel.at(i) = gkYChar;
+					panel.at(i) = 'Y';
 				}
-			} else if (p == gkYChar) {
+			} else if (p == 'Y') {
 				if (0 == c) {
-					panel.at(i) = gkyChar;
+					panel.at(i) = 'y';
 				}
-			} else if (p == gkbChar) {
+			} else if (p == 'b') {
 				if (1 == c) {
-					panel.at(i) = gkBChar;
+					panel.at(i) = 'B';
 				}
 			} else {
-				if (p == gkBChar) {
+				if (p == 'B') {
 					if (0 == c) {
-						panel.at(i) = gkbChar;
+						panel.at(i) = 'b';
 					}
 				}
 			}
@@ -831,30 +833,30 @@ namespace nwk {
 		// for the definition of the elements, see Qs104 in varpool.cpp 
 		auto s{WxRdrPanelPushVar::sw2Str(elements_.at(0))};
 		if (1 == elements_.at(1)) {
-			s += gkgChar;
+			s += 'g';
 		} else {
-			s += gkGChar;
+			s += 'G';
 		}
 		if (1 == elements_.at(2)) {
-			s += gkaChar;
+			s += 'a';
 		} else {
-			s += gkAChar;
+			s += 'A';
 		}
 		if (1 == elements_.at(3)) {
-			s += gkrChar;
+			s += 'r';
 		} else {
-			s += gkRChar;
+			s += 'R';
 		}
 		if (1 == elements_.at(4)) {
-			s += gkeChar;
+			s += 'e';
 		} else {
-			s += gkEChar;
+			s += 'E';
 		}
 		s += WxRdrPanelPushVar::sw2Str(elements_.at(5));
 		if (1 == elements_.at(6)) {
-			s += gkgChar;
+			s += 'g';
 		} else {
-			s += gkGChar;
+			s += 'G';
 		}
 		g_str[static_cast<uint32_t>(qcode_)] = s;
 		sendToPSX();
@@ -1017,20 +1019,20 @@ namespace nwk {
 	auto QhFireSwitchVar::act() -> void {
 		val_ = 0;
 		if (1 == elements_.at(0)) {
-			val_ = gkBit0;
+			val_ = 1;
 		}
 		if (1 == elements_.at(5)) {
-			val_ += gkBit5;
+			val_ += (1 << 5);
 		}
 		if (1 == elements_.at(7)) {
-			val_ += gkBit7;
+			val_ += (1 << 7);
 		} else if (1 == elements_.at(8)) {
-			val_ += gkBit8;
+			val_ += (1 << 8);
 		} else if (1 == elements_.at(9)) {
-			val_ += gkBit9;
+			val_ += (1 << 9);
 		} else {
 			if (1 == elements_.at(10)) {
-				val_ += gkBit10;
+				val_ += (1 << 10);
 			}
 		}
 		sendToPSX(val_);
@@ -1105,7 +1107,7 @@ namespace nwk {
 	}
 
 	auto CollRotSwitchTerminal::getType() const -> std::string {
-		return gkRStr;
+		return "R";
 	}
 
 
@@ -1143,7 +1145,7 @@ namespace nwk {
 	}
 
 	auto CollOnOffSwitch::getType() const -> std::string {
-		return gkAStr;
+		return "A";
 	}
 
 
@@ -1156,7 +1158,7 @@ namespace nwk {
 	}
 
 	auto OnOffOnSwitch::getType() const -> std::string {
-		return gkOStr;
+		return "O";
 	}
 
 
@@ -1321,7 +1323,7 @@ namespace nwk {
 	}
 
 	auto ExpPshButton::getType() const -> std::string {
-		return gkMStr;
+		return "M";
 	}
 
 
@@ -1345,7 +1347,7 @@ namespace nwk {
 	}
 
 	auto TransponderKey::getType() const -> std::string {
-		return (key_number_ < 10) ? gkMStr : gkHStr;
+		return (key_number_ < 10) ? "M" : "H";
 	}
 
 
@@ -1372,7 +1374,7 @@ namespace nwk {
 	}
 
 	auto RcpPushbutton::getType() const -> std::string {
-		return (key_number_ > 0) ? gkMStr : gkHStr;
+		return (key_number_ > 0) ? "M" : "H";
 	}
 
 
@@ -1400,7 +1402,7 @@ namespace nwk {
 	}
 
 	auto AcpPushbutton::getType() const -> std::string {
-		return (key_number_ <= 22) ? gkMStr : gkHStr;
+		return (key_number_ <= 22) ? "M" : "H";
 	}
 
 
@@ -1439,7 +1441,7 @@ namespace nwk {
 	}
 
 	auto OCKeyboard::getType() const -> std::string {
-		return gkKStr;
+		return "K";
 	}
 
 
@@ -1505,17 +1507,17 @@ namespace nwk {
 	//  Description :
 	//
 	//      Each IndicatorsRcp variable is a bitmask :
-	//        bit 0001 : VHF L light contact closed
-	//        bit 0002 : VHF C light contact closed
-	//        bit 0004 : VHF R light contact closed
-	//        bit 0008 : HF L light contact closed
-	//        bit 0032 : HF R light contact closed
-	//        bit 0064 : Offside tuning light contact closed
-	//        bit 0128 : FAIL displayed on the LCDs *
-	//        bit 0256 : INOP displayed on the LCDs *
-	//        bit 0512 : Panel is on
-	//        bit 4096 : LCDs are blank *
-	//        bit 8192 : MD&T test is on(all light contacts closed, all LCD segments on *)
+	//        bit 0 : VHF L light contact closed
+	//        bit 1 : VHF C light contact closed
+	//        bit 2 : VHF R light contact closed
+	//        bit 3 : HF L light contact closed
+	//        bit 5 : HF R light contact closed
+	//        bit 6 : Offside tuning light contact closed
+	//        bit 7 : FAIL displayed on the LCDs *
+	//        bit 8 : INOP displayed on the LCDs *
+	//        bit 9 : Panel is on
+	//        bit 12 : LCDs are blank *
+	//        bit 13 : MD&T test is on(all light contacts closed, all LCD segments on *)
 
 	//  amL and amR are in Qs106 .. Qs108, see FromPSXClient
 
@@ -1533,32 +1535,33 @@ namespace nwk {
 
 	auto RCPIndicatorLights::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if ((v & gk8KU) != 0) {
-			v += gkBit14 + gkBit15 + gkBit16 + gkBit17 + gkBit18 + gkBit19;
+		if ((v & kLightsTestMask) != 0) {
+			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
+			v += kAllRcpLightsMask;
 		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
 			if ((v & 1) != 0) {
-				v += gkBit14;
+				v += (1 << 14);
 			}
-			if ((v & 2) != 0) {
-				v += gkBit15;
+			if ((v & (1 << 1)) != 0) {
+				v += (1 << 15);
 			}
-			if ((v & 4) != 0) {
-				v += gkBit16;
+			if ((v & (1 << 2)) != 0) {
+				v += (1 << 16);
 			}
-			if ((v & 8) != 0) {
-				v += gkBit17;
+			if ((v & (1 << 3)) != 0) {
+				v += (1 << 17);
 				if (g_amL.at(static_cast<uint32_t>(qcode_) - static_cast<uint32_t>(Qcode::Qi92))) {
-					v += gkBit20;
+					v += (1 << 20);
 				}
 			}
-			if ((v & 32) != 0) {
-				v += gkBit18;
+			if ((v & (1 << 5)) != 0) {
+				v += (1 << 18);
 				if (g_amR.at(static_cast<uint32_t>(qcode_) - static_cast<uint32_t>(Qcode::Qi92))) {
-					v += gkBit20;
+					v += (1 << 20);
 				}
 			}
-			if ((v & 64) != 0) {
-				v += gkBit19;
+			if ((v & (1 << 6)) != 0) {
+				v += (1 << 19);
 			}
 		}
 		checkAct(v);
@@ -1581,10 +1584,10 @@ namespace nwk {
 	//  Description :
 
 	//  Every Qi indicator light variable is a bitmask :
-	//  bit 0001 : light contact closed by system other than MD & T
-	//  bit 0002 : first light bulb broken
-	//  bit 0004 : second light bulb broken
-	//  bit 8192 : light contact closed by MD & T
+	//  bit 0 : light contact closed by system other than MD & T
+	//  bit 1 : first light bulb broken
+	//  bit 2 : second light bulb broken
+	//  bit 13 : light contact closed by MD & T
 
 	IndicatorLightNotIntegrated::IndicatorLightNotIntegrated(const Qcode q, std::string const& name, const Qcode volt)
 		:
@@ -1595,32 +1598,32 @@ namespace nwk {
 
 	auto IndicatorLightNotIntegrated::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if ((v & gk8KU) != 0) {
+		if ((v & kLightsTestMask) != 0) {
 			auto b{ false };
-			if (0 == (v & 2)) {
-				v += gkBit14;
+			if (0 == (v & (1 << 1))) {
+				v += (1 << 14);
 				b = true;
 			}
-			if (0 == (v & 4)) {
-				v += gkBit15;
+			if (0 == (v & (1 << 2))) {
+				v += (1 << 15);
 				b = true;
 			}
 			if (b) {
-				v += gkBit16;
+				v += (1 << 16);
 			}
 		} else {
 			if ((v & 1) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
 				auto b{ false };
-				if (0 == (v & 2)) {
-					v += gkBit14;
+				if (0 == (v & (1 << 1))) {
+					v += (1 << 14);
 					b = true;
 				}
-				if (0 == (v & 4)) {
-					v += gkBit15;
+				if (0 == (v & (1 << 2))) {
+					v += (1 << 15);
 					b = true;
 				}
 				if (b) {
-					v += gkBit16;
+					v += (1 << 16);
 				}
 			}
 		}
@@ -1642,12 +1645,12 @@ namespace nwk {
 	//  LightsCduC(Qi87)
 	//  LightsCduR(Qi88)
 
-	//  bit 0001 : EXEC light contact closed by CDU
-	//  bit 0002 : DSPY light contact closed by CDU
-	//  bit 0004 : FAIL light contact closed by CDU
-	//  bit 0008 : MSG light contact closed by CDU
-	//  bit 0016 : OFST light contact closed by CDU
-	//  bit 8192 : all light contacts closed by MD & T
+	//  bit 0 : EXEC light contact closed by CDU
+	//  bit 1 : DSPY light contact closed by CDU
+	//  bit 2 : FAIL light contact closed by CDU
+	//  bit 3 : MSG light contact closed by CDU
+	//  bit 4 : OFST light contact closed by CDU
+	//  bit 13 : all light contacts closed by MD & T
 
 	CduIndicatorLights::CduIndicatorLights(const Qcode q, std::string const& name, const Qcode volt)
 		:
@@ -1657,23 +1660,24 @@ namespace nwk {
 
 	auto CduIndicatorLights::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if ((v & gk8KU) != 0) {
-			v = gkBit14 + gkBit15 + gkBit16 + gkBit17 + gkBit18;
+		if ((v & kLightsTestMask) != 0) {
+			constexpr int32_t kAllCduLightsMask{ 0b1'1111 << 14 };
+			v = kAllCduLightsMask;
 		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
 			if ((v & 1) != 0) {
-				v += gkBit14;
+				v += (1 << 14);
 			}
-			if ((v & 2) != 0) {
-				v += gkBit15;
+			if ((v & (1 << 1)) != 0) {
+				v += (1 << 15);
 			}
-			if ((v & 4) != 0) {
-				v += gkBit16;
+			if ((v & (1 << 2)) != 0) {
+				v += (1 << 16);
 			}
-			if ((v & 8) != 0) {
-				v += gkBit17;
+			if ((v & (1 << 3)) != 0) {
+				v += (1 << 17);
 			}
-			if ((v & 16) != 0) {
-				v += gkBit18;
+			if ((v & (1 << 4)) != 0) {
+				v += (1 << 18);
 			}
 		}
 		checkAct(v);
@@ -1786,15 +1790,15 @@ namespace nwk {
 
 	//  MCP momentary action switches are similar to big momentary actions switches, they just have less features.
 
-	//  bit 0001 : switch pushed(server will internally delete this bit after a short delay)
-	//  bit 0002 : first light bulb broken
-	//  bit 0004 : second light bulb broken
-	//  bit 0008 : light contact closed by AFDS
-	//  bit 8192 : light contact closed by MD & T
+	//  bit 0 : switch pushed(server will internally delete this bit after a short delay)
+	//  bit 1 : first light bulb broken
+	//  bit 2 : second light bulb broken
+	//  bit 3 : light contact closed by AFDS
+	//  bit 13 : light contact closed by MD & T
 
 	//  The MD & T bit is necessary because when the test ends, the simulation needs to remember the light status before the test began, 
-	//  i.e.the light contact may have been commanded to close by the AFDS which uses bit 8. For a reading add - on, this means :
-	//  if ((value & (8 + 8192)) != 0) then light contact closed
+	//  i.e.the light contact may have been commanded to close by the AFDS which uses bit 3. For a reading add - on, this means :
+	//  The light contact is closed if either bit 3 or bit 13 is set.
 
 	IndicatorLightMcpIntegrated::IndicatorLightMcpIntegrated(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -1803,35 +1807,35 @@ namespace nwk {
 
 	auto IndicatorLightMcpIntegrated::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
+		if ((v & kLightsTestMask) != 0) {
 			auto b{ false };
-			if ((v & 2) == 0) {
-				v += gkBit14;
+			if ((v & (1 << 1)) == 0) {
+				v += (1 << 14);
 				b = true;
 			}
-			if ((v & 4) == 0) {
-				v += gkBit15;
+			if ((v & (1 << 2)) == 0) {
+				v += (1 << 15);
 				b = true;
 			}
 			if (b) {
-				v += gkBit16;
+				v += (1 << 16);
 			}
 		} else {
 			auto b{ false };
-			if ((v & 8) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK4a)) > 0) {
-				if ((v & 2) == 0) {
-					v += gkBit14;
+			if ((v & (1 << 3)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK4a)) > 0) {
+				if ((v & (1 << 1)) == 0) {
+					v += (1 << 14);
 					b = true;
 				}
 			}
-			if ((v & 8) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK6b)) > 0) {
-				if ((v & 4) == 0) {
-					v += gkBit15;
+			if ((v & (1 << 3)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK6b)) > 0) {
+				if ((v & (1 << 2)) == 0) {
+					v += (1 << 15);
 					b = true;
 				}
 			}
 			if (b) {
-				v += gkBit16;
+				v += (1 << 16);
 			}
 		}
 		checkAct(v);
@@ -1848,21 +1852,21 @@ namespace nwk {
 
 
 
-	//  bit 0001 : switch pushed
-	//  bit 0002 : upper(or left) light : first bulb broken
-	//  bit 0004 : upper(or left) light : second bulb broken
-	//  bit 0008 : lower(or right) light : first bulb broken
-	//  bit 0016 : lower(or right) light : second bulb broken
-	//  bit 0032 : covered
-	//  bit 0064 : wired
-	//  bit 0128 : upper(or left) light contact closed by system other than MD & T
-	//  bit 0256 : lower(or right) light contact closed by system other than MD & T
-	//  bit 8192 : all light contacts closed by MD & T
+	//  bit 0 : switch pushed
+	//  bit 1 : upper(or left) light : first bulb broken
+	//  bit 2 : upper(or left) light : second bulb broken
+	//  bit 3 : lower(or right) light : first bulb broken
+	//  bit 4 : lower(or right) light : second bulb broken
+	//  bit 5 : covered
+	//  bit 6 : wired
+	//  bit 7 : upper(or left) light contact closed by system other than MD & T
+	//  bit 8 : lower(or right) light contact closed by system other than MD & T
+	//  bit 13 : all light contacts closed by MD & T
 
-	//  The MD & T bit is necessary because when the test ends, the simulation needs to remember the light status before the test began, i.e.the light contact may have been commanded to close by a system other than the MD & T.Systems other than the MD & T use bit 128 or 256. For a reading add - on, this means :
+	//  The MD & T bit is necessary because when the test ends, the simulation needs to remember the light status before the test began, i.e.the light contact may have been commanded to close by a system other than the MD & T.Systems other than the MD & T use bit 7 or bit 8. For a reading add - on, this means :
 
-	//  if ((value & (128 + 8192)) != 0) then upper(or left) light contact closed
-	//    if ((value & (256 + 8192)) != 0) then lower(or right) light contact closed
+	//  The upper (or left) light contact is closed if either bit 7 or bit 13 is set.
+	//  The lower (or right) light contact is closed if either bit 8 or bit 13 is set.
 
 	IndicatorLightBigActionSwitch::IndicatorLightBigActionSwitch(const Qcode q, std::string const& name, const Qcode volt_up, const Qcode volt_down, const Qcode expqcode)
 		:
@@ -1873,67 +1877,67 @@ namespace nwk {
 
 	auto IndicatorLightBigActionSwitch::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
+		if ((v & kLightsTestMask) != 0) {
 			auto b{ false };
-			if ((v & 2) == 0) {
-				v += gkBit14;
+			if ((v & (1 << 1)) == 0) {
+				v += (1 << 14);
 				b = true;
 			}
-			if ((v & 4) == 0) {
-				v += gkBit15;
+			if ((v & (1 << 2)) == 0) {
+				v += (1 << 15);
 				b = true;
 			}
 			if (b) {
-				v += gkBit16;
+				v += (1 << 16);
 			}
 			b = false;
-			if ((v & 8) == 0) {
-				v += gkBit17;
+			if ((v & (1 << 3)) == 0) {
+				v += (1 << 17);
 				b = true;
 			}
-			if ((v & 16) == 0) {
-				v += gkBit18;
+			if ((v & (1 << 4)) == 0) {
+				v += (1 << 18);
 				b = true;
 			}
 			if (b) {
-				v += gkBit19;
+				v += (1 << 19);
 			}
 		} else {
 			if (g_dbp.at(static_cast<uint32_t>(volt_up_)) > 0) {
 				if ((v & 1) != 0) {
-					v += gkBit20;
+					v += (1 << 20);
 				}
-				if ((v & gk128) != 0) {
+				if ((v & (1 << 7)) != 0) {
 					auto b{ false };
-					if ((v & 2) == 0) {
-						v += gkBit14;
+					if ((v & (1 << 1)) == 0) {
+						v += (1 << 14);
 						b = true;
 					}
-					if ((v & 4) == 0) {
-						v += gkBit15;
+					if ((v & (1 << 2)) == 0) {
+						v += (1 << 15);
 						b = true;
 					}
 					if (b) {
-						v += gkBit16;
+						v += (1 << 16);
 					}
 				}
 			}
 			if (g_dbp.at(static_cast<uint32_t>(volt_down_)) > 0) {
 				if ((v & 1) != 0) {
-					v += gkBit21;
+					v += (1 << 21);
 				}
-				if ((v & gk256) != 0) {
+				if ((v & (1 << 8)) != 0) {
 					auto b{ false };
-					if ((v & 8) == 0) {
-						v += gkBit17;
+					if ((v & (1 << 3)) == 0) {
+						v += (1 << 17);
 						b = true;
 					}
-					if ((v & 16) == 0) {
-						v += gkBit18;
+					if ((v & (1 << 4)) == 0) {
+						v += (1 << 18);
 						b = true;
 					}
 					if (b) {
-						v += gkBit19;
+						v += (1 << 19);
 					}
 				}
 			}
@@ -1957,9 +1961,9 @@ namespace nwk {
 	//  Description :
 	//
 	//     Each fuel cutoff switch is a bitmask :
-	//     bit 0001 : Switch set to RUN
-	//     bit 0002 : Light bulb broken
-	//     bit 0004 : Light contact closed
+	//     bit 0 : Switch set to RUN
+	//     bit 1 : Light bulb broken
+	//     bit 2 : Light contact closed
 
 
 	IndicatorLightFuelCutoffSwitch::IndicatorLightFuelCutoffSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
@@ -1970,9 +1974,9 @@ namespace nwk {
 
 	auto IndicatorLightFuelCutoffSwitch::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & 4) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 2) == 0) {
-				v += gkBit3;
+		if ((v & (1 << 2)) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
+			if ((v & (1 << 1)) == 0) {
+				v += (1 << 3);
 			}
 		}
 		checkAct(v);
@@ -1994,10 +1998,10 @@ namespace nwk {
 	//  Description :
 
 	//  Each switch is controlled manually but also by a solenoid.Each switch contains one bulb.Each switch is a Qh bitmask :
-	//  bit 0001 : Switch pulled
-	//  bit 0002 : Light bulb broken
-	//  bit 0004 : Light contact closed by start logic
-	//  bit 8192 : Light contact closed by MD & T
+	//  bit 0 : Switch pulled
+	//  bit 1 : Light bulb broken
+	//  bit 2 : Light contact closed by start logic
+	//  bit 13 : Light contact closed by MD & T
 
 	WhiteLightEngStartSwitch::WhiteLightEngStartSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
 		:
@@ -2007,13 +2011,13 @@ namespace nwk {
 
 	auto WhiteLightEngStartSwitch::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
-			if ((v & 2) == 0) {
-				v += gkBit14;
+		if ((v & kLightsTestMask) != 0) {
+			if ((v & (1 << 1)) == 0) {
+				v += (1 << 14);
 			}
-		} else if ((v & 4) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 2) == 0) {
-				v += gkBit14;
+		} else if ((v & (1 << 2)) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
+			if ((v & (1 << 1)) == 0) {
+				v += (1 << 14);
 			}
 		}
 		checkAct(v);
@@ -2037,17 +2041,17 @@ namespace nwk {
 	//  Description :
 
 	//  Each fire switch is a Qh bitmask :
-	//  bit 0001 : pulled
-	//  bit 0002 : first light bulb broken
-	//  bit 0004 : second light bulb broken
-	//  bit 0008 : third light bulb broken
-	//  bit 0016 : fourth light bulb broken
-	//  bit 0032 : override lock pushed
-	//  bit 0064 : light contact closed
-	//  bit 0128 : handle angle - 22 degrees
-	//  bit 0256 : handle angle - 15 degrees
-	//  bit 0512 : handle angle + 15 degrees
-	//  bit 1024 : handle angle + 22 degrees
+	//  bit 0 : pulled
+	//  bit 1 : first light bulb broken
+	//  bit 2 : second light bulb broken
+	//  bit 3 : third light bulb broken
+	//  bit 4 : fourth light bulb broken
+	//  bit 5 : override lock pushed
+	//  bit 6 : light contact closed
+	//  bit 7 : handle angle - 22 degrees
+	//  bit 8 : handle angle - 15 degrees
+	//  bit 9 : handle angle + 15 degrees
+	//  bit 10 : handle angle + 22 degrees
 
 	IndicatorLightFireSwitch::IndicatorLightFireSwitch(const Qcode q, std::string const& name, Qcode volt, const Qcode expqcode)
 		:
@@ -2057,26 +2061,26 @@ namespace nwk {
 
 	auto IndicatorLightFireSwitch::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & 64) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
+		if ((v & (1 << 6)) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
 			auto b{ false };
-			if ((v & 2) == 0) {
-				v += gkBit11;
+			if ((v & (1 << 1)) == 0) {
+				v += (1 << 11);
 				b = true;
 			}
-			if ((v & 4) == 0) {
-				v += gkBit12;
+			if ((v & (1 << 2)) == 0) {
+				v += (1 << 12);
 				b = true;
 			}
-			if ((v & 8) == 0) {
-				v += gkBit13;
+			if ((v & (1 << 3)) == 0) {
+				v += (1 << 13);
 				b = true;
 			}
-			if ((v & 16) == 0) {
-				v += gkBit14;
+			if ((v & (1 << 4)) == 0) {
+				v += (1 << 14);
 				b = true;
 			}
 			if (b) {
-				v += gkBit15;
+				v += (1 << 15);
 			}
 		}
 		checkAct(v);
@@ -2100,9 +2104,9 @@ namespace nwk {
 	//  Description :
 
 	//  Squib pushbutton installations are aircraft specific.Each squib pushbutton is a Qh bitmask :
-	//  bit 0001 : button pushed
-	//  bit 0002 : light bulb broken
-	//  bit 0004 : light contact closed
+	//  bit 0 : button pushed
+	//  bit 1 : light bulb broken
+	//  bit 2 : light contact closed
 
 	IndicatorLightSquibButton::IndicatorLightSquibButton(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -2111,9 +2115,9 @@ namespace nwk {
 
 	auto IndicatorLightSquibButton::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & 4) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2b)) > 0) {
-			if ((v & 2) == 0) {
-				v += gkBit3;
+		if ((v & (1 << 2)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2b)) > 0) {
+			if ((v & (1 << 1)) == 0) {
+				v += (1 << 3);
 			}
 		}
 		checkAct(v);
@@ -2134,12 +2138,12 @@ namespace nwk {
 	//    Description :
 	//
 	//    Qh224 is a bitmask :
-	//    bit 0001 : guard closed
-	//    bit 0002 : switch up
-	//    bit 0004 : switch centered
+	//    bit 0 : guard closed
+	//    bit 1 : switch up
+	//    bit 2 : switch centered
 	//    else : switch down
-	//    bit 0008 : LED contact closed by system other than MD & T
-	//    bit 8192 : LED contact closed by MD & T
+	//    bit 3 : LED contact closed by system other than MD & T
+	//    bit 13 : LED contact closed by MD & T
 
 	IndicatorLightELT::IndicatorLightELT(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -2148,10 +2152,10 @@ namespace nwk {
 
 	auto IndicatorLightELT::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
-			v += gkBit14;
-		} else if ((v & 8) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
-			v += gkBit14;
+		if ((v & kLightsTestMask) != 0) {
+			v += (1 << 14);
+		} else if ((v & (1 << 3)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
+			v += (1 << 14);
 		}
 		checkAct(v);
 	}
@@ -2171,10 +2175,10 @@ namespace nwk {
 	//  Description :
 
 	//  Qh424 is a bitmask :
-	//  bit 0001 : EVAC signal commanded on by pilot
-	//  bit 0002 : Light contact closed by flasher
-	//  bit 0004 : Light contact closed by test push button
-	//  bit 0008 : EVAC signal commanded on by flight attendant
+	//  bit 0 : EVAC signal commanded on by pilot
+	//  bit 1 : Light contact closed by flasher
+	//  bit 2 : Light contact closed by test push button
+	//  bit 3 : EVAC signal commanded on by flight attendant
 
 	EvacLight::EvacLight(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -2183,8 +2187,8 @@ namespace nwk {
 
 	auto EvacLight::check() -> void {
 		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & (2 + 4)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
-			v += gkBit5;
+		if ((v & (0b11 << 1)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
+			v += (1 << 5);
 		}
 		checkAct(v);
 	}
@@ -2234,16 +2238,17 @@ namespace nwk {
     auto lt{false};
     if (LCR::left == lcr_) {
       power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2a)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi109)) & gk8KU) != 0;
+      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi109)) & kLightsTestMask) != 0;
     } else if (LCR::center == lcr_) {
       power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK8b)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi110)) & gk8KU) != 0;
+      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi110)) & kLightsTestMask) != 0;
     } else {  // right
       power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2b)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi111)) & gk8KU) != 0;
+      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi111)) & kLightsTestMask) != 0;
     }
     if (lt) {
-      checkAct(0x3FF);
+      constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
+      checkAct(kAllLightsMask);
     } else if (!power) {   // no power
       checkAct(0);
     } else {
@@ -2270,20 +2275,20 @@ namespace nwk {
 	//  Description :
 
 	//Every ReceiverSel variable is a bitmask :
-	//  bit 0001 : VHF L light contact closed by ACP
-	//  bit 0002 : VHF C light contact closed by ACP
-	//  bit 0004 : VHF R light contact closed by ACP
-	//  bit 0008 : FLT light contact closed by ACP
-	//  bit 0016 : CAB light contact closed by ACP
-	//  bit 0032 : PA light contact closed by ACP
-	//  bit 0064 : HF L light contact closed by ACP
-	//  bit 0128 : HF R light contact closed by ACP
-	//  bit 0256 : SAT L light contact closed by ACP
-	//  bit 0512 : SAT R light contact closed by ACP
-	//  bit 1024 : SPKR light contact closed by ACP
-	//  bit 2048 : VOR / ADF light contact closed by ACP
-	//  bit 4096 : APP / MKR light contact closed by ACP
-	//  bit 8192 : all ACP light contacts closed by MD & T
+	//  bit 0 : VHF L light contact closed by ACP
+	//  bit 1 : VHF C light contact closed by ACP
+	//  bit 2 : VHF R light contact closed by ACP
+	//  bit 3 : FLT light contact closed by ACP
+	//  bit 4 : CAB light contact closed by ACP
+	//  bit 5 : PA light contact closed by ACP
+	//  bit 6 : HF L light contact closed by ACP
+	//  bit 7 : HF R light contact closed by ACP
+	//  bit 8 : SAT L light contact closed by ACP
+	//  bit 9 : SAT R light contact closed by ACP
+	//  bit 10 : SPKR light contact closed by ACP
+	//  bit 11 : VOR / ADF light contact closed by ACP
+	//  bit 12 : APP / MKR light contact closed by ACP
+	//  bit 13 : all ACP light contacts closed by MD & T
 
 	//  The LEDs are powered by the respective ACP.During MD & T test, the respective MD & T relay closes 
 	//  the contacts for the LED test, but the LEDs are powered by the ACP.
@@ -2299,9 +2304,9 @@ namespace nwk {
 	//  Description :
 
 	//  Qi175 is a bitmask :
-	//  bit 0001 : ACP L is powered
-	//  bit 0002 : ACP R is powered
-	//  bit 0004 : ACP C is powered
+	//  bit 0 : ACP L is powered
+	//  bit 1 : ACP R is powered
+	//  bit 2 : ACP C is powered
 
 	//  When an ACP is not powered, its green LEDs cannot illuminate, even when the contacts are closed by the MD & T.
 	//  << <
@@ -2317,15 +2322,16 @@ namespace nwk {
 		if (LCR::left == lcr_) {
 			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 1) != 0;
 		} else if (LCR::right == lcr_) {
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 2) != 0;
+			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 1)) != 0;
 		} else {  // center
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 4) != 0;
+			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 2)) != 0;
 		}
 		const int32_t v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
 		if (!power) {   // no power
 			checkAct(0);
-		} else if ((v & gk8KU) != 0) { // lights test
-			checkAct(0x1FFF);
+		} else if ((v & kLightsTestMask) != 0) { // lights test
+			constexpr int32_t kAllLightsMask{ (1 << 13) - 1 };
+			checkAct(kAllLightsMask);
 		} else {
 			checkAct(v);
 		}
@@ -2348,6 +2354,7 @@ namespace nwk {
 	}
 
 	auto EtChrVar::check() -> void {
+		constexpr uint32_t kDecimalPointMask{ 1U << 16 };
 		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
 			checkAct(0xAAAA);
 		} else {
@@ -2358,10 +2365,10 @@ namespace nwk {
 				const auto chronosecs = static_cast<uint32_t>(captain ? g_dbp.at(static_cast<uint32_t>(Qcode::ChroSecsL)) : g_dbp.at(static_cast<uint32_t>(Qcode::ChroSecsR)));
 				const auto bcd4 = gf_ui2BCD4b(((chronosecs / 3600U) * 100U) + (chronosecs / 60U));
 				const auto dp = (chronosecs / 3600L) >= 1;
-				checkAct(bcd4 + (dp ? gkBit16 : 0));
+				checkAct(bcd4 + (dp ? kDecimalPointMask : 0U));
 			} else if (!etBlank) {  // ET is running
 				const auto etmins = static_cast<uint32_t>(captain ? g_dbp.at(static_cast<uint32_t>(Qcode::ElapMinsL)) : g_dbp.at(static_cast<uint32_t>(Qcode::ElapMinsR)));
-				checkAct(gf_ui2BCD4(((etmins / 60U) * 100U) + (etmins % 60U)) + gkBit16);
+				checkAct(gf_ui2BCD4(((etmins / 60U) * 100U) + (etmins % 60U)) + kDecimalPointMask);
 			} else {
 				checkAct(0xAAAA);
 			}
@@ -2463,19 +2470,24 @@ namespace nwk {
 	}
 
 	auto RcpDispl::check() -> void {
+		constexpr int32_t kFailOrInopMask{ 0b11 << 7 };
+		constexpr int32_t kVhfActiveMask{ 0b111 };
+		constexpr int32_t kHfActiveMask{ (1 << 3) | (1 << 5) };
+		constexpr uint32_t kVhfDecimalPointMask{ 1U << 24 };
+		constexpr uint32_t kHfDecimalPointMask{ 1U << 25 };
 		const auto f{ static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))) };
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_)) || (g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & 4096) != 0) {
+		if (0 == g_dbp.at(static_cast<uint32_t>(volt_)) || (g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & (1 << 12)) != 0) {
 			checkAct(0x0AA'AAAA);  // radio is blank
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & gk8KU) != 0) {
+		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kLightsTestMask) != 0) {
 			checkAct(0x388'8888);  // MD&T test: "888888"
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & (128 + 256)) != 0) {
+		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kFailOrInopMask) != 0) {
 			checkAct(0xBB'BBBB);  // panel is FAIL or INOP, show "------"
 		} else if (0 == f) { // no VHF or HF, possibly DATA std::string
 			checkAct(0x0AA'AAAA);  // let radio blank
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & 7) != 0) {  // VHF
-			checkAct(gf_ui2BCD6(f) + 0x100'0000);
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & 40) != 0) { // HF
-			checkAct(gf_ui2BCD6b(f) + 0x200'0000);
+		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kVhfActiveMask) != 0) {  // VHF
+			checkAct(gf_ui2BCD6(f) + kVhfDecimalPointMask);
+		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kHfActiveMask) != 0) { // HF
+			checkAct(gf_ui2BCD6b(f) + kHfDecimalPointMask);
 		} else {
 			checkAct(0x0AA'AAAA);  // radio is blank
 		}
@@ -2541,22 +2553,22 @@ namespace nwk {
 				checkAct(0x0'AAAA);
 			} else if (0 == sq) {
 				if (1 == g_TcasNumDigits) {
-					checkAct(0 * gk4K + 10 * gk256 + 10 * gk16 + 10);
+					checkAct(0x0AAA);
 				} else if (2 == g_TcasNumDigits) {
-					checkAct(0 * gk4K + 0 * gk256 + 10 * gk16 + 10);
+					checkAct(0x00AA);
 				} else if (3 == g_TcasNumDigits) {
-					checkAct(0 * gk4K + 0 * gk256 + 0 * gk16 + 10);
+					checkAct(0x000A);
 				} else {
-					checkAct(0 * gk4K + 0 * gk256 + 0 * gk16 + 0);
+					checkAct(0);
 				}
 			} else {
 				const auto sqU = static_cast<uint32_t>(sq);
-				if (sqU < gkTenU) {
-					checkAct(sqU * gk4KU + gkTenU * gk256U + gkTenU * gk16U + gkTenU);
+				if (sqU < 10U) {
+					checkAct(sqU * 0x1000U + 0x0AAAU);
 				} else if (sqU < 100U) {
-					checkAct(gf_ui2BCD2(sqU) * gk256U + gkTenU * gk16U + gkTenU);
+					checkAct(gf_ui2BCD2(sqU) * 0x100U + 0x00AAU);
 				} else if (sqU < 1000U) {
-					checkAct(gf_ui2BCD3(sqU) * gk16U + gkTenU);
+					checkAct(gf_ui2BCD3(sqU) * 0x10U + gkBcdBlankDigit);
 				} else {
 					checkAct(gf_ui2BCD4(sqU));
 				}
@@ -2602,16 +2614,17 @@ namespace nwk {
 	}
 
 	auto SquawkIdent::check() -> void {
+		constexpr int32_t kIdentMask{ 1 << 16 };
 		if (const auto v{ static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))) }; v >= 200'000) {  // if first digit is a 1, then XPDR is OFF
-			const auto xpndr{ static_cast<int32_t>(v % gkTenThousandU) };
+			const auto xpndr{ static_cast<int32_t>(v % 10'000U) };
 			if (*g_CfgSquawkAsInt) {
         checkAct(xpndr);
 			} else {
-				const auto ident{(((v & gkOneHundredThousandU) / gkTenThousandU) == 1)};
+				const auto ident{(((v & 100'000U) / 10'000U) == 1)};
 				if (0 == xpndr) {
-					checkAct(0x0000 + (ident ? 0x1'0000 : 0));
+					checkAct(0x0000 + (ident ? kIdentMask : 0));
 				} else {
-					checkAct(gf_ui2BCD4(xpndr) + (ident ? 0x1'0000 : 0));
+					checkAct(gf_ui2BCD4(xpndr) + (ident ? kIdentMask : 0));
 				}
 			}
 		}
@@ -2638,7 +2651,7 @@ namespace nwk {
 	//  CallFrHfL
 	//  CallFrHfR
 
-	//  CallCargoStat is a bitmask : if (CallCargoStat & 7) != 0 then CAB CALL light contact is closed.
+	//  The CAB CALL light contact is closed if any of bits 0, 1, or 2 in CallCargoStat is set.
 	//  For all CallFr... variables : if value > 0 then respective CALL light contact is closed.
 	//  When the MD & T test is running, all CALL light contacts are closed (for MD & T status refer to ReceiverSelL, ReceiverSelC, ReceiverSelR).
 
@@ -2652,13 +2665,13 @@ namespace nwk {
     auto lt{false};
     if (LCR::left == lcr_) {
       power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 1) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi106)) & gk8KU) != 0;
+      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi106)) & kLightsTestMask) != 0;
     } else if (LCR::center == lcr_) {  // center
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 4) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi107)) & gk8KU) != 0;
+      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 2)) != 0;
+      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi107)) & kLightsTestMask) != 0;
     } else {
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 2) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi108)) & gk8KU) != 0;
+      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 1)) != 0;
+      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi108)) & kLightsTestMask) != 0;
     }
     if (lt) {
       checkAct(1);
@@ -2734,6 +2747,7 @@ namespace nwk {
 	}
 
 	auto McpSpdWin::check() -> void {
+		constexpr uint32_t kMachDecimalPointMask{ 1U << 12 };
 		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
 		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
 		if (lcd && 0 == mdt) {
@@ -2748,7 +2762,7 @@ namespace nwk {
 				if (spd_ > 950U) {
 					InfoVar::setValue(0xAAA);
 				} else if (spd_ > 400U) {
-					InfoVar::setValue(gf_ui2BCD3(spd_) + 0x1000);
+					InfoVar::setValue(gf_ui2BCD3(spd_) + kMachDecimalPointMask);
 				} else {
 					InfoVar::setValue(gf_ui2BCD3(spd_));
 				}
@@ -2795,7 +2809,7 @@ namespace nwk {
 				if (0 == alt_) {
 					InfoVar::setValue(0x0'0000);
 				} else {
-					InfoVar::setValue(gf_ui2BCD3b(alt_) * gk256);
+					InfoVar::setValue(gf_ui2BCD3b(alt_) * 0x100);
 				}
 			}
 		}
@@ -2822,7 +2836,7 @@ namespace nwk {
 	// This is the V / S switch with the in - built light.
 	// If the light contact is closed by the AFDS, the V / S window is not blank :
 
-	//  if (McpPshVs & 8) == 0 then window is blank.
+	//  The window is blank if bit 3 of McpPshVs is clear.
 	//    The V / S window may also be blanked by the MD & T test.
 
 	McpVsWin::McpVsWin(const Qcode q, std::string const& name)
@@ -2839,7 +2853,7 @@ namespace nwk {
 		} else if (lcd && 2 == mdt) {
 			checkAct(0x8'8888);
 			vs_ = 12345;
-		} else if ((g_dbp.at(static_cast<uint32_t>(Qcode::Qh69)) & 8) == 0) { // V/S not engaged
+		} else if ((g_dbp.at(static_cast<uint32_t>(Qcode::Qh69)) & (1 << 3)) == 0) { // V/S not engaged
 			checkAct(0xA'AAAA);
 			vs_ = 12345;
 		} else {
@@ -2849,7 +2863,7 @@ namespace nwk {
 					InfoVar::setValue(0xA'0000);
 				} else {
 					try {
-						InfoVar::setValue(gf_i2BCD3bn(vs_) * gk256);
+						InfoVar::setValue(gf_i2BCD3bn(vs_) * 0x100);
 					}
 					catch (...) {
 						// negative var too big

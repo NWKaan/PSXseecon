@@ -97,7 +97,7 @@ namespace nwk {
 
   protected:
     explicit ToTCPIPClient(std::string const& clientName);
-    using RecvBuffer = char[gk64KU];
+    using RecvBuffer = char[65'536];
     RecvBuffer recv_buffer_;
 
   private:

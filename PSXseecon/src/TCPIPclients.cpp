@@ -83,10 +83,10 @@ namespace nwk {
 		FromTCPIPClientPtr_ = fromTCPIPClientPtr;
 		// test what happened in the constructor first:
 		if (0 != WSAStart_error_num_) {
-			throw std::runtime_error(__func__ + gkSpaceStr + clientName_ + std::format(" WSA startup error: {}", WSAStart_error_num_));
+			throw std::runtime_error(__func__ + " "s + clientName_ + std::format(" WSA startup error: {}", WSAStart_error_num_));
 		}
 		if (socket_ == INVALID_SOCKET) {
-			throw std::runtime_error(__func__ + gkSpaceStr + clientName_ + " failed to create the socket"s);
+			throw std::runtime_error(__func__ + " "s + clientName_ + " failed to create the socket"s);
 		}
 		// ready with testing
 
@@ -96,7 +96,7 @@ namespace nwk {
 		// The WSAAsyncSelect function requests Windows message-based notification of network events for a socket.
 		if (WSAAsyncSelect(socket_, mainwindow, windows_msg, static_cast<long>(FD_READ | FD_WRITE | FD_CONNECT | FD_CLOSE)) == SOCKET_ERROR) {  //lint !e960 NOLINT
 																																																																							 // Mark our socket non-blocking, and ask for async messages.
-			throw std::runtime_error(__func__ + gkSpaceStr + clientName_ + " WSAAyncSelect failed"s);
+			throw std::runtime_error(__func__ + " "s + clientName_ + " WSAAyncSelect failed"s);
 		}
 		sockaddr_in sinRemote{};
 		sinRemote.sin_family = static_cast<short>(AF_INET);
@@ -125,7 +125,7 @@ namespace nwk {
 						return;
 					}
 					else {
-						throw std::runtime_error(clientName_ + gkSpaceStr + __func__ + gkSpaceStr + gf_errornum2String(error_num));
+						throw std::runtime_error(clientName_ + " " + __func__ + " "s + gf_errornum2String(error_num));
 					}
 				}
 				if (num_sent == 0) {
@@ -137,7 +137,7 @@ namespace nwk {
 	}
 
 	auto ToTCPIPClient::retrySendPending() const -> void {
-		sendData(gkEmptyStr);
+		sendData("");
 	}
 
 	auto ToTCPIPClient::stopSending() noexcept -> void {
@@ -145,19 +145,20 @@ namespace nwk {
 	}
 
 	auto ToTCPIPClient::receive() -> void {
-		const auto newbytes{ static_cast<int32_t>(recv(socket_, recv_buffer_, gk64K - 1, 0)) };
+		constexpr auto bufferSize{ static_cast<int32_t>(sizeof(RecvBuffer)) };
+		const auto newbytes{ static_cast<int32_t>(recv(socket_, recv_buffer_, bufferSize - 1, 0)) };
 		if (newbytes == static_cast<int32_t>(SOCKET_ERROR)) {
-			throw std::runtime_error(clientName_ + " receive" + gkColonStr + gkSpaceStr + gf_errornum2String(WSAGetLastError()));
+			throw std::runtime_error(clientName_ + " receive: " + gf_errornum2String(WSAGetLastError()));
 		}
 		if (0 != newbytes) {
-			if (newbytes < gk64K) {
+			if (newbytes < bufferSize) {
 				pending_receive_.append(recv_buffer_, static_cast<size_t>(newbytes));
-				auto pos{ pending_receive_.find(gkLfChar) };
+				auto pos{ pending_receive_.find('\n') };
 				while (pos != std::string::npos) {
 					auto message{ pending_receive_.substr(0, pos + 1U) };
 					pending_receive_.erase(0, pos + 1U);
 					(*FromTCPIPClientPtr_).decodeMessage(message);
-					pos = pending_receive_.find(gkLfChar);
+					pos = pending_receive_.find('\n');
 				}
 			} else {
 				g_log.line(std::format("buffer overrun: {}", newbytes));
@@ -189,7 +190,7 @@ namespace nwk {
 		if (async_error == static_cast<int32_t>(WSAECONNRESET) || async_error == static_cast<int32_t>(WSAECONNABORTED)) {
 			// other party might have disappeared, let the main loop handle this error
 		} else {
-			throw std::runtime_error(__func__ + gkSpaceStr + clientName_ + " connection failure - "s + gf_errornum2String(async_error));
+			throw std::runtime_error(__func__ + " "s + clientName_ + " connection failure - "s + gf_errornum2String(async_error));
 		}
 	}
 

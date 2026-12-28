@@ -84,7 +84,7 @@ namespace nwk {
 	}
 
 	auto ToPSXClient::exit() -> void {
-		sendData(kexitStr + gkCrLfStr);
+		sendData(kexitStr + "\r\n");
 	}
 
 	auto ToPSXClient::endOfFlush() -> void {
@@ -104,17 +104,16 @@ namespace nwk {
 		//   - Conversion of Qs is easy because kQsoffset is 0.
 		//   - Conversion of Qh is done by subtracting kQhoffset.
 		//
-		constexpr int32_t kMask{-2};  // clear bit 0
-		constexpr int32_t kFireSwActionMask{2 + 4 + 8 + 16 + 64};  // clear all bits except info bits
-		constexpr int32_t kELTMask{8 + 8192};  // clear all bits except info bits
-		constexpr int32_t kEvacMask{2 + 4};  // clear all bits except info bits
+		constexpr int32_t kFireSwActionMask{ (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 6) };  // clear all bits except info bits
+		constexpr int32_t kELTMask{ (1 << 3) | (1 << 13) };  // clear all bits except info bits
+		constexpr int32_t kEvacMask{ (1 << 1) | (1 << 2) };  // clear all bits except info bits
 		const auto q_as_uint{ gf_qcodeIndex(e.qcode) };
 		if (gf_isQsQcode(e.qcode)) {
 			sendQs(static_cast<uint32_t>(q_as_uint));
 		} else if (e.qcode < Qcode::Qi0) {  // Qh
 			const auto var{ gf_qcodeNumber(e.qcode, Qcode::Qh0) };
 			if (switchesWithInfoElements_.contains(e.qcode)) {
-				const auto newval{ (g_dbp.at(q_as_uint) & kMask) + e.value };  // sync switch position !  (needed for bit 20 and 21 of big alternate switches , etc...)
+				const auto newval{ (g_dbp.at(q_as_uint) & ~1) + e.value };  // sync switch position !  (needed for bit 20 and 21 of big alternate switches , etc...)
 				g_dbp.at(q_as_uint) = newval;
 				sendQh(var, newval);
 			} else if (fireswitches_.find(e.qcode) != fireswitches_.end()) {

@@ -52,7 +52,7 @@ namespace nwk {
 			if (g_siocparameters) {
 				myTextOut(x3 + kRowHeight, r_config_.top + kRowHeight + kvo, (*g_siocparameters).configfile.value_, kColWhite);
 			} else {
-				myTextOut(x3 + kRowHeight, r_config_.top + kRowHeight + kvo, gkQuestionmarkStr, kColWhite);
+				myTextOut(x3 + kRowHeight, r_config_.top + kRowHeight + kvo, "?", kColWhite);
 			}
 			myTextOut(x3 + kRowHeight, y1, kHostaddressStr);
 			if (g_siocparameters) {
@@ -95,7 +95,7 @@ namespace nwk {
 			auto bkcol_switched{ false };
 			if (*g_CfgLCDCdu) {
 				auto RGB{ kColWhite };
-				if (color != gkSpaceChar) {
+				if (color != ' ') {
 					switch (color) {
 					case 'a':
 						RGB = lcd_cdu_amber_;
@@ -135,7 +135,7 @@ namespace nwk {
 			TextOut(hdc_, x, y, ws.c_str(), length);
 			if (*g_CfgCduBold) {
 				// emulate BOLD by re-printing to the right and up:
-				SetBkMode(hdc_, (c == gkSpaceChar) ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
+				SetBkMode(hdc_, (c == ' ') ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
 				TextOut(hdc_, x + 1, y, ws.c_str(), length);
 				TextOut(hdc_, x, y + 1, ws.c_str(), length);
 			}
@@ -144,7 +144,7 @@ namespace nwk {
 			}
 		} catch (const std::exception& e) {
 			g_log.line(s);
-			g_log.line(__func__ + gkSpaceStr + e.what());
+			g_log.line(__func__ + " "s + e.what());
 		}
 	}
 
@@ -210,7 +210,7 @@ namespace nwk {
 					g_log.line("? hFontLarge_  == NULL"s);
 				}
 				for (auto& line : cdu_screen_line_) {
-					line = k48Empty;
+					line = kBlankCduLine;
 				}
 				if (*g_CfgLCDCdu) {
 					for (auto& line : cdu_screen_color_) {
@@ -298,7 +298,7 @@ namespace nwk {
 					fill(cduline);
 				} else {
 					const auto i{ (*g_CfgLCDCdu && cduline.num >= kCDULines) ? cduline.num - kCDULines : cduline.num };
-					cdu_screen_line_.at(i) = k48Empty;  // clean the line first
+					cdu_screen_line_.at(i) = kBlankCduLine;  // clean the line first
 					if (*g_CfgLCDCdu) {
 						cdu_screen_color_.at(i).clear();
 					}
@@ -336,21 +336,21 @@ namespace nwk {
 				blank = CDUR_blank_;
 			}
 			updates_.clear();
-			updates_.emplace_back(CduLine{ .num = kBlankScreen, .text{gkEmptyStr}, .color{gkEmptyStr} });
+			updates_.emplace_back(CduLine{ .num = kBlankScreen, .text{""}, .color{""} });
 			for (auto i{ 0U }; i < kCDULines; ++i) {
 				updates_.emplace_back(CduLine{ .num = i, .text{composeCduScreenLine(g_str[
 				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs62 : (*g_CfgCduCScreen ? Qcode::Qs76 : Qcode::Qs90))) + static_cast<size_t>(i)], i)},
-				  .color{*g_CfgLCDCdu ? gkEmptyStr :
+				  .color{*g_CfgLCDCdu ? "" :
 				  Gui::composeCduColorLine(g_str[
 				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs500 : (*g_CfgCduCScreen ? Qcode::Qs514 : Qcode::Qs528))) + static_cast<size_t>(i)])} });
 			}
-			updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{gkEmptyStr}, .color{gkEmptyStr} });
+			updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{""}, .color{""} });
 		}
 	}
 
 	auto Gui::setCduBlankWrite(const bool blank) -> void {
 		const std::lock_guard mut(mutex_);
-		updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{gkEmptyStr},.color{ gkEmptyStr} });
+		updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{""},.color{ ""} });
 	}
 
 	auto Gui::setCduLBlankWrite(const bool blank) -> void {
@@ -371,14 +371,14 @@ namespace nwk {
 	auto Gui::setCduTextLine(const uint32_t linenumber, std::string const& s) -> void {
 		const auto text{ composeCduScreenLine(s, linenumber) };
 		const std::lock_guard mut(mutex_);
-		const CduLine cdl{ .num = linenumber, .text{text}, .color{gkEmptyStr} };
+		const CduLine cdl{ .num = linenumber, .text{text}, .color{""} };
 		updates_.push_back(cdl);
 	}
 
 	auto Gui::setCduColorLine(const uint32_t linenumber, std::string const& s) -> void {
 		const auto colors{ Gui::composeCduColorLine(s) };
 		const std::lock_guard mut(mutex_);
-		const CduLine cdl{ .num = linenumber + kCDULines, .text{gkEmptyStr}, .color{colors } };
+		const CduLine cdl{ .num = linenumber + kCDULines, .text{""}, .color{colors } };
 		updates_.push_back(cdl);
 	}
 
@@ -413,7 +413,7 @@ namespace nwk {
 		for (auto ii{ 0U }; ii < kCDUNumScreenChars; ++ii) {
 			const char c{ l.at(ii) };
 			const char cc{ lc.empty() ? 'w' : lc.at(ii) };
-			const auto font{ (gkPlusChar == l.at(static_cast<size_t>(ii) + static_cast<size_t>(kCDUNumScreenChars))) };
+			const auto font{ ('+' == l.at(static_cast<size_t>(ii) + static_cast<size_t>(kCDUNumScreenChars))) };
 			selectFont(font);
 			myTextOutCh(x, verticalpos + (!font ? *g_CfgSmallFontYOffset : 0), c, cc);
 			x += kCharWidth;
@@ -432,16 +432,16 @@ namespace nwk {
 	auto Gui::composeCduScreenLine(std::string l, const int32_t i) -> std::string {
 		const bool big_all{ 0 == (i % 2U) || 13U == i};
 		if (l.empty()) {
-			l = k48Empty;
+			l = kBlankCduLine;
 		} else if (l.length() < kCDUNumScreenChars) {
 			// scratchpad, add spaces
 			const uint32_t n{ kCDUNumScreenChars - static_cast<uint32_t>(l.length()) };
 			for (auto ii{ 0U }; ii < n; ++ii) {
-				l.push_back(gkUnderscoreChar);
+				l.push_back('_');
 			}
-			l += k24Plus;
+			l.append(kCDUNumScreenChars, '+');
 		} else if (l.length() == kCDUNumScreenChars) {
-			l += big_all ? k24Plus : k24Min;
+			l.append(kCDUNumScreenChars, big_all ? '+' : '-');
 		} else if (l.length() < (2 * kCDUNumScreenChars)) {
 			// repeat last char up to the end
 			const char c{ l.back() };
@@ -452,20 +452,20 @@ namespace nwk {
 		}
 		for (auto ii{ 0U }; ii < kCDUNumScreenChars; ++ii) {
 			const char c{l.at(ii)};
-			if (gkUnderscoreChar == c) {
-				l.at(ii) = gkSpaceChar;      // space
-			} else if (gkbChar == c) {  // box
-				l.at(ii) = gkcChar;
-			} else if (gktChar == c) {  // triangle
-				l.at(ii) = gknChar;
-			} else if (gkuChar == c) {  // up arrow
-				l.at(ii) = gkUpArrowChar;
-			} else if (gklChar == c) {  // left arrow
-				l.at(ii) = gkUnderscoreChar;
-			} else if (gkrChar == c) {  // right arrow
-				l.at(ii) = gkeChar;
-			} else if (gkoChar == c) {  // degree
-				l.at(ii) = gkbChar;
+			if ('_' == c) {
+				l.at(ii) = ' ';      // space
+			} else if ('b' == c) {  // box
+				l.at(ii) = 'c';
+			} else if ('t' == c) {  // triangle
+				l.at(ii) = 'n';
+			} else if ('u' == c) {  // up arrow
+				l.at(ii) = '^';
+			} else if ('l' == c) {  // left arrow
+				l.at(ii) = '_';
+			} else if ('r' == c) {  // right arrow
+				l.at(ii) = 'e';
+			} else if ('o' == c) {  // degree
+				l.at(ii) = 'b';
 			}                           // d = down arrow = d 
 		}
 		return l;

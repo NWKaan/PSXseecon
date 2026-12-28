@@ -170,7 +170,6 @@
     <ClCompile Include="src/vars.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="include/constants_char_string.hpp" />
     <ClInclude Include="include/constants.hpp" />
     <ClInclude Include="include/exceptions.hpp" />
     <ClInclude Include="include/guibase.hpp" />

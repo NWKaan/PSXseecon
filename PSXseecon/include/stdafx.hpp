@@ -62,7 +62,6 @@
 #include <gsl/gsl>
 
 
-#include "constants_char_string.hpp"
 #include "constants.hpp"
 #include "txtfileio.hpp"
 #include "exceptions.hpp"

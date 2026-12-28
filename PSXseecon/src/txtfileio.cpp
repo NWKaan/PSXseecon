@@ -58,8 +58,7 @@ namespace nwk {
 
 	auto TxtFileReader::gotoBeginOfFile() -> void {
 		try {
-			constexpr std::streamoff so{ 0 };
-			file_.seekg(so, std::ios::beg);
+			file_.seekg(0, std::ios::beg);
 		} catch (...) {
 		}
 	}

@@ -65,7 +65,7 @@ namespace {
         throw;  // re-throw,  main will handle this
       }
       catch (const std::exception& e) {
-        g_log.line(gkQuestionmarkStr + gkSpaceChar + __func__ + gkSpaceChar + line + gkSpaceChar + e.what() + gkNewLineStr);
+        g_log.line("? "s + __func__ + ' ' + line + ' ' + e.what() + "\n");
         throw;
       }
     }
@@ -590,15 +590,15 @@ namespace {
   auto FromPSXClient::decodeOneMessage(std::string const& msg) -> void {
     // ASSUMPTION: std::string msg is not empty.
     std::smatch m;
-    if (msg.at(0) == gkQChar) {
+    if (msg.at(0) == 'Q') {
       if (const std::regex r{R"(Q(h|i|s)(\d+)=(.*))"}; regex_match(msg, m, r)) {
         const auto num{static_cast<uint32_t>(str2int32(m[2U]))};
-        if (msg.at(1) == gksChar) {
+        if (msg.at(1) == 's') {
           if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
             g_log.line(kRecv + msg);
           }
           decodeQs(static_cast<Qcode>(num), m[3U]);
-        } else if (msg.at(1) == gkhChar) {
+        } else if (msg.at(1) == 'h') {
           if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(num)) {
             g_log.line(kRecv + msg);
           }
@@ -780,7 +780,7 @@ namespace {
         break;
       case Qcode::Qs126:
         if (Qs126_) {
-          g_EtCpBlank = ((s == gkDigit0Str));
+          g_EtCpBlank = ((s == "0"));
           if (const auto millis{lf_fromChars<int64_t>(s)}) {
             writeToBuffer({ Qcode::ElapMinsL, static_cast<int32_t>(*millis / 60'000) });
           }
@@ -788,7 +788,7 @@ namespace {
         break;
       case Qcode::Qs127:
         if (Qs127_) {
-          g_EtFoBlank = (s == gkDigit0Str);
+          g_EtFoBlank = (s == "0");
           if (const auto millis{lf_fromChars<int64_t>(s)}) {
             writeToBuffer({Qcode::ElapMinsR, static_cast<int32_t>(*millis / 60'000)});
           }
@@ -946,7 +946,7 @@ namespace {
       case Qcode::Qs438:
         if (Qs438_) {
           auto s1{s};
-          s1.at(0) = gkSpaceChar;
+          s1.at(0) = ' ';
           decodeQsn(s1, Qcode::TankMain1, 11);
         }
         break;
@@ -1017,7 +1017,7 @@ namespace {
       throw ExitPSXReceivedException();
     }
     std::smatch m;
-    if (line.front() == gkvChar) {
+    if (line.front() == 'v') {
       if (const std::regex rv{R"(version=(.+))"}; regex_match(line, m, rv)) {
         g_gui.setPSXVersion(m[1]);
       }
@@ -1039,7 +1039,7 @@ namespace {
   }
 
   auto FromPSXClient::decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void {
-    if (const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)}; n == sv.size()) {
+    if (const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')}; n == sv.size()) {
       decodeQsnSv(sv, q);
     } else {
       if (*g_CfgMONITOR_PSX_IN_Qs) {
@@ -1067,7 +1067,7 @@ namespace {
 */
 
   auto FromPSXClient::decodeQsEfisActL(std::string const& s) -> void {
-    const auto sv = gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar);
+    const auto sv = gt_string2Container<std::vector<std::string>>(s, ';');
     if (sv.size() >= 5) {
       writeToBuffer({ Qcode::EfisActLhPa, str2int32(sv[3]) });
       writeToBuffer({ Qcode::EfisActLBaro, str2int32(sv[4]) });
@@ -1075,7 +1075,7 @@ namespace {
   }
 
   auto FromPSXClient::decodeQsEfisActR(std::string const& s) -> void {
-    const auto sv = gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar);
+    const auto sv = gt_string2Container<std::vector<std::string>>(s, ';');
     if (sv.size() >= 5) {
       writeToBuffer({ Qcode::EfisActRhPa, str2int32(sv.at(3)) });
       writeToBuffer({ Qcode::EfisActRBaro, str2int32(sv.at(4)) });
@@ -1113,9 +1113,9 @@ namespace {
   //  ... the HF R light is contact closed and amR is not zero
 
   auto FromPSXClient::decodeQs106_108(std::string const& s, const uint32_t index, const Qcode start) -> void {
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
-    g_amL.at(index) = sv.at(12) != gkDigit0Str;
-    g_amR.at(index) = sv.at(13) != gkDigit0Str;
+    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
+    g_amL.at(index) = sv.at(12) != "0";
+    g_amR.at(index) = sv.at(13) != "0";
     uint32_t i{0};
     for (const auto& str : sv) {
       writeToBuffer({ static_cast<Qcode>((static_cast<uint32_t>(start) + i)), str2int32(str) });
@@ -1163,20 +1163,20 @@ namespace {
     // unit is geselecteerd).Ik heb dit ook aan Hardy gevraagd of dit juist is, en hij bevestigde mij dat ‘E’ inderdaad de
     // FAIL light aangeeft. Hij zal de network documentatie aanpassen.
 
-    g_TcasMDT = s.at(8) == gkLChar;
-    g_TcasBlank = s.at(9) == gkBChar;
-    g_TcasPass = s.at(9) == gkPChar;
-    g_XpdrFail = s.at(9) == gkEChar;
+    g_TcasMDT = s.at(8) == 'L';
+    g_TcasBlank = s.at(9) == 'B';
+    g_TcasPass = s.at(9) == 'P';
+    g_XpdrFail = s.at(9) == 'E';
 
     auto sq{-1L};
-    if (gkUnderscoreChar == s.at(4)) {
+    if ('_' == s.at(4)) {
       g_TcasNumDigits = 0;
     } else {
-      if (gkUnderscoreChar == s.at(5)) {
+      if ('_' == s.at(5)) {
         g_TcasNumDigits = 1;
-      } else if (gkUnderscoreChar == s.at(6)) {
+      } else if ('_' == s.at(6)) {
         g_TcasNumDigits = 2;
-      } else if (gkUnderscoreChar == s.at(7)) {
+      } else if ('_' == s.at(7)) {
         g_TcasNumDigits = 3;
       } else {
         g_TcasNumDigits = 4;
@@ -1189,7 +1189,7 @@ namespace {
   auto FromPSXClient::decodeQs120(std::string const& s) -> void {
     // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
     // This is needed if not available items are controlled via USB devices instead of via TCP network.
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
+    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
     const auto ele{str2int32(sv.at(0))};
     const auto ail{str2int32(sv.at(1))};
     const auto rud{str2int32(sv.at(2))};
@@ -1238,7 +1238,7 @@ namespace {
     //
     // All values are target values. When a value is injected that it not equal to the aircraft's 
     // current value, the aircraft's current value will be smoothly changed to the new target value.
-    auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
+    auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
    writeToBuffer({Qcode::PitchRad, str2int32(sv.at(0))});
    writeToBuffer({Qcode::BankRad, str2int32(sv.at(1))});
     if (const auto trueHeading{lf_fromChars<float>(sv.at(2))}) {
@@ -1257,7 +1257,7 @@ namespace {
   auto FromPSXClient::decodeQs357(std::string const& s) -> void {
     // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
     // This is needed if not available items are controlled via USB devices instead of via TCP network.
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
+    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
     const auto rl{str2int32(sv.at(0))};
     const auto rr{str2int32(sv.at(1))};
     if (ToeBrakeLeftVirtual_) {
@@ -1278,7 +1278,7 @@ namespace {
   }
 
   auto FromPSXClient::decodeQs434(std::string const& s) -> void {
-    if (const auto found{s.find(gkSemiColonChar)}; found != std::string::npos) {
+    if (const auto found{s.find(';')}; found != std::string::npos) {
       const auto ATMode{str2int32(s.substr(0, found))};
       ATActive_ = ((ATMode == 0) || (ATMode == 21L)) ? 0 : 1;
       const auto curval{g_dbp.at(static_cast<uint32_t>(Qcode::ATActive))};
@@ -1320,7 +1320,7 @@ namespace {
     //  hardware TLA values into Precision Simulator whenever they have changed, 
     //  and do not read the TLA values from Precision Simulator.
     //  The current autothrottle mode can be read from the variable Afds(Qs434).
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
+    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
     const auto tla1{str2int32(sv.at(0))};
     const auto tla2{str2int32(sv.at(1))};
     const auto tla3{str2int32(sv.at(2))};
@@ -1534,7 +1534,7 @@ namespace {
     if (s.length() == 20) {
       if (s.front() != '#') {
         size_t cnt{0};
-        std::string s1{gkEmptyStr};
+        std::string s1{""};
         std::vector<std::string> sv;
         for (auto const& c : s) {
           s1.push_back(c);
@@ -1578,10 +1578,10 @@ namespace {
 
   auto FromPSXClient::decodeRcpDisp(std::string const& s) -> int32_t {
     auto f{0};
-    if (s.at(3) == gkDotChar) {  // VHF
+    if (s.at(3) == '.') {  // VHF
       f = (str2int32(s.substr(0, 3)) * 1'000) + str2int32(s.substr(4, 3));
     } else {
-      if (s.at(2) == gkDotChar) {  // HF
+      if (s.at(2) == '.') {  // HF
         f = (str2int32(s.substr(0, 2)) * 1'000) + str2int32(s.substr(3, 3));
       }
     }

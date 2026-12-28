@@ -33,7 +33,7 @@ namespace nwk {
 namespace nwk {
 
 	auto gf_Plural(const size_t num) -> std::string {
-		return (num == 0) || (num > 1) ? gksStr : gkEmptyStr;
+		return (num == 0) || (num > 1) ? "s" : "";
 	}
 
 	const auto kWhite_space{ " \t"s };
@@ -73,7 +73,7 @@ namespace nwk {
 
 	auto gf_UTCDate() -> std::string {
 		const auto s{ lf_dateTimeStamp(time(nullptr)) };
-		return s.substr(4, 6) + gkCommaChar + gkSpaceChar + s.substr(20, 4);  // Mon dd, YEAR
+		return s.substr(4, 6) + ',' + ' ' + s.substr(20, 4);  // Mon dd, YEAR
 	}
 
 	auto gf_UTChhmmss() -> std::string {
@@ -155,10 +155,10 @@ namespace nwk {
 
 	auto gf_saveUpto2GenerationsOf(std::filesystem::path file) -> void {
 		auto s{ file.string() };
-		if (auto found{ s.find_last_of(gkDotChar) }; found != std::string::npos) {
-			s.insert(found, gkDigit0Str);
+		if (auto found{ s.find_last_of('.') }; found != std::string::npos) {
+			s.insert(found, "0");
 			const std::filesystem::path g0 = s;
-			s.insert(found, gkDigit0Str);
+			s.insert(found, "0");
 			const std::filesystem::path g00 = s;
 			if (exists(g0)) {
 				copy_file(g0, g00, std::filesystem::copy_options::overwrite_existing);

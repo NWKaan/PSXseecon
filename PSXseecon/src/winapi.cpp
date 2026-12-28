@@ -56,9 +56,7 @@ namespace nwk {
 
   auto gf_postWindowsMessage(const UINT m) noexcept -> void {
     if (g_gui.getMainWindow()) {
-      constexpr WPARAM wp{ 0 };
-      constexpr LPARAM lp{ 0 };
-      PostMessage(g_gui.getMainWindow(), m, wp, lp);
+      PostMessage(g_gui.getMainWindow(), m, 0, 0);
     }
   }
 

@@ -80,9 +80,6 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="include/constants_char_string.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="include/constants.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>

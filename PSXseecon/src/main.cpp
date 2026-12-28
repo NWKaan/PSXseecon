@@ -121,7 +121,7 @@ namespace nwk {
             (*l_toPSXPtr).exit();
             std::this_thread::sleep_for(250ms);  // give PSX time to stop sending
           } catch (const std::exception& ew) {
-            g_log.line("Exception while trying to exit PSX: "s + ew.what() + gkNewLineStr);
+            g_log.line("Exception while trying to exit PSX: "s + ew.what() + "\n");
           }
         }
         if (l_SIOC_FD_WRITE.load(std::memory_order_relaxed) && e != LksExitPossibility::E_IOCP_FIN && e != LksExitPossibility::E_IOCP_CLOSE) {
@@ -130,7 +130,7 @@ namespace nwk {
             (*l_toSIOCPtr).exit();
             std::this_thread::sleep_for(100ms);  // give SIOC time to stop sending
           } catch (const std::exception& ew) {
-            g_log.line("Exception while trying to exit SIOC: "s + ew.what() + gkNewLineStr);
+            g_log.line("Exception while trying to exit SIOC: "s + ew.what() + "\n");
           }
         }
         if (!l_PSX_FD_WRITE.load(std::memory_order_relaxed) || !l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
@@ -186,8 +186,7 @@ namespace nwk {
     }
 
     auto lf_mainLoop_as_Thread() noexcept -> void {
-      static constexpr auto iam{ "lf_mainLoop_as_Thread"sv };
-      gf_threadStart(iam);
+      gf_threadStart(__func__);
       try {
         lf_sync();
         if (g_DemandForQi211) {
@@ -219,7 +218,7 @@ namespace nwk {
       } catch (const std::exception& e) {
         lf_systemError(e);
       }
-      gf_threadFinished(iam);
+      gf_threadFinished(__func__);
     }
 
     const QcodeSet l_internalQhvars{
@@ -345,8 +344,7 @@ namespace nwk {
     }
 
     auto lf_startUp_as_Thread() noexcept -> void {
-      static constexpr auto iam{ "lf_startUp_as_Thread"sv };
-      gf_threadStart(iam);
+      gf_threadStart(__func__);
       try {
         gf_getCfgData();
 #ifdef LIST_SIOC_VARS
@@ -369,12 +367,12 @@ namespace nwk {
 #endif
       } catch (const UserErrorException& e) {
         g_log.line(__func__);
-        g_gui.error(e.what() + gkNewLineStr);
+        g_gui.error(std::string{ e.what() } + "\n");
       } catch (const std::exception& e) {
         g_log.line(__func__);
         lf_systemError(e);
       }
-      gf_threadFinished(iam);
+      gf_threadFinished(__func__);
     }
 
     auto lf_handle_WINSOCK_IOCP_param(const int32_t winsock_param) -> void {
@@ -459,7 +457,7 @@ namespace nwk {
           lf_handle_WINSOCK_IOCP_param(static_cast<int32_t>(WSAGETSELECTEVENT(lParam)));
         }
       } catch (const UserErrorException& e) {
-        g_log.line(e.what() + gkNewLineStr);
+        g_log.line(std::string{ e.what() } + "\n");
         if (!l_user_closed.load(std::memory_order_relaxed)) {
           lf_connectToSIOC();  // retry
         }
@@ -483,7 +481,7 @@ namespace nwk {
           lf_handle_WINSOCK_PSX_param(static_cast<int32_t>(WSAGETSELECTEVENT(lParam)));
         }
       } catch (const UserErrorException& e) {
-        g_log.line(e.what() + gkNewLineStr);
+        g_log.line(std::string{ e.what() } + "\n");
         if (!l_user_closed.load(std::memory_order_relaxed)) {
           lf_connectToPSX();  // retry 
         }
@@ -531,7 +529,7 @@ namespace nwk {
           g_gui.line("Cannot close now, wait till result of reading .ssi file ..."s);
         } else {
           l_user_closed.store(true, std::memory_order_relaxed);
-          g_log.line(gkEmptyStr);
+          g_log.line("");
           GuiBase::userClosedApp();
           lf_decideUponExitStrategy(LksExitPossibility::E_USER_CLOSE);
         }
@@ -579,9 +577,9 @@ namespace nwk {
       if (!cfg.openFile(gkProductNameCfgPath)) {
         return false;
       }
-      return cfg.findArgIntAsBool("CDU_L") == gkDigit1Str ||
-             cfg.findArgIntAsBool("CDU_C") == gkDigit1Str ||
-             cfg.findArgIntAsBool("CDU_R") == gkDigit1Str;
+      return cfg.findArgIntAsBool("CDU_L") == "1" ||
+             cfg.findArgIntAsBool("CDU_C") == "1" ||
+             cfg.findArgIntAsBool("CDU_R") == "1";
     }
 
     [[nodiscard]] auto lf_executableDirectory() -> std::filesystem::path {

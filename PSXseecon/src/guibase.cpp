@@ -122,9 +122,9 @@ namespace nwk {
 		// header
 		SetBkMode(hdc_, TRANSPARENT);
 		const auto nv{ !newversion_.empty() };
-		myTextOut(3, kvo, "Version "s + gkCurrentVersion.toString() + (nv ? " (new=" + newversion_ + ")"s : gkEmptyStr), nv ? (minor_update_ ? kColOrange : kColYellow) : kColGreen);
+		myTextOut(3, kvo, "Version "s + gkCurrentVersion.toString() + (nv ? " (new=" + newversion_ + ")"s : ""), nv ? (minor_update_ ? kColOrange : kColYellow) : kColGreen);
 		myTextOut((kWindowWidth / 2L) - 70, kvo, g_ProductName, kColGreen);
-		myTextOut(x4, kvo, "(c) 2007-2026 Nico Kaan"s, kColGreen);
+		myTextOut(x4, kvo, "(c) 2007-2027 Nico Kaan"s, kColGreen);
 	}
 
 	auto GuiBase::paintMessageLine() -> void {
@@ -236,7 +236,7 @@ namespace nwk {
 	}
 
 	auto GuiBase::clearMessage() -> void {
-		line(gkEmptyStr);
+		line("");
 	}
 
 	auto GuiBase::fillMiddleBorderLeft(HBRUSH color) const noexcept -> void {

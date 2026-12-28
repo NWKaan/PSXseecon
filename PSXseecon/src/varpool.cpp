@@ -3569,7 +3569,7 @@ namespace nwk {
 	static auto lf_addSp(std::string const& s, uint32_t num) -> std::string	{
 		std::string q{ s };
 		while (q.size() < num) {
-			q += gkSpaceChar;
+			q += ' ';
 		}
 		return q;
 	}
@@ -3578,7 +3578,7 @@ namespace nwk {
 		std::string line;
 		auto counter{ 0 };
 		for (const auto& p : v) {
-			line += gf_Qcode2Str((*p).getQcode()) + gkSpaceStr + gkDoubleQuoteStr + lf_addSp((*p).getName() + gkDoubleQuoteStr, 20);
+			line += gf_Qcode2Str((*p).getQcode()) + " \"" + lf_addSp((*p).getName() + "\"", 20);
 			++counter;
 			if (0 == (counter % 5)) {
 				counter = 0;
@@ -3603,9 +3603,9 @@ namespace nwk {
 		std::string r;
 		const auto l{ s.length() };
 		if (l == 3) {
-			r = s.substr(0, 2) + gkDigit0Str + gkDigit0Str + s.substr(2, 1);
+			r = s.substr(0, 2) + "00" + s.substr(2, 1);
 		} else if (l == 4) {
-			r = s.substr(0, 2) + gkDigit0Str + s.substr(2, 2);
+			r = s.substr(0, 2) + "0" + s.substr(2, 2);
 		} else {
 			r = s;
 		}
@@ -3616,11 +3616,6 @@ namespace nwk {
 
 	auto VarPoolImpl::getSIOCVarsList(std::list<std::string>& li) const -> void {
 		// Qcode as order
-			const auto kc{ ", "s };
-			const int32_t knameL{ 20 };
-			const int32_t kQcL{ 5 };
-			const int32_t kSIOCL{ 4 };
-			const int32_t kCntrlL{ 11 };
 			for (auto const& sp : pool_) {
 				const auto p{ sp.second };
 				if (const auto q{ (*p).getQcode() }; (q >= Qcode::Qh0) && (!gf_isInternalQhvar(q))) {
@@ -3629,9 +3624,9 @@ namespace nwk {
 						qcode = (*p).getExpandedQcode();
 					}
 					const bool infov{ (*p).isInfoVar() };
-					li.emplace_back(lf_addSp(lf_Qcode3Dig(qcode), kQcL) + kc + lf_addSp((*p).getName(), knameL) + kc + lf_addSp(gf_Qcode2Str(q), kSIOCL) + kc +
-						lf_addSp((infov ? gkEmptyStr : (*p).getType()), kCntrlL) + kc +
-						(infov ? (*p).getType() : gkEmptyStr));
+					li.emplace_back(lf_addSp(lf_Qcode3Dig(qcode), 5U) + ", " + lf_addSp((*p).getName(), 20U) + ", " + lf_addSp(gf_Qcode2Str(q), 4U) + ", " +
+						lf_addSp((infov ? "" : (*p).getType()), 11U) + ", " +
+						(infov ? (*p).getType() : ""));
 				}
 			}
 	}
@@ -3677,14 +3672,14 @@ namespace nwk {
     const auto numvars{m1.size()};
     for (auto& s : m1) {
       // remove leading zeroes in Qcodes (they were only inserted there for sorting)
-      if ((s.at(2) == gk0Char) && (s.at(3) == gk0Char)) {
+      if ((s.at(2) == '0') && (s.at(3) == '0')) {
         s.at(2) = s.at(4);
-        s.at(3) = gkSpaceChar;
-        s.at(4) = gkSpaceChar;
-      } else if (s.at(2) == gk0Char) {
+        s.at(3) = ' ';
+        s.at(4) = ' ';
+      } else if (s.at(2) == '0') {
         s.at(2) = s.at(3);
         s.at(3) = s.at(4);
-        s.at(4) = gkSpaceChar;
+        s.at(4) = ' ';
       }
     };
     m1.push_front("[" + std::format("{}", numvars) + " SIOC variables for PSX, by Qcode, version " + std::string(VER_FILEVERSION_STR) + "]");
