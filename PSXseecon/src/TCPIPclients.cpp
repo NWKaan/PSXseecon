@@ -103,19 +103,18 @@ namespace nwk {
 		sinRemote.sin_addr.s_addr = inet_addr(hostaddress.c_str());
 		sinRemote.sin_port = htons(port);
 		// The connect function establishes a connection to a specified socket.
-		if (connect(socket_, reinterpret_cast<sockaddr*>(&sinRemote), static_cast<int>(sizeof(sockaddr_in))) == SOCKET_ERROR) {  // is normal for nonblocking
-			if (const auto error_num = static_cast<int32_t>(WSAGetLastError()); error_num == static_cast<int32_t>(WSAEWOULDBLOCK)) {
-				// --> This is the normal exit; in main it will continue in handle_IOCPWinsock with FD_CONNECT <--
-				sending_ = true;
-			} else {
+		const std::lock_guard lck(send_mutex_);
+		if (connect(socket_, reinterpret_cast<sockaddr*>(&sinRemote), static_cast<int>(sizeof(sockaddr_in))) == SOCKET_ERROR) {
+			if (const auto error_num = WSAGetLastError(); error_num != WSAEWOULDBLOCK) {
 				throw UserErrorException(17, "connect to TCP/IP failure: "s + hostaddress + std::format(", {}, ", port) + gf_errornum2String(error_num));
 			}
 		}
+		sending_ = true;
 	}
 
 	auto ToTCPIPClient::sendData(std::string const& str) const -> void {
+		const std::lock_guard lck(send_mutex_);
 		if (sending_) {
-			const std::lock_guard lck(send_mutex_);
 			pending_send_ += str;
 			while (!pending_send_.empty()) {
 				const auto num_sent{ send(socket_, pending_send_.c_str(), static_cast<int>(pending_send_.length()), 0) };
@@ -141,6 +140,7 @@ namespace nwk {
 	}
 
 	auto ToTCPIPClient::stopSending() noexcept -> void {
+		const std::lock_guard lck(send_mutex_);
 		sending_ = false;
 	}
 
