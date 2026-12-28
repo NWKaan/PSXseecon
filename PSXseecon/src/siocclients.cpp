@@ -114,12 +114,7 @@ namespace nwk {
 			g_log.writeString(kRecvS + line);
 		}
 		try {
-#ifdef PMDG_NGX
-			QcodeValueData el{ Qcode::N1, 0 };
-#else
-			QcodeValueData el{ Qcode::Qs0, 0 };
-#endif
-			auto varnumber_received{ false };
+			std::optional<Qcode> pendingVar;
 			constexpr std::string_view separators{".:= \t\r\n"};
 			auto start{line.find_first_not_of(separators)};
 			while (start != std::string::npos) {
@@ -133,19 +128,18 @@ namespace nwk {
 					// continue with this line, because Vivo and Resp can be in one message
 				} else if (token == kResp || token == kArn) {
 					// just eat it up, continue  ...
-				} else if (!varnumber_received) {
+				} else if (!pendingVar) {
 					uint32_t number{};
 					const auto last = token.data() + token.size();
 					const auto [ptr, ec] = std::from_chars(token.data(), last, number);
 					if (ec != std::errc{} || ptr != last || number >= varpool_.size()) {
 						throw std::invalid_argument(std::format("invalid SIOC variable number {}", token));
 					}
-					el.qcode = static_cast<Qcode>(number);
-					varnumber_received = true;
+					pendingVar = static_cast<Qcode>(number);
 				} else {
-					el.value = str2int32(token);  // complete "var=value" received
-					varnumber_received = false;
-					writeToBuffer(el);
+					const auto value = str2int32(token);
+					writeToBuffer({*pendingVar, value});
+					pendingVar.reset();
 				}
 
 				start = line.find_first_not_of(separators, end);
