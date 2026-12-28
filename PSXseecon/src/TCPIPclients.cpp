@@ -110,27 +110,34 @@ namespace nwk {
 		const std::lock_guard lck(send_mutex_);
 		if (sending_) {
 			pending_send_ += str;
-			while (!pending_send_.empty()) {
-				const auto num_sent{ send(socket_, pending_send_.c_str(), static_cast<int>(pending_send_.length()), 0) };
-				if (num_sent == SOCKET_ERROR) {
-					if (const auto error_num = static_cast<int32_t>(WSAGetLastError()); error_num == static_cast<int32_t>(WSAEWOULDBLOCK)) {
-						g_log.line("Trace: " + clientName_ + " sendData, Operation would block"s);
-						return;
-					}
-					else {
-						throw std::runtime_error(clientName_ + " " + __func__ + " "s + gf_errornum2String(error_num));
-					}
-				}
-				if (num_sent == 0) {
-					return;
-				}
-				pending_send_.erase(0, static_cast<size_t>(num_sent));
-			}
+			flushPendingSendLocked();
 		}
 	}
 
 	auto ToTCPIPClient::retrySendPending() const -> void {
-		sendData("");
+		const std::lock_guard lck(send_mutex_);
+		if (sending_) {
+			flushPendingSendLocked();
+		}
+	}
+
+	auto ToTCPIPClient::flushPendingSendLocked() const -> void {
+		while (!pending_send_.empty()) {
+			const auto length = static_cast<int>(std::min<size_t>(pending_send_.size(), INT_MAX));
+			const auto num_sent = send(socket_, pending_send_.data(), length, 0);
+			if (num_sent == SOCKET_ERROR) {
+				const auto error = WSAGetLastError();
+				if (error == WSAEWOULDBLOCK) {
+					g_log.line("Trace: " + clientName_ + " sendData, Operation would block"s);
+					return;
+				}
+				throw std::runtime_error(clientName_ + " sendData " + gf_errornum2String(error));
+			}
+			if (num_sent == 0) {
+				return;
+			}
+			pending_send_.erase(0, static_cast<size_t>(num_sent));
+		}
 	}
 
 	auto ToTCPIPClient::stopSending() noexcept -> void {

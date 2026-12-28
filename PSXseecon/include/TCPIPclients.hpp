@@ -100,6 +100,7 @@ namespace nwk {
     RecvBuffer recv_buffer_;
 
   private:
+    auto flushPendingSendLocked() const -> void;
     mutable std::mutex send_mutex_;
     mutable std::string pending_send_;
     std::string pending_receive_;
