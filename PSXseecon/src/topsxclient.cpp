@@ -56,24 +56,11 @@ namespace nwk {
 	ToPSXClient::ToPSXClient() : ToTCPIPClient("ToPSX"s) {
 	}
 
-	auto ToPSXClient::sendQh(const uint32_t var, const int32_t value) -> void {
-		flushbuf_ += std::format("Qh{}={}\r\n", var, value);
+	template<typename T>
+	auto ToPSXClient::appendQMessage(char type, uint32_t num, const T& value) -> void {
+		std::format_to(std::back_inserter(flushbuf_), "Q{}{}={}\r\n", type, num, value);
 		if (flushbuf_.size() > kMaxBytesToPSX) {
 			endOfFlush();
-		}
-	}
-
-	auto ToPSXClient::sendQi(const uint32_t var, const int32_t value) -> void {
-		flushbuf_ += std::format("Qi{}={}\r\n", var, value);
-		if (flushbuf_.size() > kMaxBytesToPSX) {
-			endOfFlush();
-		}
-	}
-
-	auto ToPSXClient::sendQs(const uint32_t var) -> void {
-		flushbuf_ += std::format("Qs{}={}\r\n", var, g_str.at(var));
-		if (flushbuf_.size() > kMaxBytesToPSX) {
-			ToPSXClient::endOfFlush();
 		}
 	}
 
@@ -89,7 +76,7 @@ namespace nwk {
 			}
 			flushbuf_.clear();
 		}
-	};
+	}
 
 	auto ToPSXClient::flushElement(QcodeValueData const& e) -> void {
 		const auto q = e.qcode;
@@ -100,7 +87,7 @@ namespace nwk {
 			g_gui.changeCdu();
 		} else if (q < Qcode::QsSIZE) {
 			const auto num = gf_qcodeNumber(q, Qcode::Qs0);
-			sendQs(num);
+			appendQMessage('s', num, g_str.at(num));
 		} else if (q >= Qcode::Qh0 && q < Qcode::QhSIZE) {
 			const auto num = gf_qcodeNumber(q, Qcode::Qh0);
 			auto value = e.value;
@@ -109,9 +96,9 @@ namespace nwk {
 				value = (current & mask) + e.value;
 				current = value;
 			}
-			sendQh(num, value);
+			appendQMessage('h', num, value);
 		} else if (isWireQi(q)) {
-			sendQi(gf_qcodeNumber(q, Qcode::Qi0), e.value);
+			appendQMessage('i', gf_qcodeNumber(q, Qcode::Qi0), e.value);
 		} else if (q >= Qcode::Qexpanded) {
 			throw std::runtime_error(std::format("unexpected flushing of {} to PSX?", gf_qcodeIndex(q)));
 		}

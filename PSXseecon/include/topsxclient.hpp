@@ -24,10 +24,8 @@ namespace nwk {
 		auto endOfFlush() -> void override;
 
 	private:
-		auto sendQh(const uint32_t var, const int32_t value) -> void;
-		auto sendQi(const uint32_t var, const int32_t value) -> void;
-		auto sendQs(const uint32_t var) -> void;
+		template<typename T>
+		auto appendQMessage(char type, uint32_t num, const T& value) -> void;
 		std::string flushbuf_;
-
 	};
 }
