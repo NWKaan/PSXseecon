@@ -449,53 +449,33 @@ namespace {
         }
         break;
       case Qcode::Qs124:
-        if (Qs124_) {
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            const auto u{gf_decode_utc(static_cast<int32_t>(*millis / 1'000))};
-            //            g_log.line(format("{}:{} {} {} {}", u.hour, u.min, u.month, u.day, u.year));
-            writeToBuffer({ Qcode::TimeClockL, u.hour * 100 + u.min });
-            writeToBuffer({ Qcode::TimeClockL2, u.month * 100 + u.day });
-            writeToBuffer({ Qcode::TimeClockL3, u.year } );
-          }
-        }
-        break;
       case Qcode::Qs125:
-        if (Qs125_) {
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            const auto u{gf_decode_utc(static_cast<int32_t>(*millis / 1'000))};
-            writeToBuffer({ Qcode::TimeClockR, u.hour * 100 + u.min });
-            writeToBuffer({ Qcode::TimeClockR2, u.month * 100 + u.day });
-            writeToBuffer({ Qcode::TimeClockR3, u.year });
+        if (const bool left = q == Qcode::Qs124; left ? Qs124_ : Qs125_) {
+          if (const auto millis = lf_fromChars<int64_t>(s)) {
+            const auto utc = gf_decode_utc(static_cast<int32_t>(*millis / 1'000));
+            writeToBuffer({left ? Qcode::TimeClockL : Qcode::TimeClockR, utc.hour * 100 + utc.min});
+            writeToBuffer({left ? Qcode::TimeClockL2 : Qcode::TimeClockR2, utc.month * 100 + utc.day});
+            writeToBuffer({left ? Qcode::TimeClockL3 : Qcode::TimeClockR3, utc.year});
           }
         }
         break;
+
       case Qcode::Qs126:
-        if (Qs126_) {
-          g_EtCpBlank = ((s == "0"));
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            writeToBuffer({ Qcode::ElapMinsL, static_cast<int32_t>(*millis / 60'000) });
-          }
-        }
-        break;
       case Qcode::Qs127:
-        if (Qs127_) {
-          g_EtFoBlank = (s == "0");
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            writeToBuffer({Qcode::ElapMinsR, static_cast<int32_t>(*millis / 60'000)});
+        if (const bool left = q == Qcode::Qs126; left ? Qs126_ : Qs127_) {
+          auto& blank = left ? g_EtCpBlank : g_EtFoBlank;
+          blank = s == "0";
+          if (const auto millis = lf_fromChars<int64_t>(s)) {
+            writeToBuffer({left ? Qcode::ElapMinsL : Qcode::ElapMinsR, static_cast<int32_t>(*millis / 60'000)});
           }
         }
         break;
+
       case Qcode::Qs128:
-        if (Qs128_) {
-          if (const auto millis{lf_fromChars<int32_t>(s)}) {
-            writeToBuffer({Qcode::ChroSecsL, *millis / 1'000});
-          }
-        }
-        break;
       case Qcode::Qs129:
-        if (Qs129_) {
-          if (const auto millis{lf_fromChars<int32_t>(s)}) {
-            writeToBuffer({Qcode::ChroSecsR, *millis / 1'000});
+        if (const bool left = q == Qcode::Qs128; left ? Qs128_ : Qs129_) {
+          if (const auto millis = lf_fromChars<int32_t>(s)) {
+            writeToBuffer({left ? Qcode::ChroSecsL : Qcode::ChroSecsR, *millis / 1'000});
           }
         }
         break;
