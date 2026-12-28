@@ -15,8 +15,7 @@ namespace nwk {
 	public:
 		ToPSXClient();
 		~ToPSXClient() = default;
-		auto demandForQi(uint32_t num) const -> void;
-		auto demandForQs(uint32_t num) const -> void;
+		auto demandFor(Qcode q) const -> void;
 		auto exit() -> void override;
 
 	protected:

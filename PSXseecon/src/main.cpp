@@ -190,25 +190,25 @@ namespace nwk {
       try {
         lf_sync();
         if (g_DemandForQi211) {
-          (*l_toPSXPtr).demandForQi(211U);
+          (*l_toPSXPtr).demandFor(Qcode::Qi211);
         }
         if (g_DemandForQi214) {
-          (*l_toPSXPtr).demandForQi(214U);
+          (*l_toPSXPtr).demandFor(Qcode::Qi214);
         }
         if (g_DemandForQi271) {
-          (*l_toPSXPtr).demandForQi(271U);
+          (*l_toPSXPtr).demandFor(Qcode::Qi271);
         }
         if (g_DemandForQi273) {
-          (*l_toPSXPtr).demandForQi(273U);
+          (*l_toPSXPtr).demandFor(Qcode::Qi273);
         }
         if (g_DemandForQi274) {
-          (*l_toPSXPtr).demandForQi(274U);
+          (*l_toPSXPtr).demandFor(Qcode::Qi274);
         }
         if (g_DemandForQs480) {
-          (*l_toPSXPtr).demandForQs(480U);
+          (*l_toPSXPtr).demandFor(Qcode::Qs480);
         }
         if (g_DemandForQs483) {
-          (*l_toPSXPtr).demandForQs(483U);
+          (*l_toPSXPtr).demandFor(Qcode::Qs483);
         }
         g_gui.clearMessage();
         if (g_CfgCduScreen) {

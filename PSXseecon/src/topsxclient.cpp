@@ -104,11 +104,10 @@ namespace nwk {
 		}
 	}
 
-	auto ToPSXClient::demandForQi(uint32_t num) const -> void {
-		sendData(std::format("demand=Qi{}\r\n", num));
-	}
-
-	auto ToPSXClient::demandForQs(uint32_t num) const -> void {
-		sendData(std::format("demand=Qs{}\r\n", num));
+	auto ToPSXClient::demandFor(Qcode q) const -> void {
+		if (q >= Qcode::QsSIZE && !isWireQi(q)) {
+			throw std::invalid_argument(std::format("invalid demand Qcode {}", gf_qcodeIndex(q)));
+		}
+		sendData(std::format("demand={}\r\n", gf_var2Qcode(q)));
 	}
 }
