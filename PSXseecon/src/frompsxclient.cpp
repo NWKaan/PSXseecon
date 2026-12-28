@@ -269,9 +269,12 @@ namespace {
     return l_VirtualQhvars.find(n) != l_VirtualQhvars.cend();
   }
 
-  [[nodiscard]] auto lf_isQiLeadingCtrlVar(const uint32_t num) {
-    // Qi Cfg variables or Door command variables
-    return num <= 31 || num == 38 || (num >= 179 && num <= 181);
+  auto FromPSXClient::leadingQiControl(Qcode q) const -> Var* {
+    if ((q >= Qcode::Qi0 && q <= Qcode::Qi31) || q == Qcode::Qi38 ||
+        (q >= Qcode::Qi179 && q <= Qcode::Qi181)) {
+      return varpool_[gf_qcodeIndex(Qcode::CfgVariantCtrl) + gf_qcodeNumber(q, Qcode::Qi0)].get();
+    }
+    return nullptr;
   }
 
   auto FromPSXClient::decodeOneMessage(std::string const& msg) -> void {
@@ -348,43 +351,27 @@ namespace {
   }
 
   auto FromPSXClient::decodeQi(Qcode q, int32_t value) -> void {
-    const auto varnum = gf_qcodeIndex(q);
-    const auto num = gf_qcodeNumber(q, Qcode::Qi0);
-    auto store{false};
-    if (varpool_[varnum]) {  // are we using this Qi var?
-      store = true;
-    } else if (lf_isQiLeadingCtrlVar(num)) {
-      if (varpool_[static_cast<size_t>(varnum) + 3'000]) {  // are we using this control var?
-        store = true;  // this way, in FlushBuffer the control var will send its value ...
-      }
-    } else if (num >= 98 && num <= 104) {
-      if (QiCallFr_) {
-        store = true;
-      }
-    } else {
-      if (num == 175) {
-        if (Qi175Needed_) {
-          store = true;
-        }
-      }
-    }
-    if (num == 89) {  // CDU blank variable
+    if (q == Qcode::Qi89) {  // CDU blank variable
       if (*g_CfgCduLScreen) {
         g_gui.setCduLBlankWrite(value > 0);
       }
-    } else if (num == 90) {  // CDU blank variable
+    } else if (q == Qcode::Qi90) {  // CDU blank variable
       if (*g_CfgCduCScreen) {
         g_gui.setCduCBlankWrite(value > 0);
       }
     } else {
-      if (num == 91) {  // CDU blank variable
+      if (q == Qcode::Qi91) {  // CDU blank variable
         if (*g_CfgCduRScreen) {
           g_gui.setCduRBlankWrite(value > 0);
         }
       }
     }
-    if (store) {
-      writeToBuffer({ q, value });
+
+    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
+                             (QiCallFr_ && q >= Qcode::Qi98 && q <= Qcode::Qi104) ||
+                             (Qi175Needed_ && q == Qcode::Qi175);
+    if (shouldStore) {
+      writeToBuffer({q, value});
     }
   }
 
@@ -1332,10 +1319,8 @@ namespace {
         } // else: the object will check against the value in g_dbp[e.qcode];
       }
     }
-    if (lf_isQiLeadingCtrlVar(var - static_cast<uint32_t>(Qcode::Qi0))) {
-      if (const auto ptr2{varpool_[var + 3'000U]}; ptr2) {
-        (*ptr2).act();  // send SIOC value   (use has been tested earlier)
-      }
+    if (const auto control = leadingQiControl(e.qcode)) {
+      control->act();  // Re-send the SIOC control value after updating the database.
     }
   }
 }

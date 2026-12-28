@@ -26,6 +26,7 @@ namespace nwk {
 		auto decodeOneMessage(std::string const& msg) -> void;  // decodes the PSX router protocol std::string in parameter line 
 
 		static auto canBeSkipped(std::string const& s) -> bool;
+		[[nodiscard]] auto leadingQiControl(Qcode q) const -> Var*;
 		auto decodeQi(Qcode q, int32_t value) -> void;
 		auto decodeQs(const Qcode q, std::string const& s) -> void;
 		auto decodeNonQcode(std::string const& line) -> void;
