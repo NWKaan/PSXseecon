@@ -85,10 +85,6 @@ namespace {
     const auto anyRegistered = [&isRegistered](std::initializer_list<Qcode> codes) {
       return std::ranges::any_of(codes, isRegistered);
     };
-    const auto anyRegisteredInRange = [&registeredvars](Qcode first, Qcode last) {
-      const auto it{registeredvars.lower_bound(first)};
-      return it != registeredvars.end() && *it <= last;
-    };
 
     Qs106_ = anyRegistered({
       Qcode::Qi92,
@@ -143,14 +139,11 @@ namespace {
 
     Qs321_ = anyRegistered({Qcode::pitchErrAdd, Qcode::bankErrAdd, Qcode::gyroRpm});
 
-    Qs328_ = anyRegisteredInRange(Qcode::WxB_hiCloudCov, Qcode::WxB_QNH);
-    Qs329_ = anyRegisteredInRange(Qcode::Wx1_hiCloudCov, Qcode::Wx1_QNH);
-    Qs330_ = anyRegisteredInRange(Qcode::Wx2_hiCloudCov, Qcode::Wx2_QNH);
-    Qs331_ = anyRegisteredInRange(Qcode::Wx3_hiCloudCov, Qcode::Wx3_QNH);
-    Qs332_ = anyRegisteredInRange(Qcode::Wx4_hiCloudCov, Qcode::Wx4_QNH);
-    Qs333_ = anyRegisteredInRange(Qcode::Wx5_hiCloudCov, Qcode::Wx5_QNH);
-    Qs334_ = anyRegisteredInRange(Qcode::Wx6_hiCloudCov, Qcode::Wx6_QNH);
-    Qs335_ = anyRegisteredInRange(Qcode::Wx7_hiCloudCov, Qcode::Wx7_QNH);
+    for (size_t i = 0; i < weatherZones.size(); ++i) {
+      const auto [first, last] = weatherZones[i];
+      const auto it = registeredvars.lower_bound(first);
+      weatherZoneRegistered_[i] = it != registeredvars.end() && *it <= last;
+    }
 
     Qs357_0_ = isRegistered(Qcode::ToeBrakeLeft);
     Qs357_1_ = isRegistered(Qcode::ToeBrakeRight);
@@ -414,6 +407,12 @@ namespace {
       if (varpool_[static_cast<size_t>(var) + static_cast<size_t>(offset)]) {  // are we using this Malfunction var?
         g_str[var] = s;
       }
+    } else if (q >= Qcode::Qs328 && q <= Qcode::Qs335) {
+      const auto zone = gf_qcodeNumber(q, Qcode::Qs328);
+      if (weatherZoneRegistered_[zone]) {
+        const auto [first, last] = weatherZones[zone];
+        decodeQsn(s, first, gf_qcodeNumber(last, first) + 1);
+      }
     } else {
       switch (q) {
       case Qcode::Qs106:
@@ -514,55 +513,6 @@ namespace {
       case Qcode::Qs324:
         decodeQsn(s, Qcode::domeLight, 22);
         break;
-
-      case Qcode::Qs328:
-        if (Qs328_) {
-          decodeQsn(s, Qcode::WxB_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs329:
-        if (Qs329_) {
-          decodeQsn(s, Qcode::Wx1_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs330:
-        if (Qs330_) {
-          decodeQsn(s, Qcode::Wx2_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs331:
-        if (Qs331_) {
-          decodeQsn(s, Qcode::Wx3_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs332:
-        if (Qs332_) {
-          decodeQsn(s, Qcode::Wx4_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs333:
-        if (Qs333_) {
-          decodeQsn(s, Qcode::Wx5_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs334:
-        if (Qs334_) {
-          decodeQsn(s, Qcode::Wx6_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs335:
-        if (Qs335_) {
-          decodeQsn(s, Qcode::Wx7_hiCloudCov, 24);
-        }
-        break;
-
 
       case Qcode::Qs357:
         if (Qs357T_) {
