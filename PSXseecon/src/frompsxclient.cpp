@@ -298,9 +298,45 @@ namespace {
       return;
     }
 
-    if (type == 'i') {
-      const auto num = lf_fromChars<uint32_t>(std::string_view(msg).substr(2, separator - 2));
-      if (!num || *num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
+    if (type == 's') {
+      const auto num = static_cast<uint32_t>(str2int32(msg.substr(2, separator - 2)));
+      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
+        g_log.line(kRecv + msg);
+      }
+      decodeQs(static_cast<Qcode>(num), msg.substr(valueStart));
+      return;
+    }
+
+    const auto num = lf_fromChars<uint32_t>(std::string_view(msg).substr(2, separator - 2));
+    if (!num) {
+      return;
+    }
+    if (type == 'h') {
+      if (*num >= gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)) {
+        return;
+      }
+      if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(*num)) {
+        g_log.line(kRecv + msg);
+      }
+      auto store{false};
+      const auto varnum{*num + static_cast<uint32_t>(Qcode::Qh0)};
+      if (varpool_[varnum]) {  // are we using this Qh var?
+        store = true;
+      } else if (lf_isVirtualQhvar(*num)) {  // possible use of a virtual Qh var
+        store = true;
+      } else if (varpool_[varnum + 2'000U]) {  // July 16, 2021, version 3.23
+        // are we using an ih_IndicatorLightBigActionSwitch for this control-var that we have not implemented?
+        store = true;
+      } else {
+        if (*num == 424U) {  // bug fix for Balt's EVAC light. Sep 19, 2017
+          store = true;
+        }
+      }
+      if (store) {
+        writeToBuffer({ static_cast<Qcode>(varnum), str2int32(msg.substr(valueStart)) });
+      }
+    } else {
+      if (*num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
         return;
       }
       if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(*num)) {
@@ -308,38 +344,6 @@ namespace {
       }
       const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi0) + *num);
       decodeQi(q, str2int32(msg.substr(valueStart)));
-      return;
-    }
-
-    const auto num{static_cast<uint32_t>(
-        str2int32(msg.substr(2, separator - 2)))};
-
-    if (type == 's') {
-      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
-        g_log.line(kRecv + msg);
-      }
-      decodeQs(static_cast<Qcode>(num), msg.substr(valueStart));
-    } else {
-      if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(num)) {
-        g_log.line(kRecv + msg);
-      }
-      auto store{false};
-      const auto varnum{num + static_cast<uint32_t>(Qcode::Qh0)};
-      if (varpool_[varnum]) {  // are we using this Qh var?
-        store = true;
-      } else if (lf_isVirtualQhvar(num)) {  // possible use of a virtual Qh var
-        store = true;
-      } else if (varpool_[varnum + 2'000U]) {  // July 16, 2021, version 3.23
-        // are we using an ih_IndicatorLightBigActionSwitch for this control-var that we have not implemented?
-        store = true;
-      } else {
-        if (num == 424U) {  // bug fix for Balt's EVAC light. Sep 19, 2017
-          store = true;
-        }
-      }
-      if (store) {
-        writeToBuffer({ static_cast<Qcode>(varnum), str2int32(msg.substr(valueStart)) });
-      }
     }
   }
 
@@ -1287,7 +1291,7 @@ namespace {
     const auto var{static_cast<uint32_t>(e.qcode)};
     g_dbp.at(var) = e.value;  // always update database, you never know.
     const auto ptr{varpool_[var]};
-    const auto isQh{e.qcode >= Qcode::Qh0 && e.qcode < Qcode::Qi0};
+    const auto isQh{e.qcode >= Qcode::Qh0 && e.qcode < Qcode::QhSIZE};
     if (isQh) {
       handleVirtualVar(e);
     }
