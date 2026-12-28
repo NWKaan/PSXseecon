@@ -1193,23 +1193,30 @@ namespace {
     }
   }
 
-  auto lf_dominanceWanted(Qcode const& qcode) {
-    return !(
-      (qcode >= Qcode::Qh401 && qcode <= Qcode::Qh403)
-      ||
-      (l_dominanceInterrupted &&
-       ((!*g_cfgPTTSwitchesDominant && (qcode == Qcode::Qh82 || qcode == Qcode::Qh93)) ||
-        (!*g_cfgAutobrakesDominant && qcode == Qcode::Qh134) ||
-        (!*g_cfgParkBrkLevDominant && qcode == Qcode::Qh397) ||
-        (!*g_cfgGearLockOverrideDominant && qcode == Qcode::Qh169) ||
-        (!*g_cfgFireEng1Dominant && qcode == Qcode::Qh275) ||
-        (!*g_cfgFireEng2Dominant && qcode == Qcode::Qh276) ||
-        (!*g_cfgFireEng3Dominant && qcode == Qcode::Qh277) ||
-        (!*g_cfgFireEng4Dominant && qcode == Qcode::Qh278) ||
-        (!*g_cfgFireApuDominant && qcode == Qcode::Qh279) ||
-        (!*g_cfgEngStartersDominant && qcode >= Qcode::Qh267 && qcode <= Qcode::Qh270))
-       )
-      );
+  auto lf_dominanceWanted(Qcode q) -> bool {
+    if (q >= Qcode::Qh401 && q <= Qcode::Qh403) {
+      return false;  // CDU keyboards
+    }
+    if (!l_dominanceInterrupted) {
+      return true;
+    }
+    switch (q) {
+    case Qcode::Qh82:
+    case Qcode::Qh93:  return *g_cfgPTTSwitchesDominant;
+    case Qcode::Qh134: return *g_cfgAutobrakesDominant;
+    case Qcode::Qh169: return *g_cfgGearLockOverrideDominant;
+    case Qcode::Qh267:
+    case Qcode::Qh268:
+    case Qcode::Qh269:
+    case Qcode::Qh270: return *g_cfgEngStartersDominant;
+    case Qcode::Qh275: return *g_cfgFireEng1Dominant;
+    case Qcode::Qh276: return *g_cfgFireEng2Dominant;
+    case Qcode::Qh277: return *g_cfgFireEng3Dominant;
+    case Qcode::Qh278: return *g_cfgFireEng4Dominant;
+    case Qcode::Qh279: return *g_cfgFireApuDominant;
+    case Qcode::Qh397: return *g_cfgParkBrkLevDominant;
+    default:           return true;
+    }
   }
 
   auto FromPSXClient::flushElement(QcodeValueData const& e) -> void {
