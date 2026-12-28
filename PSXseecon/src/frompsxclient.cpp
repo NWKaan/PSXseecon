@@ -302,6 +302,19 @@ namespace {
       return;
     }
 
+    if (type == 'i') {
+      const auto num = lf_fromChars<uint32_t>(std::string_view(msg).substr(2, separator - 2));
+      if (!num || *num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
+        return;
+      }
+      if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(*num)) {
+        g_log.line(kRecv + msg);
+      }
+      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi0) + *num);
+      decodeQi(q, str2int32(msg.substr(valueStart)));
+      return;
+    }
+
     const auto num{static_cast<uint32_t>(
         str2int32(msg.substr(2, separator - 2)))};
 
@@ -310,7 +323,7 @@ namespace {
         g_log.line(kRecv + msg);
       }
       decodeQs(static_cast<Qcode>(num), msg.substr(valueStart));
-    } else if (type == 'h') {
+    } else {
       if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(num)) {
         g_log.line(kRecv + msg);
       }
@@ -331,48 +344,47 @@ namespace {
       if (store) {
         writeToBuffer({ static_cast<Qcode>(varnum), str2int32(msg.substr(valueStart)) });
       }
-    } else {
-      if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(num)) {
-        g_log.line(kRecv + msg);
+    }
+  }
+
+  auto FromPSXClient::decodeQi(Qcode q, int32_t value) -> void {
+    const auto varnum = gf_qcodeIndex(q);
+    const auto num = gf_qcodeNumber(q, Qcode::Qi0);
+    auto store{false};
+    if (varpool_[varnum]) {  // are we using this Qi var?
+      store = true;
+    } else if (lf_isQiLeadingCtrlVar(num)) {
+      if (varpool_[static_cast<size_t>(varnum) + 3'000]) {  // are we using this control var?
+        store = true;  // this way, in FlushBuffer the control var will send its value ...
       }
-      auto store{false};
-      const auto val{str2int32(msg.substr(valueStart))};
-      const auto varnum{num + static_cast<uint32_t>(Qcode::Qi0)};
-      if (varpool_[varnum]) {  // are we using this Qi var?
+    } else if (num >= 98 && num <= 104) {
+      if (QiCallFr_) {
         store = true;
-      } else if (lf_isQiLeadingCtrlVar(num)) {
-        if (varpool_[static_cast<size_t>(varnum) + 3'000]) {  // are we using this control var?
-          store = true;  // this way, in FlushBuffer the control var will send its value ...
-        }
-      } else if (num >= 98 && num <= 104) {
-        if (QiCallFr_) {
+      }
+    } else {
+      if (num == 175) {
+        if (Qi175Needed_) {
           store = true;
         }
-      } else {
-        if (num == 175) {
-          if (Qi175Needed_) {
-            store = true;
-          }
+      }
+    }
+    if (num == 89) {  // CDU blank variable
+      if (*g_CfgCduLScreen) {
+        g_gui.setCduLBlankWrite(value > 0);
+      }
+    } else if (num == 90) {  // CDU blank variable
+      if (*g_CfgCduCScreen) {
+        g_gui.setCduCBlankWrite(value > 0);
+      }
+    } else {
+      if (num == 91) {  // CDU blank variable
+        if (*g_CfgCduRScreen) {
+          g_gui.setCduRBlankWrite(value > 0);
         }
       }
-      if (num == 89) {  // CDU blank variable
-        if (*g_CfgCduLScreen) {
-          g_gui.setCduLBlankWrite(val > 0);
-        }
-      } else if (num == 90) {  // CDU blank variable
-        if (*g_CfgCduCScreen) {
-          g_gui.setCduCBlankWrite(val > 0);
-        }
-      } else {
-        if (num == 91) {  // CDU blank variable
-          if (*g_CfgCduRScreen) {
-            g_gui.setCduRBlankWrite(val > 0);
-          }
-        }
-      }
-      if (store) {
-        writeToBuffer({ static_cast<Qcode>(varnum), val });
-      }
+    }
+    if (store) {
+      writeToBuffer({ q, value });
     }
   }
 
