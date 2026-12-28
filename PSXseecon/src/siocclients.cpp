@@ -115,34 +115,36 @@ namespace nwk {
 		}
 		try {
 			std::optional<Qcode> pendingVar;
+			const std::string_view message{line};
 			constexpr std::string_view separators{".:= \t\r\n"};
-			auto start{line.find_first_not_of(separators)};
-			while (start != std::string::npos) {
-				const auto end{line.find_first_of(separators, start)};
-				const auto token{line.substr(start, end - start)};
+			auto start = message.find_first_not_of(separators);
+			while (start != std::string_view::npos) {
+				const auto end = message.find_first_of(separators, start);
+				const auto token = message.substr(start, end - start);
+				start = message.find_first_not_of(separators, end);
+
 				if (token == kFin) {
 					throw FinReceivedException();
 				}
 				if (token == kVivo) {
-					(*toTCPIPClientPtr_).sendData(kArnkVivo + "\r\n");
-					// continue with this line, because Vivo and Resp can be in one message
-				} else if (token == kResp || token == kArn) {
-					// just eat it up, continue  ...
-				} else if (!pendingVar) {
-					uint32_t number{};
-					const auto last = token.data() + token.size();
-					const auto [ptr, ec] = std::from_chars(token.data(), last, number);
-					if (ec != std::errc{} || ptr != last || number >= varpool_.size()) {
+					toTCPIPClientPtr_->sendData(kArnkVivo + "\r\n");
+					continue;
+				}
+				if (token == kArn || token == kResp) {
+					continue;
+				}
+
+				if (!pendingVar) {
+					const auto number = gt_fromChars<uint32_t>(token);
+					if (!number || *number >= varpool_.size()) {
 						throw std::invalid_argument(std::format("invalid SIOC variable number {}", token));
 					}
-					pendingVar = static_cast<Qcode>(number);
+					pendingVar = static_cast<Qcode>(*number);
 				} else {
 					const auto value = str2int32(token);
 					writeToBuffer({*pendingVar, value});
 					pendingVar.reset();
 				}
-
-				start = line.find_first_not_of(separators, end);
 			}
 		} catch (const FinReceivedException&) {
 			throw;  // re-throw,  main will handle this

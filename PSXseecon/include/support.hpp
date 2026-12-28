@@ -53,14 +53,23 @@ namespace nwk {
 		return res;
 	}
 
-	[[nodiscard]]
-	inline auto str2int32(std::string const& s) -> int32_t {
-		int32_t result{};
-		auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), result);
-		if (ec != std::errc{} || ptr != s.data() + s.size()) {
-			throw std::invalid_argument{ "str2int32: invalid integer input" };
+	template<typename T>
+	[[nodiscard]] auto gt_fromChars(std::string_view s) noexcept -> std::optional<T> {
+		T value{};
+		const auto end = s.data() + s.size();
+		const auto [ptr, ec] = std::from_chars(s.data(), end, value);
+		if (ec != std::errc{} || ptr != end) {
+			return std::nullopt;
 		}
-		return result;
+		return value;
+	}
+
+	[[nodiscard]]
+	inline auto str2int32(std::string_view s) -> int32_t {
+		if (const auto value = gt_fromChars<int32_t>(s)) {
+			return *value;
+		}
+		throw std::invalid_argument{ "str2int32: invalid integer input" };
 	}
 
 }

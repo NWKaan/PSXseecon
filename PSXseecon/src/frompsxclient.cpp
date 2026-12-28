@@ -37,17 +37,6 @@ namespace {
     return targets;
   }();
 
-  template<typename T>
-  [[nodiscard]] auto lf_fromChars(std::string_view s) noexcept -> std::optional<T> {
-    T result{};
-    const auto* const first{s.data()};
-    const auto* const last{s.data() + s.size()};
-    const auto [ptr, ec] = std::from_chars(first, last, result);
-    if (ec != std::errc{} || ptr != last) {
-      return std::nullopt;
-    }
-    return result;
-  }
 } // unnamed space
 
   //	constexpr auto kDefaultTL{6'000};
@@ -298,7 +287,7 @@ namespace {
       return;
     }
 
-    const auto num = lf_fromChars<uint32_t>(std::string_view(msg).substr(2, separator - 2));
+    const auto num = gt_fromChars<uint32_t>(std::string_view(msg).substr(2, separator - 2));
     if (!num) {
       return;
     }
@@ -430,7 +419,7 @@ namespace {
       case Qcode::Qs124:
       case Qcode::Qs125:
         if (const bool left = q == Qcode::Qs124; left ? Qs124_ : Qs125_) {
-          if (const auto millis = lf_fromChars<int64_t>(s)) {
+          if (const auto millis = gt_fromChars<int64_t>(s)) {
             const auto utc = gf_decode_utc(static_cast<int32_t>(*millis / 1'000));
             writeToBuffer({left ? Qcode::TimeClockL : Qcode::TimeClockR, utc.hour * 100 + utc.min});
             writeToBuffer({left ? Qcode::TimeClockL2 : Qcode::TimeClockR2, utc.month * 100 + utc.day});
@@ -444,7 +433,7 @@ namespace {
         if (const bool left = q == Qcode::Qs126; left ? Qs126_ : Qs127_) {
           auto& blank = left ? g_EtCpBlank : g_EtFoBlank;
           blank = s == "0";
-          if (const auto millis = lf_fromChars<int64_t>(s)) {
+          if (const auto millis = gt_fromChars<int64_t>(s)) {
             writeToBuffer({left ? Qcode::ElapMinsL : Qcode::ElapMinsR, static_cast<int32_t>(*millis / 60'000)});
           }
         }
@@ -453,7 +442,7 @@ namespace {
       case Qcode::Qs128:
       case Qcode::Qs129:
         if (const bool left = q == Qcode::Qs128; left ? Qs128_ : Qs129_) {
-          if (const auto millis = lf_fromChars<int32_t>(s)) {
+          if (const auto millis = gt_fromChars<int32_t>(s)) {
             writeToBuffer({left ? Qcode::ChroSecsL : Qcode::ChroSecsR, *millis / 1'000});
           }
         }
@@ -835,15 +824,15 @@ namespace {
     auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
    writeToBuffer({Qcode::PitchRad, str2int32(sv.at(0))});
    writeToBuffer({Qcode::BankRad, str2int32(sv.at(1))});
-    if (const auto trueHeading{lf_fromChars<float>(sv.at(2))}) {
+    if (const auto trueHeading{gt_fromChars<float>(sv.at(2))}) {
       writeToBuffer({Qcode::TrueHeading, std::bit_cast<int32_t>(*trueHeading)});
     }
    writeToBuffer({Qcode::Altitude, str2int32(sv.at(3))});
    writeToBuffer({Qcode::TAS, str2int32(sv.at(4))});
-    if (const auto latitude{lf_fromChars<float>(sv.at(5))}) {
+    if (const auto latitude{gt_fromChars<float>(sv.at(5))}) {
       writeToBuffer({Qcode::Latitude, std::bit_cast<int32_t>(*latitude)});
     }
-    if (const auto longitude{lf_fromChars<float>(sv.at(6))}) {
+    if (const auto longitude{gt_fromChars<float>(sv.at(6))}) {
       writeToBuffer({Qcode::Longitude, std::bit_cast<int32_t>(*longitude)});
     }
   }
