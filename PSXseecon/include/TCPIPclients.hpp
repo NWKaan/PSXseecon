@@ -31,8 +31,7 @@ namespace nwk {
     auto operator=(Client && v) -> Client& = delete;
 
     auto writeToBuffer(const Qcode q) -> void;
-    auto writeToBuffer(QcodeValueData const& e) -> void;
-    auto writeToBuffer(QcodeValueData&& e) -> void;
+    auto writeToBuffer(QcodeValueData e) -> void;
     auto flushBuffer() -> void;  // empty the buffer by calling flushElement (of the subclass) for each Value.
 
   protected:

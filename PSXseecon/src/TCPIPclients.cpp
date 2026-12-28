@@ -18,18 +18,12 @@ namespace nwk {
 	}
 
 	auto Client::writeToBuffer(const Qcode q) -> void {
-		const std::lock_guard lck(mutex_);
-		queue_.emplace(q, 0);
+		writeToBuffer({q, 0});
 	}
 
-	auto Client::writeToBuffer(QcodeValueData const& e) -> void {
+	auto Client::writeToBuffer(QcodeValueData e) -> void {
 		const std::lock_guard lck(mutex_);
 		queue_.push(e);
-	}
-
-	auto Client::writeToBuffer(QcodeValueData&& e) -> void {
-		const std::lock_guard lck(mutex_);
-		queue_.push(std::move(e));
 	}
 
 	auto Client::flushBuffer() -> void {
