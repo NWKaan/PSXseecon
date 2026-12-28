@@ -33,7 +33,7 @@ namespace nwk {
 #pragma warning(pop)
 
 	auto ToSiocClient::flushElement(QcodeValueData const& e) -> void {
-		flushbuf_ += std::format("{}={}:", static_cast<int32_t>(e.qcode), e.value);
+		std::format_to(std::back_inserter(flushbuf_), "{}={}:", gf_qcodeIndex(e.qcode), e.value);
 		if (flushbuf_.size() > kMaxBytesToSIOC) {
 			endOfFlush();
 		}
@@ -41,8 +41,8 @@ namespace nwk {
 
 	auto ToSiocClient::sendInicio(QcodeSet const& registeredvars) -> void {
 		std::string inicio;
-		for (auto qcode : registeredvars) {
-			inicio += gf_Qcode2Str(qcode) + ":";
+		for (auto q : registeredvars) {
+			std::format_to(std::back_inserter(inicio), "{}:", gf_qcodeIndex(q));
 			if (inicio.size() > kMaxBytesToSIOC) {
 				sendBatch(kArnInicio, inicio);
 			}
