@@ -24,8 +24,6 @@ namespace nwk {
 		auto endOfFlush() -> void override;
 
 	private:
-		const QcodeSet switchesWithInfoElements_;
-		const QcodeSet fireswitches_;
 		auto sendQh(const uint32_t var, const int32_t value) -> void;
 		auto sendQi(const uint32_t var, const int32_t value) -> void;
 		auto sendQs(const uint32_t var) -> void;
