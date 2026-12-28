@@ -13,17 +13,30 @@ namespace nwk {
 	VersionData::VersionData(std::string const& s)
 		: major{ 0 }, minor{ 0 }, patch{ 0 } {
 		try {
-			const auto l_r{ std::regex{ R"((\d+).(\d+).(\d+))" } };
-			if (std::smatch m; regex_match(s, m, l_r)) {
-				major = str2int32(m[1U]);
-				minor = str2int32(m[2U]);
-				patch = str2int32(m[3U]);
-			} else {
-				const nlohmann::json j{ nlohmann::json::parse(s) };
-				major = j["major"].get<int32_t>();
-				minor = j["minor"].get<int32_t>();
-				patch = j["patch"].get<int32_t>();
+			constexpr std::string_view digits{"0123456789"};
+			const auto firstDot{s.find_first_not_of(digits)};
+
+			if (firstDot != std::string::npos && firstDot > 0 && s[firstDot] == '.') {
+				const auto minorStart{firstDot + 1};
+				const auto secondDot{s.find_first_not_of(digits, minorStart)};
+
+				if (secondDot != std::string::npos && secondDot > minorStart &&
+					s[secondDot] == '.') {
+					const auto patchStart{secondDot + 1};
+					if (patchStart < s.size() &&
+						s.find_first_not_of(digits, patchStart) == std::string::npos) {
+						major = str2int32(s.substr(0, firstDot));
+						minor = str2int32(s.substr(minorStart, secondDot - minorStart));
+						patch = str2int32(s.substr(patchStart));
+						return;
+					}
+				}
 			}
+
+			const nlohmann::json j{ nlohmann::json::parse(s) };
+			major = j["major"].get<int32_t>();
+			minor = j["minor"].get<int32_t>();
+			patch = j["patch"].get<int32_t>();
 		} catch (const std::exception& er) {
 			g_log.line(er.what());
 		}

@@ -51,7 +51,6 @@
 #include <numeric>
 #include <optional>
 #include <queue>
-#include <regex>
 #include <random>
 #include <set>
 #include <vector>
@@ -67,7 +66,7 @@
 #include "exceptions.hpp"
 #include "winapi.hpp"
 #include "CfgPar.hpp"
-#include "guibase.hpp"  
+#include "guibase.hpp"
 #include "versiondata.hpp"
 #include "support.hpp"
 #include "mypar.hpp"
