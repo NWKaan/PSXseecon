@@ -24,10 +24,7 @@ namespace nwk {
 		auto setNumberOfPSXseeconVars(const uint32_t num) noexcept -> void;
 
 		auto setCdu(const bool onoff) -> void;
-		auto setCduBlankWrite(const bool blank) -> void;
-		auto setCduLBlankWrite(const bool blank) -> void;
-		auto setCduCBlankWrite(const bool blank) -> void;
-		auto setCduRBlankWrite(const bool blank) -> void;
+		auto setCduBlankWrite(LCR screen, bool blank) -> void;
 		auto setCduTextLine(const uint32_t linenumber, std::string const& s) -> void;
 		auto setCduColorLine(const uint32_t linenumber, std::string const& s) -> void;
 		auto areThereCduChanges() -> void;
@@ -89,9 +86,7 @@ namespace nwk {
 		std::string Sim_version_;
 		std::string PSX_version_;
 		bool blanked_ = true;
-		bool CDUL_blank_ = false;
-		bool CDUC_blank_ = false;
-		bool CDUR_blank_ = false;
+		std::array<bool, 3> cduBlank_{};
 	};
 
 } // namespace nwk

@@ -12,6 +12,7 @@ namespace nwk {
   using namespace std::literals;
  
 namespace {
+  constexpr std::array cduScreens{&g_CfgCduLScreen, &g_CfgCduCScreen, &g_CfgCduRScreen};
   constinit auto l_dominanceInterrupted{false};
 
   template<typename T>
@@ -351,19 +352,10 @@ namespace {
   }
 
   auto FromPSXClient::decodeQi(Qcode q, int32_t value) -> void {
-    if (q == Qcode::Qi89) {  // CDU blank variable
-      if (*g_CfgCduLScreen) {
-        g_gui.setCduLBlankWrite(value > 0);
-      }
-    } else if (q == Qcode::Qi90) {  // CDU blank variable
-      if (*g_CfgCduCScreen) {
-        g_gui.setCduCBlankWrite(value > 0);
-      }
-    } else {
-      if (q == Qcode::Qi91) {  // CDU blank variable
-        if (*g_CfgCduRScreen) {
-          g_gui.setCduRBlankWrite(value > 0);
-        }
+    if (q >= Qcode::Qi89 && q <= Qcode::Qi91) {
+      const auto screen = gf_qcodeNumber(q, Qcode::Qi89);
+      if (**cduScreens[screen]) {
+        g_gui.setCduBlankWrite(static_cast<LCR>(screen), value > 0);
       }
     }
 
@@ -390,9 +382,8 @@ namespace {
       g_str[var] = s;
 
       constexpr auto linesPerCdu = gf_qcodeNumber(Qcode::Qs76, Qcode::Qs62);
-      static constexpr std::array screens{&g_CfgCduLScreen, &g_CfgCduCScreen, &g_CfgCduRScreen};
       const auto offset = gf_qcodeNumber(q, isTextLine ? Qcode::Qs62 : Qcode::Qs500);
-      const auto& screen = *screens[offset / linesPerCdu];
+      const auto& screen = *cduScreens[offset / linesPerCdu];
       if (*screen) {
         const auto line = offset % linesPerCdu;
         if (isTextLine) {

@@ -327,14 +327,8 @@ namespace nwk {
 	auto Gui::changeCdu() -> void {
 		const std::lock_guard mut(mutex_);
 		if (cduActive_) {
-			auto blank{ false };
-			if (*g_CfgCduLScreen) {
-				blank = CDUL_blank_;
-			} else if (*g_CfgCduCScreen) {
-				blank = CDUC_blank_;
-			} else {
-				blank = CDUR_blank_;
-			}
+			const auto screen = *g_CfgCduLScreen ? LCR::left : (*g_CfgCduCScreen ? LCR::center : LCR::right);
+			const bool blank = cduBlank_[static_cast<size_t>(screen)];
 			updates_.clear();
 			updates_.emplace_back(CduLine{ .num = kBlankScreen, .text{""}, .color{""} });
 			for (auto i{ 0U }; i < kCDULines; ++i) {
@@ -348,25 +342,11 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::setCduBlankWrite(const bool blank) -> void {
+	auto Gui::setCduBlankWrite(LCR screen, bool blank) -> void {
 		const std::lock_guard mut(mutex_);
-		updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{""},.color{ ""} });
+		cduBlank_[static_cast<size_t>(screen)] = blank;
+		updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{""}, .color{""} });
 	}
-
-	auto Gui::setCduLBlankWrite(const bool blank) -> void {
-		CDUL_blank_ = blank;
-		setCduBlankWrite(blank);
-	};
-
-	auto Gui::setCduCBlankWrite(const bool blank) -> void {
-		CDUC_blank_ = blank;
-		setCduBlankWrite(blank);
-	};
-
-	auto Gui::setCduRBlankWrite(const bool blank) -> void {
-		CDUR_blank_ = blank;
-		setCduBlankWrite(blank);
-	};
 
 	auto Gui::setCduTextLine(const uint32_t linenumber, std::string const& s) -> void {
 		const auto text{ composeCduScreenLine(s, linenumber) };
