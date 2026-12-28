@@ -695,46 +695,29 @@ namespace {
         g_str[var] = s;
         (*varpool_[var]).act();   // yes, let it re-send its value (representing our SIOC variable state), NOTE: tested upon use was already done
       }
-    } else if (q >= Qcode::Qs62 && q <= Qcode::Qs75) {
-      g_str[var] = s;
-      if (*g_CfgCduLScreen) {
-        g_gui.setCduTextLine(var - static_cast<uint32_t>(Qcode::Qs62), s);
+    } else if (const bool isTextLine = q >= Qcode::Qs62 && q <= Qcode::Qs103;
+               isTextLine || (q >= Qcode::Qs500 && q <= Qcode::Qs541)) {
+      if (!isTextLine && !*g_CfgLCDCdu) {
+        return;
       }
-    } else if (q >= Qcode::Qs76 && q <= Qcode::Qs89) {
       g_str[var] = s;
-      if (*g_CfgCduCScreen) {
-        g_gui.setCduTextLine(var - static_cast<uint32_t>(Qcode::Qs76), s);
-      }
-    } else if (q >= Qcode::Qs90 && q <= Qcode::Qs103) {
-      g_str[var] = s;
-      if (*g_CfgCduRScreen) {
-        g_gui.setCduTextLine(var - static_cast<uint32_t>(Qcode::Qs90), s);
+
+      constexpr auto linesPerCdu = gf_qcodeNumber(Qcode::Qs76, Qcode::Qs62);
+      static constexpr std::array screens{&g_CfgCduLScreen, &g_CfgCduCScreen, &g_CfgCduRScreen};
+      const auto offset = gf_qcodeNumber(q, isTextLine ? Qcode::Qs62 : Qcode::Qs500);
+      const auto& screen = *screens[offset / linesPerCdu];
+      if (*screen) {
+        const auto line = offset % linesPerCdu;
+        if (isTextLine) {
+          g_gui.setCduTextLine(line, s);
+        } else {
+          g_gui.setCduColorLine(line, s);
+        }
       }
     } else if (q >= Qcode::Qs137 && q <= Qcode::Qs320) {
       constexpr auto offset{static_cast<uint32_t>(Qcode::MfAilLockout) - static_cast<uint32_t>(Qcode::Qs137)};
       if (varpool_[static_cast<size_t>(var) + static_cast<size_t>(offset)]) {  // are we using this Malfunction var?
         g_str[var] = s;
-      }
-    } else if (q >= Qcode::Qs500 && q <= Qcode::Qs513) {
-      if (*g_CfgLCDCdu) {
-        g_str[var] = s;
-        if (*g_CfgCduLScreen) {
-          g_gui.setCduColorLine(var - static_cast<uint32_t>(Qcode::Qs500), s);
-        }
-      }
-    } else if (q >= Qcode::Qs514 && q <= Qcode::Qs527) {
-      if (*g_CfgLCDCdu) {
-        g_str[var] = s;
-        if (*g_CfgCduCScreen) {
-          g_gui.setCduColorLine(var - static_cast<uint32_t>(Qcode::Qs514), s);
-        }
-      }
-    } else if (q >= Qcode::Qs528 && q <= Qcode::Qs541) {
-      if (*g_CfgLCDCdu) {
-        g_str[var] = s;
-        if (*g_CfgCduRScreen) {
-          g_gui.setCduColorLine(var - static_cast<uint32_t>(Qcode::Qs528), s);
-        }
       }
     } else {
       switch (q) {
