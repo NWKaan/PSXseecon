@@ -152,12 +152,12 @@ namespace nwk {
 		}
 
 		pending_receive_.append(recv_buffer_, static_cast<size_t>(newbytes));
-		auto pos{ pending_receive_.find('\n') };
-		while (pos != std::string::npos) {
-			auto message{ pending_receive_.substr(0, pos + 1U) };
-			pending_receive_.erase(0, pos + 1U);
-			(*FromTCPIPClientPtr_).decodeMessage(message);
-			pos = pending_receive_.find('\n');
+		size_t consumed = 0;
+		const auto discardConsumed = gsl::finally([&] { pending_receive_.erase(0, consumed); });
+		for (auto end = pending_receive_.find('\n'); end != std::string::npos; end = pending_receive_.find('\n', consumed)) {
+			const auto message = pending_receive_.substr(consumed, end + 1 - consumed);
+			consumed = end + 1;  // A decoder exception also consumes the delivered line.
+			FromTCPIPClientPtr_->decodeMessage(message);
 		}
 	}
 
