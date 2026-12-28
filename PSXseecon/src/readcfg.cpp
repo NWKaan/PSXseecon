@@ -143,45 +143,52 @@ namespace nwk {
 		return lf_isInVarset(l_Qi_VarList, varnum);
 	}
 
-	auto lf_string2QcodeSet(std::string const& s, const std::regex& separator, QcodeSet& svars) -> void {
-		const std::sregex_token_iterator end;
-		for (std::sregex_token_iterator i(s.begin(), s.end(), separator); i != end; ++i) {
-			svars.emplace(static_cast<Qcode>(static_cast<uint32_t>(str2int32(*i))));
+	template<typename Handler>
+	auto lf_forEachListNumber(std::string const& s, Handler&& handle) -> void {
+		std::istringstream input{s};
+		for (std::string field; std::getline(input, field, ','); ) {
+			if (!field.empty()) {
+				handle(str2int32(field));
+			}
 		}
 	}
 
-	auto lf_string2QihVarnumSet(const Qcode qcode, std::string const& comment, std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		const std::sregex_token_iterator end;
-		for (std::sregex_token_iterator i(s.begin(), s.end(), separator); i != end; ++i) {
-			if (const int32_t iv{ str2int32(*i) }; iv >= 0) {
+	auto lf_string2QcodeSet(std::string const& s, QcodeSet& svars) -> void {
+		lf_forEachListNumber(s, [&svars](int32_t iv) {
+			svars.emplace(static_cast<Qcode>(static_cast<uint32_t>(iv)));
+		});
+	}
+
+	auto lf_string2QihVarnumSet(const Qcode qcode, std::string const& comment, std::string const& s, std::set<uint32_t>& svars) -> void {
+		lf_forEachListNumber(s, [qcode, &comment, &svars](int32_t iv) {
+			if (iv >= 0) {
 				if (const auto num1{ static_cast<uint32_t>(iv) + static_cast<uint32_t>(qcode) }; (num1 >= static_cast<uint32_t>(Qcode::Qh0)) && (num1 < static_cast<uint32_t>(Qcode::QhSIZE))) {
 					svars.emplace(static_cast<uint32_t>(iv));
 				} else {
 					g_log.line(std::format("{} varlist processing: {} is not a {} var", comment, static_cast<uint32_t>(iv), comment));
 				}
 			}
-		}
+		});
 	}
 
-	auto lf_string2QhVarnumSet(std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		lf_string2QihVarnumSet(Qcode::Qh0, "Qh"s, s, separator, svars);
+	auto lf_string2QhVarnumSet(std::string const& s, std::set<uint32_t>& svars) -> void {
+		lf_string2QihVarnumSet(Qcode::Qh0, "Qh"s, s, svars);
 	}
 
-	auto lf_string2QsVarnumSet(std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		const std::sregex_token_iterator end;
-		for (std::sregex_token_iterator i(s.begin(), s.end(), separator); i != end; ++i) {
-			if (const int32_t iv{ str2int32(*i) }; iv >= 0) {
+	auto lf_string2QsVarnumSet(std::string const& s, std::set<uint32_t>& svars) -> void {
+		lf_forEachListNumber(s, [&svars](int32_t iv) {
+			if (iv >= 0) {
 				if (const auto num{ static_cast<uint32_t>(iv) }; (num >= static_cast<uint32_t>(Qcode::Qs0)) && (num < static_cast<uint32_t>(Qcode::QsSIZE))) {
 					svars.emplace(num);
 				} else {
 					g_log.line(std::format("Qs varlist processing: {} is not a Qs var", num));
 				}
 			}
-		}
+		});
 	}
 
-	auto lf_string2QiVarnumSet(std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		lf_string2QihVarnumSet(Qcode::Qi0, "Qi"s, s, separator, svars);
+	auto lf_string2QiVarnumSet(std::string const& s, std::set<uint32_t>& svars) -> void {
+		lf_string2QihVarnumSet(Qcode::Qi0, "Qi"s, s, svars);
 	}
 
 	auto gf_getCfgData() -> void {
@@ -254,34 +261,32 @@ namespace nwk {
 					g_log.line("No "s + g_CfgPSXHostAddress.arg_ + " parameter found in "s + gkProductNameCfgPath.string() + " default "s + kLocalHostIPAddressStr + " is taken."s);
 				}
 
-				const std::regex kCommaSeparator{ R"([^,]+)" };
-
 				CfgString lCfgQhVarList{ "Qh_VarList"s, "" };
 				lCfgQhVarList.readValue();
 				if (!lCfgQhVarList.value_.empty()) {
-					lf_string2QhVarnumSet(*lCfgQhVarList, kCommaSeparator, l_Qh_VarList);
+					lf_string2QhVarnumSet(*lCfgQhVarList, l_Qh_VarList);
 				}
 				CfgString lCfgQiVarList{ "Qi_VarList"s, "" };
 				lCfgQiVarList.readValue();
 				if (!lCfgQiVarList.value_.empty()) {
-					lf_string2QiVarnumSet(*lCfgQiVarList, kCommaSeparator, l_Qi_VarList);
+					lf_string2QiVarnumSet(*lCfgQiVarList, l_Qi_VarList);
 				}
 				CfgString lCfgQsVarList{ "Qs_VarList"s, "" };
 				lCfgQsVarList.readValue();
 				if (!lCfgQsVarList.value_.empty()) {
-					lf_string2QsVarnumSet(*lCfgQsVarList, kCommaSeparator, l_Qs_VarList);
+					lf_string2QsVarnumSet(*lCfgQsVarList, l_Qs_VarList);
 				}
 
 				CfgString lCfgBvars{ "BLACKLIST"s, "" };
 				lCfgBvars.readValue();
 				if (!lCfgBvars.value_.empty()) {
-					lf_string2QcodeSet(*lCfgBvars, kCommaSeparator, g_blacklist_vars);
+					lf_string2QcodeSet(*lCfgBvars, g_blacklist_vars);
 				}
 
 				CfgString lCfgWvars{ "WHITELIST"s, "" };
 				lCfgWvars.readValue();
 				if (!lCfgWvars.value_.empty()) {
-					lf_string2QcodeSet(*lCfgWvars, kCommaSeparator, g_whitelist_vars);
+					lf_string2QcodeSet(*lCfgWvars, g_whitelist_vars);
 				}
 
 				if (TxtFileReader r2; r2.openFile(gkProductNameCfgPath)) {

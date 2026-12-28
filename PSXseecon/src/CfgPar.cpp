@@ -19,17 +19,21 @@ namespace nwk {
 		if (TxtFileReader t; t.openFile(gkProductNameCfgPath)) {
 			std::list<std::string> li;
 			t.toStringList(li);
-			auto found{ false };
-			const std::regex r{ R"(\s*(\w+)\s*=\s*(.*))" };  // just like in findArgString of TxtFileReader AND also negative numbers
+			auto found{false};
 			for (auto& line : li) {
-				if (std::smatch m; regex_match(line, m, r)) {
-					if (arg == m[1]) {
-						found = true;
-						line = newPar;
-						break;
-					}
+				const auto separator{line.find('=')};
+				if (separator == std::string::npos) {
+					continue;
 				}
-			};
+
+				const auto key{gf_removeLeadTrailSpaces(
+					std::string_view{line}.substr(0, separator))};
+				if (key == arg) {
+					line = newPar;
+					found = true;
+					break;
+				}
+			}
 			if (!found) {  // add at the end
 				li.push_back(newPar);
 			}

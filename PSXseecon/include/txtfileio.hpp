@@ -41,7 +41,8 @@ namespace nwk {
 
 	private:
 		auto gotoBeginOfFile() -> void;
-		auto findArg(const std::regex& r) -> std::string;
+		auto findArg(std::string_view argument, bool trimTrailing,
+			bool (*accept)(std::string_view)) -> std::string;
 
 		std::ifstream file_;
 	};
