@@ -372,6 +372,13 @@ namespace nwk {
       gf_threadFinished(__func__);
     }
 
+    auto lf_startMainLoopIfReady() -> void {
+      if (!l_mainloop_started && l_PSX_FD_WRITE.load(std::memory_order_relaxed) && l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
+        l_mainloop_started = true;
+        std::thread(lf_mainLoop_as_Thread).detach();
+      }
+    }
+
     auto lf_handle_WINSOCK_IOCP_param(const int32_t winsock_param) -> void {
       switch (winsock_param) {
       case FD_CONNECT:
@@ -382,14 +389,7 @@ namespace nwk {
       case FD_WRITE:
         l_SIOC_FD_WRITE.store(true, std::memory_order_relaxed);
         (*l_toSIOCPtr).retrySendPending();
-        if (!l_mainloop_started) {
-          if (l_PSX_FD_WRITE.load(std::memory_order_relaxed)) {
-            l_mainloop_started = true;
-            // depending on who (PSX-SIOC) is last, will start the main loop, and only if all are ok...
-            std::thread t(lf_mainLoop_as_Thread);
-            t.detach();
-          }
-        }
+        lf_startMainLoopIfReady();
         break;
 
       case FD_READ:    // Winsock ready for read
@@ -419,14 +419,7 @@ namespace nwk {
       case FD_WRITE:
         l_PSX_FD_WRITE.store(true, std::memory_order_relaxed);
         (*l_toPSXPtr).retrySendPending();
-        if (!l_mainloop_started) {
-          if (l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
-            l_mainloop_started = true;
-            // depending on who (PSX-SIOC) is last, will start the main loop, and only if all are ok...
-            std::thread t(lf_mainLoop_as_Thread);
-            t.detach();
-          }
-        }
+        lf_startMainLoopIfReady();
         break;
 
       case FD_READ:    // Winsock ready for read
