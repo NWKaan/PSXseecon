@@ -20,18 +20,16 @@ namespace nwk {
     std::set<char> l_valid_driveletters;
     std::filesystem::path l_pathToSIOCFolder;
 
-    [[nodiscard]] auto lf_findSIOCFolderRecursive(std::filesystem::path const& directory, std::filesystem::path& result) {
-      auto r{ false };
-      for (auto it{ std::filesystem::recursive_directory_iterator(directory) }; it != std::filesystem::recursive_directory_iterator(); ++it) {
-        // file object contains absolute path in the case of recursive iterators
-        auto const& file{ it->path() };
-        if (const auto matches_mask = [](std::filesystem::path const& file) -> bool {return regex_search(file.filename().string(), std::regex("^SIOC$"s)); }; is_directory(file) && matches_mask(file)) {
+    [[nodiscard]] auto lf_findSIOCFolderRecursive(
+        std::filesystem::path const& directory, std::filesystem::path& result) {
+      for (auto const& entry : std::filesystem::recursive_directory_iterator(directory)) {
+        auto const& file{entry.path()};
+        if (file.filename() == kSIOCPath && std::filesystem::is_directory(file)) {
           result = file;
-          r = true;
-          break;
+          return true;
         }
       }
-      return r;
+      return false;
     }
 
     [[nodiscard]] auto lf_tryDrives(std::filesystem::path const& pathtosiocfolder) {

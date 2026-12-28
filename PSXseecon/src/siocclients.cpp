@@ -120,10 +120,11 @@ namespace nwk {
 			QcodeValueData el{ Qcode::Qs0, 0 };
 #endif
 			auto varnumber_received{ false };
-			const std::regex regexpr{ R"(-*\w+)" };
-			const std::sregex_token_iterator end;
-			for (std::sregex_token_iterator i(line.begin(), line.end(), regexpr); i != end; ++i) {
-				auto const& token{ *i };
+			constexpr std::string_view separators{".:= \t\r\n"};
+			auto start{line.find_first_not_of(separators)};
+			while (start != std::string::npos) {
+				const auto end{line.find_first_of(separators, start)};
+				const auto token{line.substr(start, end - start)};
 				if (token == kFin) {
 					throw FinReceivedException();
 				}
@@ -140,9 +141,10 @@ namespace nwk {
 					varnumber_received = false;
 					writeToBuffer(el);
 				}
+
+				start = line.find_first_not_of(separators, end);
 			}
-		} catch (const FinReceivedException& e) {
-			UNREFERENCED_PARAMETER(e);
+		} catch (const FinReceivedException&) {
 			throw;  // re-throw,  main will handle this
 		} catch (const std::exception& e) {
 			throw std::runtime_error("From SIOC: "s + line + ", " + e.what() + "\n");  // re-throw, main will handle this
