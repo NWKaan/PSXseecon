@@ -35,7 +35,7 @@ namespace nwk {
 	auto ToSiocClient::flushElement(QcodeValueData const& e) -> void {
 		flushbuf_ += std::format("{}={}:", static_cast<int32_t>(e.qcode), e.value);
 		if (flushbuf_.size() > kMaxBytesToSIOC) {
-			ToSiocClient::endOfFlush();
+			endOfFlush();
 		}
 	}
 
@@ -44,30 +44,25 @@ namespace nwk {
 		for (auto qcode : registeredvars) {
 			inicio += gf_Qcode2Str(qcode) + ":";
 			if (inicio.size() > kMaxBytesToSIOC) {
-				sendData(kArnInicio + inicio + "\r\n");
-				if (*g_CfgMONITOR_SIOC_OUT) {
-					g_log.line(kSendS + kArnInicio + inicio);
-				}
-				inicio.clear();
+				sendBatch(kArnInicio, inicio);
 			}
 		}
-		if (!inicio.empty()) {
-			sendData(kArnInicio + inicio + "\r\n");
-			if (*g_CfgMONITOR_SIOC_OUT) {
-				g_log.line(kSendS + kArnInicio + inicio);
-			}
-			inicio.clear();
-		}
+		sendBatch(kArnInicio, inicio);
 	}
 
 	auto ToSiocClient::endOfFlush() -> void {
-		if (!flushbuf_.empty()) {
-			sendData(kArnResp + flushbuf_ + "\r\n");
-			if (*g_CfgMONITOR_SIOC_OUT) {
-				g_log.line(kSendS + kArnResp + flushbuf_);
-			}
-			flushbuf_.clear();
+		sendBatch(kArnResp, flushbuf_);
+	}
+
+	auto ToSiocClient::sendBatch(const std::string& prefix, std::string& payload) -> void {
+		if (payload.empty()) {
+			return;
 		}
+		sendData(prefix + payload + "\r\n");
+		if (*g_CfgMONITOR_SIOC_OUT) {
+			g_log.line(kSendS + prefix + payload);
+		}
+		payload.clear();
 	}
 
 	auto ToSiocClient::exit() -> void {

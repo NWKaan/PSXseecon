@@ -27,6 +27,7 @@ namespace nwk {
 		auto endOfFlush() -> void override;
 
 	private:
+		auto sendBatch(const std::string& prefix, std::string& payload) -> void;
 		std::string flushbuf_;
 	};
 
