@@ -595,13 +595,13 @@ namespace {
 
       case Qcode::Qs448:
         if (Qs448_) {
-          decodeQsEfisActL(s);
+          decodeQsEfisAct(s, Qcode::EfisActLhPa, Qcode::EfisActLBaro);
         }
         break;
 
       case Qcode::Qs449:
         if (Qs449_) {
-          decodeQsEfisActR(s);
+          decodeQsEfisAct(s, Qcode::EfisActRhPa, Qcode::EfisActRBaro);
         }
         break;
 
@@ -710,22 +710,13 @@ namespace {
     baroMode vijfde element
 */
 
-  auto FromPSXClient::decodeQsEfisActL(std::string const& s) -> void {
+  auto FromPSXClient::decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void {
     const auto sv = gt_string2Container<std::vector<std::string>>(s, ';');
     if (sv.size() >= 5) {
-      writeToBuffer({ Qcode::EfisActLhPa, str2int32(sv[3]) });
-      writeToBuffer({ Qcode::EfisActLBaro, str2int32(sv[4]) });
+      writeToBuffer({hPa, str2int32(sv[3])});
+      writeToBuffer({baroMode, str2int32(sv[4])});
     }
   }
-
-  auto FromPSXClient::decodeQsEfisActR(std::string const& s) -> void {
-    const auto sv = gt_string2Container<std::vector<std::string>>(s, ';');
-    if (sv.size() >= 5) {
-      writeToBuffer({ Qcode::EfisActRhPa, str2int32(sv.at(3)) });
-      writeToBuffer({ Qcode::EfisActRBaro, str2int32(sv.at(4)) });
-    }
-  }
-
 
   // Qs106 = "MemRcpL"; Mode = ECON; Min = 71; Max = 77;
   // Qs107 = "MemRcpC"; Mode = ECON; Min = 71; Max = 77;

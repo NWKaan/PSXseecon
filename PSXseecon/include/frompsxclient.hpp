@@ -30,8 +30,7 @@ namespace nwk {
 		auto decodeNonQcode(std::string const& line) -> void;
 		auto decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void;
 		auto decodeQsnSv(const std::vector<std::string>& sv, const Qcode q) -> void;
-		auto decodeQsEfisActL(std::string const& s) -> void;
-		auto decodeQsEfisActR(std::string const& s) -> void;
+		auto decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void;
 		auto decodeQs106_108(std::string const& s, const uint32_t index, const Qcode start) -> void;
 		auto decodeQs118(std::string const& s) -> void;
 		auto decodeQs120(std::string const& s) -> void;
