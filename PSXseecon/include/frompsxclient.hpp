@@ -97,12 +97,6 @@ namespace nwk {
 		bool Qs460_ = false;
 		bool QiCallFr_ = false;
 		bool Qi175Needed_ = false;
-		bool AutobrVirtual_ = false;
-		bool GearLockOvrdVirtual_ = false;
-		bool EngStartSw1Virtual_ = false;
-		bool EngStartSw2Virtual_ = false;
-		bool EngStartSw3Virtual_ = false;
-		bool EngStartSw4Virtual_ = false;
 		bool Tla1Virtual_ = false;
 		bool Tla2Virtual_ = false;
 		bool Tla3Virtual_ = false;
@@ -110,19 +104,12 @@ namespace nwk {
 		bool TlaMotor_ = false;
 		bool TlaMotorOrQs436Virtual_ = false;
 		bool TlaMotorOrQs434OrQs436_ = false;
-		bool FireEng1Virtual_ = false;
-		bool FireEng2Virtual_ = false;
-		bool FireEng3Virtual_ = false;
-		bool FireEng4Virtual_ = false;
-		bool FireApuVirtual_ = false;
-		bool CallPanelVirtual_ = false;
-		bool LtIndTestVirtual_ = false;
+
 		bool AileronsVirtual_ = false;
 		bool ElevatorVirtual_ = false;
 		bool RudderVirtual_ = false;
 		bool ToeBrakeLeftVirtual_ = false;
     bool ToeBrakeRightVirtual_ = false;
-    bool ParkBrkLevVirtual_ = false;
 		bool Qs120T_ = false;
 		bool Qs357T_ = false;
 

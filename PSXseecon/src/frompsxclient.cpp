@@ -15,6 +15,28 @@ namespace {
   constexpr std::array cduScreens{&g_CfgCduLScreen, &g_CfgCduCScreen, &g_CfgCduRScreen};
   constinit auto l_dominanceInterrupted{false};
 
+  constexpr auto virtualQhTargets = [] {
+    std::array<std::optional<Qcode>, gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)> targets{};
+    const auto map = [&targets](Qcode source, Qcode target) {
+      targets[gf_qcodeNumber(source, Qcode::Qh0)] = target;
+    };
+    map(Qcode::Qh134, Qcode::AutobrVirtual);
+    map(Qcode::Qh169, Qcode::GearLockOvrdVirtual);
+    map(Qcode::Qh183, Qcode::LtIndTestVirtual);
+    map(Qcode::Qh267, Qcode::EngStartSw1Virtual);
+    map(Qcode::Qh268, Qcode::EngStartSw2Virtual);
+    map(Qcode::Qh269, Qcode::EngStartSw3Virtual);
+    map(Qcode::Qh270, Qcode::EngStartSw4Virtual);
+    map(Qcode::Qh275, Qcode::FireEng1Virtual);
+    map(Qcode::Qh276, Qcode::FireEng2Virtual);
+    map(Qcode::Qh277, Qcode::FireEng3Virtual);
+    map(Qcode::Qh278, Qcode::FireEng4Virtual);
+    map(Qcode::Qh279, Qcode::FireApuVirtual);
+    map(Qcode::Qh397, Qcode::ParkBrkLevVirtual);
+    map(Qcode::Qh413, Qcode::CallPanelVirtual);
+    return targets;
+  }();
+
   template<typename T>
   [[nodiscard]] auto lf_fromChars(std::string_view s) noexcept -> std::optional<T> {
     T result{};
@@ -199,12 +221,6 @@ namespace {
     Qi175Needed_ = QiCallFr_ || anyRegisteredInRange(Qcode::Qi98, Qcode::Qi104) ||
                    anyRegisteredInRange(Qcode::Qi106, Qcode::Qi109);
 
-    AutobrVirtual_ = isRegistered(Qcode::AutobrVirtual);
-    GearLockOvrdVirtual_ = isRegistered(Qcode::GearLockOvrdVirtual);
-    EngStartSw1Virtual_ = isRegistered(Qcode::EngStartSw1Virtual);
-    EngStartSw2Virtual_ = isRegistered(Qcode::EngStartSw2Virtual);
-    EngStartSw3Virtual_ = isRegistered(Qcode::EngStartSw3Virtual);
-    EngStartSw4Virtual_ = isRegistered(Qcode::EngStartSw4Virtual);
     Tla1Virtual_ = isRegistered(Qcode::Tla1Virtual);
     Tla2Virtual_ = isRegistered(Qcode::Tla2Virtual);
     Tla3Virtual_ = isRegistered(Qcode::Tla3Virtual);
@@ -213,19 +229,11 @@ namespace {
     TlaMotor_ = isRegistered(Qcode::TlaMotor);
     TlaMotorOrQs436Virtual_ = TlaMotor_ || Qs436Virtual_;
     TlaMotorOrQs434OrQs436_ = TlaMotor_ || Qs434_ || Qs436_;
-    FireEng1Virtual_ = isRegistered(Qcode::FireEng1Virtual);
-    FireEng2Virtual_ = isRegistered(Qcode::FireEng2Virtual);
-    FireEng3Virtual_ = isRegistered(Qcode::FireEng3Virtual);
-    FireEng4Virtual_ = isRegistered(Qcode::FireEng4Virtual);
-    FireApuVirtual_ = isRegistered(Qcode::FireApuVirtual);
-    CallPanelVirtual_ = isRegistered(Qcode::CallPanelVirtual);
-    LtIndTestVirtual_ = isRegistered(Qcode::LtIndTestVirtual);
     AileronsVirtual_ = isRegistered(Qcode::AileronsVirtual);
     ElevatorVirtual_ = isRegistered(Qcode::ElevatorVirtual);
     RudderVirtual_ = isRegistered(Qcode::RudderVirtual);
     ToeBrakeLeftVirtual_ = isRegistered(Qcode::ToeBrakeLeftVirtual);
     ToeBrakeRightVirtual_ = isRegistered(Qcode::ToeBrakeRightVirtual);
-    ParkBrkLevVirtual_ = isRegistered(Qcode::ParkBrkLevVirtual);
 
     Qs120T_ = Qs120_ || AileronsVirtual_ || ElevatorVirtual_ || RudderVirtual_;
     Qs357T_ = Qs357_ || ToeBrakeLeftVirtual_ || ToeBrakeRightVirtual_;
@@ -252,14 +260,6 @@ namespace {
                                *g_cfgGearLockOverrideDominant && *g_cfgFireEng1Dominant && *g_cfgFireEng2Dominant &&
                                *g_cfgFireEng3Dominant && *g_cfgFireEng4Dominant && *g_cfgFireApuDominant && *g_cfgEngStartersDominant);
 
-  }
-
-  const std::set<uint32_t> l_VirtualQhvars{
-    134U, 169U, 183U, 267U, 268U, 269U, 270U, 275U, 276U, 277U, 278U, 279U, 397U, 413U
-  };
-
-  [[nodiscard]] auto lf_isVirtualQhvar(const uint32_t n) {
-    return l_VirtualQhvars.find(n) != l_VirtualQhvars.cend();
   }
 
   auto FromPSXClient::leadingQiControl(Qcode q) const -> Var* {
@@ -334,7 +334,7 @@ namespace {
 
   auto FromPSXClient::decodeQh(Qcode q, std::string_view value) -> void {
     const auto num = gf_qcodeNumber(q, Qcode::Qh0);
-    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || lf_isVirtualQhvar(num) ||
+    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || virtualQhTargets[num].has_value() ||
                              varpool_[gf_qcodeIndex(Qcode::Qexpanded) + num] || q == Qcode::Qh424;
     if (shouldStore) {
       writeToBuffer({q, str2int32(std::string(value))});
@@ -1185,80 +1185,11 @@ namespace {
 
 
   auto FromPSXClient::handleVirtualVar(QcodeValueData const& e) -> void {
-    //		const auto var{ static_cast<uint32_t>(e.qcode) };
-    switch (e.qcode) {
-    case Qcode::Qh134:
-      if (AutobrVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::AutobrVirtual)]).setValue(e.value);
+    const auto target = virtualQhTargets[gf_qcodeNumber(e.qcode, Qcode::Qh0)];
+    if (target) {
+      if (const auto& ptr = varpool_[gf_qcodeIndex(*target)]) {
+        ptr->setValue(e.value);
       }
-      break;
-    case Qcode::Qh169:
-      if (GearLockOvrdVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::GearLockOvrdVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh183:
-      if (LtIndTestVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::LtIndTestVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh267:
-      if (EngStartSw1Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw1Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh268:
-      if (EngStartSw2Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw2Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh269:
-      if (EngStartSw3Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw3Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh270:
-      if (EngStartSw4Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw4Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh275:
-      if (FireEng1Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng1Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh276:
-      if (FireEng2Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng2Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh277:
-      if (FireEng3Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng3Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh278:
-      if (FireEng4Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng4Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh279:
-      if (FireApuVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireApuVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh397:
-      if (ParkBrkLevVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::ParkBrkLevVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh413:
-      if (CallPanelVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::CallPanelVirtual)]).setValue(e.value);
-      }
-      break;
-    default:
-      break;
     }
   }
 
