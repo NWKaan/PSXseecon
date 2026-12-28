@@ -318,23 +318,8 @@ namespace {
       if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(*num)) {
         g_log.line(kRecv + msg);
       }
-      auto store{false};
-      const auto varnum{*num + static_cast<uint32_t>(Qcode::Qh0)};
-      if (varpool_[varnum]) {  // are we using this Qh var?
-        store = true;
-      } else if (lf_isVirtualQhvar(*num)) {  // possible use of a virtual Qh var
-        store = true;
-      } else if (varpool_[varnum + 2'000U]) {  // July 16, 2021, version 3.23
-        // are we using an ih_IndicatorLightBigActionSwitch for this control-var that we have not implemented?
-        store = true;
-      } else {
-        if (*num == 424U) {  // bug fix for Balt's EVAC light. Sep 19, 2017
-          store = true;
-        }
-      }
-      if (store) {
-        writeToBuffer({ static_cast<Qcode>(varnum), str2int32(msg.substr(valueStart)) });
-      }
+      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qh0) + *num);
+      decodeQh(q, std::string_view(msg).substr(valueStart));
     } else {
       if (*num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
         return;
@@ -344,6 +329,15 @@ namespace {
       }
       const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi0) + *num);
       decodeQi(q, str2int32(msg.substr(valueStart)));
+    }
+  }
+
+  auto FromPSXClient::decodeQh(Qcode q, std::string_view value) -> void {
+    const auto num = gf_qcodeNumber(q, Qcode::Qh0);
+    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || lf_isVirtualQhvar(num) ||
+                             varpool_[gf_qcodeIndex(Qcode::Qexpanded) + num] || q == Qcode::Qh424;
+    if (shouldStore) {
+      writeToBuffer({q, str2int32(std::string(value))});
     }
   }
 

@@ -27,6 +27,7 @@ namespace nwk {
 
 		static auto canBeSkipped(std::string const& s) -> bool;
 		[[nodiscard]] auto leadingQiControl(Qcode q) const -> Var*;
+		auto decodeQh(Qcode q, std::string_view value) -> void;
 		auto decodeQi(Qcode q, int32_t value) -> void;
 		auto decodeQs(const Qcode q, std::string const& s) -> void;
 		auto decodeNonQcode(std::string const& line) -> void;
