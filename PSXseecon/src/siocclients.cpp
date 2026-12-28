@@ -97,16 +97,16 @@ namespace nwk {
 			if (!ptr) {  // not necessary but defensive programming
 				throw std::runtime_error(std::string(__func__));
 			}
-			varpool_[static_cast<uint32_t>(q)] = ptr;
+			varpool_.at(gf_qcodeIndex(q)) = std::move(ptr);
 		};
 	}
 
 	auto FromSiocClient::flushElement(QcodeValueData const& e) -> void {
-		const auto ptr{ varpool_[static_cast<uint32_t>(e.qcode)] };
+		const auto& ptr = varpool_.at(gf_qcodeIndex(e.qcode));
 		if (!ptr) {  // not necessary but defensive programming
 			throw std::runtime_error(std::string(__func__));
 		}
-		(*ptr).setValue(e.value);
+		ptr->setValue(e.value);
 	}
 
 	auto FromSiocClient::decodeMessage(std::string const& line) -> void {
@@ -134,7 +134,13 @@ namespace nwk {
 				} else if (token == kResp || token == kArn) {
 					// just eat it up, continue  ...
 				} else if (!varnumber_received) {
-					el.qcode = static_cast<Qcode>(str2int32(token));  // var received, continue reading value
+					uint32_t number{};
+					const auto last = token.data() + token.size();
+					const auto [ptr, ec] = std::from_chars(token.data(), last, number);
+					if (ec != std::errc{} || ptr != last || number >= varpool_.size()) {
+						throw std::invalid_argument(std::format("invalid SIOC variable number {}", token));
+					}
+					el.qcode = static_cast<Qcode>(number);
 					varnumber_received = true;
 				} else {
 					el.value = str2int32(token);  // complete "var=value" received
