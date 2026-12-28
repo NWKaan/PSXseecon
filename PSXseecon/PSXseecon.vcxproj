@@ -148,7 +148,6 @@
     <ClCompile Include="src/guibase.cpp" />
     <ClCompile Include="src/support.cpp" />
     <ClCompile Include="src/txtfileio.cpp" />
-    <ClCompile Include="src/versiondata.cpp" />
     <ClCompile Include="src/winapi.cpp" />
     <ClCompile Include="src/inifilereaders.cpp" />
     <ClCompile Include="src/siocclients.cpp" />
@@ -168,6 +167,7 @@
     <ClCompile Include="src/topsxclient.cpp" />
     <ClCompile Include="src/varpool.cpp" />
     <ClCompile Include="src/vars.cpp" />
+    <ClCompile Include="src\versiondata.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include/constants.hpp" />
@@ -176,7 +176,6 @@
     <ClInclude Include="include/stdafx.hpp" />
     <ClInclude Include="include/support.hpp" />
     <ClInclude Include="include/txtfileio.hpp" />
-    <ClInclude Include="include/versiondata.hpp" />
     <ClInclude Include="include/winapi.hpp" />
     <ClInclude Include="include/BCDfies.hpp" />
     <ClInclude Include="include/CfgPar.hpp" />
@@ -197,6 +196,7 @@
     <ClInclude Include="include/varpool.hpp" />
     <ClInclude Include="include/vars.hpp" />
     <ClInclude Include="include\utf8win.hpp" />
+    <ClInclude Include="include\versiondata.hpp" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="PSXseecon.ico" />
@@ -210,9 +210,6 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="CopyCduFonts" AfterTargets="Build">
-    <Copy
-      SourceFiles="$(MSBuildProjectDirectory)\assets\fonts\awnxmcduS_101.TTF;$(MSBuildProjectDirectory)\assets\fonts\awnxmcduL_101.TTF"
-      DestinationFolder="$(TargetDir)"
-      SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\assets\fonts\awnxmcduS_101.TTF;$(MSBuildProjectDirectory)\assets\fonts\awnxmcduL_101.TTF" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
   </Target>
 </Project>
