@@ -139,24 +139,25 @@ namespace nwk {
 	}
 
 	auto ToTCPIPClient::receive() -> void {
-		constexpr auto bufferSize{ static_cast<int32_t>(sizeof(RecvBuffer)) };
-		const auto newbytes{ static_cast<int32_t>(recv(socket_, recv_buffer_, bufferSize - 1, 0)) };
-		if (newbytes == static_cast<int32_t>(SOCKET_ERROR)) {
-			throw std::runtime_error(clientName_ + " receive: " + gf_errornum2String(WSAGetLastError()));
-		}
-		if (0 != newbytes) {
-			if (newbytes < bufferSize) {
-				pending_receive_.append(recv_buffer_, static_cast<size_t>(newbytes));
-				auto pos{ pending_receive_.find('\n') };
-				while (pos != std::string::npos) {
-					auto message{ pending_receive_.substr(0, pos + 1U) };
-					pending_receive_.erase(0, pos + 1U);
-					(*FromTCPIPClientPtr_).decodeMessage(message);
-					pos = pending_receive_.find('\n');
-				}
-			} else {
-				g_log.line(std::format("buffer overrun: {}", newbytes));
+		const auto newbytes = recv(socket_, recv_buffer_, static_cast<int>(sizeof(recv_buffer_)), 0);
+		if (newbytes == SOCKET_ERROR) {
+			const auto error = WSAGetLastError();
+			if (error == WSAEWOULDBLOCK) {
+				return;
 			}
+			throw std::runtime_error(clientName_ + " receive: " + gf_errornum2String(error));
+		}
+		if (newbytes == 0) {
+			return;
+		}
+
+		pending_receive_.append(recv_buffer_, static_cast<size_t>(newbytes));
+		auto pos{ pending_receive_.find('\n') };
+		while (pos != std::string::npos) {
+			auto message{ pending_receive_.substr(0, pos + 1U) };
+			pending_receive_.erase(0, pos + 1U);
+			(*FromTCPIPClientPtr_).decodeMessage(message);
+			pos = pending_receive_.find('\n');
 		}
 	}
 
