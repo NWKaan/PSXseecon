@@ -35,39 +35,38 @@ namespace {
   }
 
   auto FromPSXClient::canBeSkipped(std::string const& s) -> bool {
-    // is dit wel nodig?  alleen crash gemeld door JP, niet reproduceerbaar, is format Qs375 etc. wel altijd goed door Hardy?
-    if (s.size() > 100U) {
-      if (s.starts_with("Qs375"s) || s.starts_with("Qs376"s) || s.starts_with("Qs377"s) ||
-          s.starts_with("Qs407"s) || s.starts_with("Qs408"s) || s.starts_with("Qs409"s) ||
-          s.starts_with("Qs410"s) || s.starts_with("Qs411"s) || s.starts_with("Qs412"s)) {
-        // strings of up to 50000 chars, it is efficient not to process these, unless there are other Q message following:
-        if (s.find("Qs"s, 6) == std::string::npos && s.find("Qi"s, 6) == std::string::npos && s.find("Qh"s, 6) == std::string::npos) {
-          return true;
-        }
-      }
+    if (s.size() <= 100U) {
+      return false;
     }
-    return false;
+
+    return s.starts_with("Qs375=") || s.starts_with("Qs376=") ||
+           s.starts_with("Qs377=") || s.starts_with("Qs407=") ||
+           s.starts_with("Qs408=") || s.starts_with("Qs409=") ||
+           s.starts_with("Qs410=") || s.starts_with("Qs411=") ||
+           s.starts_with("Qs412=");
   }
 
   auto FromPSXClient::decodeMessage(std::string const& line) -> void {
-    static const std::regex kEverythingBeforeCrLf{R"((.+)\r?\n)"};  // prepare for \r\n (Windows) and \n (Mac) !!!! Jan 16, 2015
-    if (!FromPSXClient::canBeSkipped(line)) {
-      try {
-        const std::regex_token_iterator<std::string::const_iterator> rend; // end-of-sequence iterator
-        std::regex_token_iterator<std::string::const_iterator> rit(line.cbegin(), line.cend(), kEverythingBeforeCrLf, 1);
-        while (rit != rend) {
-          decodeOneMessage(*rit);
-          ++rit;
-        }
-      }
-      catch (const ExitPSXReceivedException& e) {
-        UNREFERENCED_PARAMETER(e);
-        throw;  // re-throw,  main will handle this
-      }
-      catch (const std::exception& e) {
-        g_log.line("? "s + __func__ + ' ' + line + ' ' + e.what() + "\n");
-        throw;
-      }
+    if (canBeSkipped(line) || !line.ends_with('\n')) {
+      return;
+    }
+
+    const auto terminatorLength{line.ends_with("\r\n") ? 2U : 1U};
+    const auto messageLength{line.size() - terminatorLength};
+    if (messageLength == 0) {
+      return;
+    }
+
+    try {
+      decodeOneMessage(line.substr(0, messageLength));
+    }
+    catch (const ExitPSXReceivedException&) {
+      throw;
+    }
+    catch (const std::exception& e) {
+      g_log.line("? "s + __func__ + ' ' +
+                 line + ' ' + e.what() + "\n");
+      throw;
     }
   }
 
@@ -588,83 +587,104 @@ namespace {
   }
 
   auto FromPSXClient::decodeOneMessage(std::string const& msg) -> void {
-    // ASSUMPTION: std::string msg is not empty.
-    std::smatch m;
-    if (msg.at(0) == 'Q') {
-      if (const std::regex r{R"(Q(h|i|s)(\d+)=(.*))"}; regex_match(msg, m, r)) {
-        const auto num{static_cast<uint32_t>(str2int32(m[2U]))};
-        if (msg.at(1) == 's') {
-          if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
-            g_log.line(kRecv + msg);
-          }
-          decodeQs(static_cast<Qcode>(num), m[3U]);
-        } else if (msg.at(1) == 'h') {
-          if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(num)) {
-            g_log.line(kRecv + msg);
-          }
-          auto store{false};
-          const auto varnum{num + static_cast<uint32_t>(Qcode::Qh0)};
-          if (varpool_[varnum]) {  // are we using this Qh var?
+    // decodeMessage only passes non-empty lines.
+    if (!msg.starts_with('Q')) {
+      decodeNonQcode(msg);
+      return;
+    }
+
+    if (msg.size() < 4) {
+      return;
+    }
+
+    const auto type{msg[1]};
+    if (type != 's' && type != 'h' && type != 'i') {
+      return;
+    }
+
+    // The digits in the Q-code must be followed by '='.
+    const auto separator{msg.find_first_not_of("0123456789", 2)};
+    if (separator == std::string::npos || separator == 2 ||
+        msg[separator] != '=') {
+      return;
+    }
+
+    const auto valueStart{separator + 1};
+    if (msg.find_first_of("\r\n", valueStart) != std::string::npos) {
+      return;
+    }
+
+    const auto num{static_cast<uint32_t>(
+        str2int32(msg.substr(2, separator - 2)))};
+
+    if (type == 's') {
+      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
+        g_log.line(kRecv + msg);
+      }
+      decodeQs(static_cast<Qcode>(num), msg.substr(valueStart));
+    } else if (type == 'h') {
+      if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(num)) {
+        g_log.line(kRecv + msg);
+      }
+      auto store{false};
+      const auto varnum{num + static_cast<uint32_t>(Qcode::Qh0)};
+      if (varpool_[varnum]) {  // are we using this Qh var?
+        store = true;
+      } else if (lf_isVirtualQhvar(num)) {  // possible use of a virtual Qh var
+        store = true;
+      } else if (varpool_[varnum + 2'000U]) {  // July 16, 2021, version 3.23
+        // are we using an ih_IndicatorLightBigActionSwitch for this control-var that we have not implemented?
+        store = true;
+      } else {
+        if (num == 424U) {  // bug fix for Balt's EVAC light. Sep 19, 2017
+          store = true;
+        }
+      }
+      if (store) {
+        writeToBuffer({ static_cast<Qcode>(varnum), str2int32(msg.substr(valueStart)) });
+      }
+    } else {
+      if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(num)) {
+        g_log.line(kRecv + msg);
+      }
+      auto store{false};
+      const auto val{str2int32(msg.substr(valueStart))};
+      const auto varnum{num + static_cast<uint32_t>(Qcode::Qi0)};
+      if (varpool_[varnum]) {  // are we using this Qi var?
+        store = true;
+      } else if (lf_isQiLeadingCtrlVar(num)) {
+        if (varpool_[static_cast<size_t>(varnum) + 3'000]) {  // are we using this control var?
+          store = true;  // this way, in FlushBuffer the control var will send its value ...
+        }
+      } else if (num >= 98 && num <= 104) {
+        if (QiCallFr_) {
+          store = true;
+        }
+      } else {
+        if (num == 175) {
+          if (Qi175Needed_) {
             store = true;
-          } else if (lf_isVirtualQhvar(num)) {  // possible use of a virtual Qh var
-            store = true;
-          } else if (varpool_[varnum + 2'000U]) {  // July 16, 2021, version 3.23  
-            // are we using an ih_IndicatorLightBigActionSwitch for this control-var that we have not implemented?
-            store = true;
-          } else {
-            if (num == 424U) {  // bug fix for Balt's EVAC light. Sep 19, 2017
-              store = true;
-            }
-          }
-          if (store) {
-            writeToBuffer({ static_cast<Qcode>(varnum), str2int32(m[3U]) });
-          }
-        } else {
-          if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(num)) {
-            g_log.line(kRecv + msg);
-          }
-          auto store{false};
-          const auto val{str2int32(m[3U])};
-          const auto varnum{num + static_cast<uint32_t>(Qcode::Qi0)};
-          if (varpool_[varnum]) {  // are we using this Qi var?
-            store = true;
-          } else if (lf_isQiLeadingCtrlVar(num)) {
-            if (varpool_[static_cast<size_t>(varnum) + 3'000]) {  // are we using this control var?   
-              store = true;  // this way, in FlushBuffer the control var will send its value ...
-            }
-          } else if (num >= 98 && num <= 104) {
-            if (QiCallFr_) {
-              store = true;
-            }
-          } else {
-            if (num == 175) {
-              if (Qi175Needed_) {
-                store = true;
-              }
-            }
-          }
-          if (num == 89) {  // CDU blank variable
-            if (*g_CfgCduLScreen) {
-              g_gui.setCduLBlankWrite(val > 0);
-            }
-          } else if (num == 90) {  // CDU blank variable
-            if (*g_CfgCduCScreen) {
-              g_gui.setCduCBlankWrite(val > 0);
-            }
-          } else {
-            if (num == 91) {  // CDU blank variable
-              if (*g_CfgCduRScreen) {
-                g_gui.setCduRBlankWrite(val > 0);
-              }
-            }
-          }
-          if (store) {
-            writeToBuffer({ static_cast<Qcode>(varnum), val });
           }
         }
       }
-    } else {
-      decodeNonQcode(msg);
+      if (num == 89) {  // CDU blank variable
+        if (*g_CfgCduLScreen) {
+          g_gui.setCduLBlankWrite(val > 0);
+        }
+      } else if (num == 90) {  // CDU blank variable
+        if (*g_CfgCduCScreen) {
+          g_gui.setCduCBlankWrite(val > 0);
+        }
+      } else {
+        if (num == 91) {  // CDU blank variable
+          if (*g_CfgCduRScreen) {
+            g_gui.setCduRBlankWrite(val > 0);
+          }
+        }
+      }
+      if (store) {
+        writeToBuffer({ static_cast<Qcode>(varnum), val });
+      }
     }
   }
 
@@ -735,12 +755,6 @@ namespace {
         break;
       case Qcode::Qs112:
         decodeQsn(s, Qcode::FreqsAntennaVHF_L, 5U);
-        break;
-      case Qcode::Qs117:
-        if (varpool_[var]) {  // are we using this var?
-          g_str[var] = s;
-          (*varpool_[var]).act();   // yes, let it resent its value (representing our hardware state)
-        }
         break;
       case Qcode::Qs118:
         if (Qs118_) {
@@ -997,6 +1011,7 @@ namespace {
       case Qcode::Qs113:
       case Qcode::Qs114:
       case Qcode::Qs115:
+      case Qcode::Qs117:
         if (varpool_[var]) {  // are we using this var?
           g_str[var] = s;
           (*varpool_[var]).act();   // yes, let it resent its value (representing our hardware state)
@@ -1016,11 +1031,12 @@ namespace {
     if (line == kexitStr) {
       throw ExitPSXReceivedException();
     }
-    std::smatch m;
-    if (line.front() == 'v') {
-      if (const std::regex rv{R"(version=(.+))"}; regex_match(line, m, rv)) {
-        g_gui.setPSXVersion(m[1]);
-      }
+
+    constexpr std::string_view versionPrefix{"version="};
+    if (line.starts_with(versionPrefix) &&
+        line.size() > versionPrefix.size() &&
+        line.find_first_of("\r\n", versionPrefix.size()) == std::string::npos) {
+      g_gui.setPSXVersion(line.substr(versionPrefix.size()));
     }
   }
 

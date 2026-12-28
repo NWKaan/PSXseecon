@@ -22,7 +22,6 @@ namespace nwk {
 		auto flushElement(QcodeValueData const& e) -> void override;
 
 	private:
-		const std::regex kSemiColonSeparator{ R"([^;]+)" };
 		const static RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
 		auto decodeOneMessage(std::string const& msg) -> void;  // decodes the PSX router protocol std::string in parameter line 
 
