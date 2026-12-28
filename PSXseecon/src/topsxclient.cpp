@@ -10,7 +10,13 @@
 namespace nwk {
 	using namespace std::literals;
 
-	constexpr auto kMaxBytesToPSX = 4'000U;
+	namespace {
+		constexpr auto kMaxBytesToPSX = 4'000U;
+
+		constexpr bool isWireQi(Qcode q) {
+			return q >= Qcode::Qi0 && q < Qcode::QiSIZE;
+		}
+	}
 
 	ToPSXClient::ToPSXClient()
 		:
@@ -98,62 +104,45 @@ namespace nwk {
 	};
 
 	auto ToPSXClient::flushElement(QcodeValueData const& e) -> void {
-		//
-		// See General Design in FromPSXClient::decodemessage  (further down)
-		//
-		//   - Conversion of Qs is easy because kQsoffset is 0.
-		//   - Conversion of Qh is done by subtracting kQhoffset.
-		//
 		constexpr int32_t kFireSwActionMask{ (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 6) };  // clear all bits except info bits
 		constexpr int32_t kELTMask{ (1 << 3) | (1 << 13) };  // clear all bits except info bits
 		constexpr int32_t kEvacMask{ (1 << 1) | (1 << 2) };  // clear all bits except info bits
-		const auto q_as_uint{ gf_qcodeIndex(e.qcode) };
-		if (gf_isQsQcode(e.qcode)) {
-			sendQs(static_cast<uint32_t>(q_as_uint));
-		} else if (e.qcode < Qcode::Qi0) {  // Qh
-			const auto var{ gf_qcodeNumber(e.qcode, Qcode::Qh0) };
-			if (switchesWithInfoElements_.contains(e.qcode)) {
-				const auto newval{ (g_dbp.at(q_as_uint) & ~1) + e.value };  // sync switch position !  (needed for bit 20 and 21 of big alternate switches , etc...)
-				g_dbp.at(q_as_uint) = newval;
-				sendQh(var, newval);
-			} else if (fireswitches_.find(e.qcode) != fireswitches_.end()) {
-				const auto newval{ (g_dbp.at(q_as_uint) & kFireSwActionMask) + e.value };
-				g_dbp.at(q_as_uint) = newval;
-				sendQh(var, newval);
-			} else if (e.qcode == Qcode::Qh224) {  // ELT
-				const auto newval{ (g_dbp.at(q_as_uint) & kELTMask) + e.value };
-				g_dbp.at(q_as_uint) = newval;
-				sendQh(var, newval);
-			} else if (e.qcode == Qcode::Qh424) {  // EvacLight
-				const auto newval{ (g_dbp.at(q_as_uint) & kEvacMask) + e.value };
-				g_dbp.at(q_as_uint) = newval;
-				sendQh(var, newval);
-			} else if (e.qcode == Qcode::Qh998) {  // Cdu Screen Selector
-				g_CfgCduLScreen.value_ = (0 == e.value);
-				g_CfgCduCScreen.value_ = (1 == e.value);
-				g_CfgCduRScreen.value_ = (2 == e.value);
-				g_gui.changeCdu();
+		const auto q = e.qcode;
+		if (q == Qcode::Qh998) {  // Local CDU screen selector
+			g_CfgCduLScreen.value_ = (e.value == 0);
+			g_CfgCduCScreen.value_ = (e.value == 1);
+			g_CfgCduRScreen.value_ = (e.value == 2);
+			g_gui.changeCdu();
+		} else if (q < Qcode::QsSIZE) {
+			const auto num = gf_qcodeNumber(q, Qcode::Qs0);
+			sendQs(num);
+		} else if (q >= Qcode::Qh0 && q < Qcode::QhSIZE) {
+			const auto num = gf_qcodeNumber(q, Qcode::Qh0);
+			if (switchesWithInfoElements_.contains(q)) {
+				const auto newval{ (g_dbp.at(gf_qcodeIndex(q)) & ~1) + e.value };  // sync switch position !  (needed for bit 20 and 21 of big alternate switches , etc...)
+				g_dbp.at(gf_qcodeIndex(q)) = newval;
+				sendQh(num, newval);
+			} else if (fireswitches_.find(q) != fireswitches_.end()) {
+				const auto newval{ (g_dbp.at(gf_qcodeIndex(q)) & kFireSwActionMask) + e.value };
+				g_dbp.at(gf_qcodeIndex(q)) = newval;
+				sendQh(num, newval);
+			} else if (q == Qcode::Qh224) {  // ELT
+				const auto newval{ (g_dbp.at(gf_qcodeIndex(q)) & kELTMask) + e.value };
+				g_dbp.at(gf_qcodeIndex(q)) = newval;
+				sendQh(num, newval);
+			} else if (q == Qcode::Qh424) {  // EvacLight
+				const auto newval{ (g_dbp.at(gf_qcodeIndex(q)) & kEvacMask) + e.value };
+				g_dbp.at(gf_qcodeIndex(q)) = newval;
+				sendQh(num, newval);
 			} else {
 				// g_dbp[q_as_uint] = e.value;  //   TODO: yes or no?
-				sendQh(var, e.value);
+				sendQh(num, e.value);
 			}
-		} else if (e.qcode < Qcode::Qexpanded) {  // Qi
-			sendQi(static_cast<uint32_t>(q_as_uint) - static_cast<uint32_t>(Qcode::Qi0), e.value);
-		} else {
-			throw std::runtime_error(std::format("unexpected flushing of {} to PSX?", q_as_uint));
+		} else if (isWireQi(q)) {
+			sendQi(gf_qcodeNumber(q, Qcode::Qi0), e.value);
+		} else if (q >= Qcode::Qexpanded) {
+			throw std::runtime_error(std::format("unexpected flushing of {} to PSX?", gf_qcodeIndex(q)));
 		}
-	}
-
-	[[nodiscard]] auto lf_CDUStr(const uint32_t cdu) {
-		auto res{ "R"s };
-		if (0 == cdu) {
-			res = "L"s;
-		} else {
-			if (1 == cdu) {
-				res = "C"s;
-			}
-		}
-		return res;
 	}
 
 	auto ToPSXClient::demandForQi(uint32_t num) const -> void {
