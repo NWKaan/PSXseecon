@@ -2132,7 +2132,7 @@ namespace nwk {
 		constexpr uint32_t kMdtTestPattern{0x388'8888};  // "888888"
 		constexpr uint32_t kFailOrInopPattern{0xBB'BBBB};
 		const auto status = psxValue(indicatorlightvar_);
-		const auto frequency = static_cast<uint32_t>(psxValueForOwnCode());
+		const auto frequency_khz = static_cast<uint32_t>(psxValueForOwnCode());
 		if (psxValue(volt_) == 0 || (status & kBlankMask) != 0) {
 			checkAct(kBlankPattern);
 			return;
@@ -2143,10 +2143,12 @@ namespace nwk {
 			display = kMdtTestPattern;
 		} else if ((status & kFailOrInopMask) != 0) {
 			display = kFailOrInopPattern;
-		} else if (frequency != 0 && (status & kVhfActiveMask) != 0) {
-			display = gf_ui2BCD6(frequency) + kVhfDecimalPointMask;
-		} else if (frequency != 0 && (status & kHfActiveMask) != 0) {
-			display = gf_ui2BCD6b(frequency) + kHfDecimalPointMask;
+		} else if (frequency_khz != 0 && (status & kVhfActiveMask) != 0) {
+			const auto vhf_bcd = gf_ui2BCD6(frequency_khz);
+			display = vhf_bcd + kVhfDecimalPointMask;
+		} else if (frequency_khz != 0 && (status & kHfActiveMask) != 0) {
+			const auto hf_bcd = gf_ui2BCD6b(frequency_khz);
+			display = hf_bcd + kHfDecimalPointMask;
 		}
 		checkAct(display);
 	}
