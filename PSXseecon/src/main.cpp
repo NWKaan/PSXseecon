@@ -174,20 +174,27 @@ namespace nwk {
       }
     }
 
+    auto lf_queueRotaryUpdates() -> void {
+      // Take at most one update from each queue per tick.
+      if (const auto rotary = gf_getIFRData()) {
+        l_toPSXPtr->writeToBuffer(*rotary);
+      }
+      if (auto collection = gf_getDCVData()) {
+        g_str[gf_qcodeIndex(collection->qcode)] = std::move(collection->val);
+        l_toPSXPtr->writeToBuffer(collection->qcode);
+      }
+    }
+
     auto lf_processTick(bool periodicChecksDue) -> void {
       l_fromPSXPtr->flushBuffer();
       lf_queueCduClearReleases();
       l_fromSIOCPtr->flushBuffer();
       if (periodicChecksDue) {
-        std::ranges::for_each(std::as_const(l_infovars), [](auto const p) -> auto {(*p).check(); });
+        for (const auto& var : l_infovars) {
+          var->check();
+        }
       }
-      if (const auto rotary = gf_getIFRData()) { // only one rotary value per tick
-        l_toPSXPtr->writeToBuffer(*rotary);
-      }
-      if (auto collection = gf_getDCVData()) {  // only one collection of rotary values per tick
-        g_str[gf_qcodeIndex(collection->qcode)] = std::move(collection->val);
-        l_toPSXPtr->writeToBuffer(collection->qcode);
-      }
+      lf_queueRotaryUpdates();
       l_toPSXPtr->flushBuffer();
       l_toSIOCPtr->flushBuffer();
       if (g_CfgCduScreen && periodicChecksDue) {
