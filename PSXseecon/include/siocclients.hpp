@@ -33,7 +33,7 @@ namespace nwk {
 
 	class FromSiocClient final : public FromTCPIPClient {
 	public:
-		FromSiocClient();
+		explicit FromSiocClient(std::weak_ptr<ToSiocClient> sender);
 		~FromSiocClient() = default;
 
 		FromSiocClient(FromSiocClient const& v) = delete;
@@ -48,6 +48,7 @@ namespace nwk {
 		auto flushElement(QcodeValueData const& e) -> void override;        // sends Var-Value to SIOC server
 
 	private:
+		std::weak_ptr<ToSiocClient> sender_;
 		static const RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
 		std::array<SharedVarPtr, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> varpool_;
 	};

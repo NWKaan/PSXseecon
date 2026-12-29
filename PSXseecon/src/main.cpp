@@ -29,7 +29,7 @@ namespace nwk {
     constinit HWND l_main_window{ nullptr };
 
     const auto l_toSIOCPtr{ std::make_shared<ToSiocClient>() };
-    const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>() };
+    const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>(l_toSIOCPtr) };
     const auto l_toPSXPtr{ std::make_shared<ToPSXClient>() };
     const auto l_fromPSXPtr{ std::make_shared<FromPSXClient>() };
 
@@ -352,11 +352,9 @@ namespace nwk {
           throw std::runtime_error("g_siocparameters == null"s);
         }
         g_log.line("\nSIOC parameters\n"s + (*g_siocparameters).toString());
-        (*l_fromPSXPtr).connectToTCPIPClient(l_toPSXPtr);
         g_log.line("\nPSX parameters"s);
         g_log.line(" PSX_HOSTADDRESS="s + *g_CfgPSXHostAddress);
         g_log.line(std::format(" PSX_port={}", lkPSXport));
-        (*l_fromSIOCPtr).connectToTCPIPClient(l_toSIOCPtr);
         lf_initVars();
         lf_initFromClients();
         lf_connectToSIOC();

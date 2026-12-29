@@ -207,9 +207,4 @@ namespace nwk {
 		:
 		Client(clientName) {
 	}
-
-
-	auto FromTCPIPClient::connectToTCPIPClient(std::shared_ptr<ToTCPIPClient> const toTCPIPClientPtr) noexcept -> void {
-		toTCPIPClientPtr_ = toTCPIPClientPtr;
-	}
 } // namespace nwk

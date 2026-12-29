@@ -128,12 +128,10 @@ namespace nwk {
     FromTCPIPClient(FromTCPIPClient && v) = delete;
     auto operator=(FromTCPIPClient && v) -> FromTCPIPClient& = delete;
 
-    auto connectToTCPIPClient(std::shared_ptr<ToTCPIPClient> const toTCPIPClientPtr) noexcept -> void;  // connect to ToTCPIPClient, so it is able to sendData as well 
     virtual auto decodeMessage(std::string const& line) -> void = 0;
 
   protected:
     explicit FromTCPIPClient(std::string const& clientName);
-    std::shared_ptr<ToTCPIPClient> toTCPIPClientPtr_ = nullptr;
   };
 
 } // namespace nwk
