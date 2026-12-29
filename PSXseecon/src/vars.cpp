@@ -2208,7 +2208,8 @@ namespace nwk {
   }
 
   auto XpdrFail::check() -> void {
-    checkAct((g_TcasMDT || g_XpdrFail) ? 1 : 0);
+    const bool fail_light_on = g_TcasMDT || g_XpdrFail;
+    checkAct(fail_light_on ? 1 : 0);
   }
 
   auto XpdrFail::getType() const -> std::string {
@@ -2314,13 +2315,15 @@ namespace nwk {
 	}
 
 	auto McpDisplayVar::check() -> void {
+		constexpr int32_t kLcdBlankMode{0};
+		constexpr int32_t kLcdSegmentTestMode{2};
 		constexpr int32_t kVsEngagedMask{ 1 << 3 };
-		const bool lcd = psxValue(Qcode::Qi12) == 1;
+		const bool is_lcd = psxValue(Qcode::Qi12) == 1;
 		const auto lcd_mode = psxValue(Qcode::Qi36);
-		const bool lamp_test = lcd && lcd_mode == 2;
-		if (lamp_test || (lcd && lcd_mode == 0) ||
+		const bool lcd_segment_test_active = is_lcd && lcd_mode == kLcdSegmentTestMode;
+		if (lcd_segment_test_active || (is_lcd && lcd_mode == kLcdBlankMode) ||
 			(qcode_ == Qcode::Qi34 && (psxValue(Qcode::Qh69) & kVsEngagedMask) == 0)) {
-			checkAct(lamp_test ? test_pattern_ : blank_pattern_);
+			checkAct(lcd_segment_test_active ? test_pattern_ : blank_pattern_);
 			last_value_.reset();
 		} else if (const auto value = psxValueForOwnCode(); last_value_ != value) {
 			last_value_ = value;
