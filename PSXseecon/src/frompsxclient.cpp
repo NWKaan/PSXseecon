@@ -777,11 +777,17 @@ namespace {
     // unit is geselecteerd).Ik heb dit ook aan Hardy gevraagd of dit juist is, en hij bevestigde mij dat ‘E’ inderdaad de
     // FAIL light aangeeft. Hij zal de network documentatie aanpassen.
 
-    g_TcasMDT = s.at(8) == 'L';
-    const auto displayStatus = s.at(9);
-    g_TcasBlank = displayStatus == 'B';
-    g_TcasPass = displayStatus == 'P';
-    g_XpdrFail = displayStatus == 'E';
+    constexpr size_t kMdtStatusOffset{8};
+    constexpr size_t kDisplayStatusOffset{9};
+    constexpr char kMdtActive{'L'};
+    constexpr char kDisplayBlank{'B'};
+    constexpr char kDisplayPass{'P'};
+    constexpr char kTransponderFail{'E'};
+    g_TcasMDT = s.at(kMdtStatusOffset) == kMdtActive;
+    const auto displayStatus = s.at(kDisplayStatusOffset);
+    g_TcasBlank = displayStatus == kDisplayBlank;
+    g_TcasPass = displayStatus == kDisplayPass;
+    g_XpdrFail = displayStatus == kTransponderFail;
 
     constexpr size_t kDisplayedSquawkOffset{4};
     constexpr size_t kDisplayedSquawkWidth{4};
