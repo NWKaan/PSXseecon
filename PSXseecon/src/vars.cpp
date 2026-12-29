@@ -2132,21 +2132,27 @@ namespace nwk {
 
 
 
-	static constexpr auto formatSquawkDigits(uint32_t squawk, int32_t entered_digits) noexcept -> uint32_t {
-		constexpr std::array trailing_blanks{ 0U, gkBcdBlankDigit, 0xAAU, 0xAAAU };
+	static constexpr auto formatSquawkDigits(uint32_t squawk, int32_t entered_digit_count) noexcept -> uint32_t {
+		constexpr int32_t kDisplayDigits{4};
+		constexpr int kBitsPerBcdDigit{4};
+		constexpr std::array kTrailingBlankPatterns{ 0U, gkBcdBlankDigit, 0xAAU, 0xAAAU };
 		if (squawk == 0) {
-			return entered_digits >= 1 && entered_digits <= 3 ? trailing_blanks[4 - entered_digits] : 0U;
+			return entered_digit_count >= 1 && entered_digit_count < kDisplayDigits
+				? kTrailingBlankPatterns[kDisplayDigits - entered_digit_count]
+				: 0U;
 		}
 
-		size_t blank_digits = 0;
+		// For nonzero squawks, only the significant digits are displayed.
+		size_t trailing_blank_count = 0;
 		if (squawk < 10) {
-			blank_digits = 3;
+			trailing_blank_count = 3;
 		} else if (squawk < 100) {
-			blank_digits = 2;
+			trailing_blank_count = 2;
 		} else if (squawk < 1000) {
-			blank_digits = 1;
+			trailing_blank_count = 1;
 		}
-		return (gf_ui2BCD4(squawk) << (4 * blank_digits)) | trailing_blanks[blank_digits];
+		return (gf_ui2BCD4(squawk) << (kBitsPerBcdDigit * trailing_blank_count)) |
+			kTrailingBlankPatterns[trailing_blank_count];
 	}
 
 	// Transponder panel - indications
