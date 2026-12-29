@@ -9,6 +9,7 @@
 //
 
 #include "stdafx.hpp"
+#include <stop_token>
 
 namespace nwk {
 	//
@@ -42,6 +43,7 @@ namespace nwk {
 	// Note: Parmeters in the <productname>.ini file (if found) have priority 
 	// over parameters found in sioc.ini.
 	//
-	auto gf_determineSiocParameters() -> SiocParametersPtr;
+	// Returns an empty pointer when the search is cancelled.
+	auto gf_determineSiocParameters(std::stop_token stop) -> SiocParametersPtr;
 } // namespace nwk
 

@@ -343,20 +343,20 @@ namespace nwk {
       }
     }
 
-    auto lf_startUp_as_Thread() noexcept -> void {
+    auto lf_startUp_as_Thread(std::stop_token stop) noexcept -> void {
       const auto name = __func__;
       gf_threadStart(name);
       const auto finish = gsl::finally([name] { lf_workerFinished(name, l_startupFinished, MSG_STARTUP_FINISHED); });
       try {
-        if (lf_exitRequested()) {
+        if (lf_exitRequested() || stop.stop_requested()) {
           return;
         }
 #ifdef LIST_SIOC_VARS
         (*l_varpoolPtr).generateSIOCVarsList();
         lf_requestExit(ExitReason::SiocListComplete);
 #else
-        auto parameters = gf_determineSiocParameters();
-        if (lf_exitRequested()) {
+        auto parameters = gf_determineSiocParameters(stop);
+        if (lf_exitRequested() || stop.stop_requested()) {
           return;
         }
         if (!parameters) {
@@ -367,7 +367,7 @@ namespace nwk {
         g_log.line(" PSX_HOSTADDRESS="s + *g_CfgPSXHostAddress);
         g_log.line(std::format(" PSX_port={}", lkPSXport));
         lf_initVars(parameters->configfile.value_);
-        if (lf_exitRequested()) {
+        if (lf_exitRequested() || stop.stop_requested()) {
           return;
         }
         lf_initFromClients();

@@ -21,8 +21,11 @@ namespace nwk {
     std::filesystem::path l_pathToSIOCFolder;
 
     [[nodiscard]] auto lf_findSIOCFolderRecursive(
-        std::filesystem::path const& directory, std::filesystem::path& result) {
+        std::filesystem::path const& directory, std::filesystem::path& result, std::stop_token stop) {
       for (auto const& entry : std::filesystem::recursive_directory_iterator(directory)) {
+        if (stop.stop_requested()) {
+          return false;
+        }
         auto const& file{entry.path()};
         if (file.filename() == kSIOCPath && std::filesystem::is_directory(file)) {
           result = file;
@@ -83,11 +86,14 @@ namespace nwk {
       return t;
     }
 
-    [[nodiscard]] auto lf_getSIOCFolderSlow() {
+    [[nodiscard]] auto lf_getSIOCFolderSlow(std::stop_token stop) {
       std::filesystem::path res;
       std::list<std::string> drives;
       const auto driveletters{ "CDEFGHIJKLMNOPQRSTUVWXYZ"s };
       for (const auto c : driveletters) {
+        if (stop.stop_requested()) {
+          return std::filesystem::path{};
+        }
         std::string d{ R"(?:\)" };
         d.erase(0, 1);
         d.insert(0, 1, c);
@@ -98,14 +104,15 @@ namespace nwk {
           drives.push_back(ds);
         }
       }
-#pragma warning(push)
-#pragma warning(push)
-#pragma warning(disable:4834)
-#pragma warning(disable:6031)
-      std::ranges::find_if(std::as_const(drives), [&res](auto const& d) -> auto {
-        return lf_findSIOCFolderRecursive(std::filesystem::path(d), res) && exists(res / std::filesystem::path(kSiociniStr)); });
-#pragma warning(pop)
-#pragma warning(pop)
+      for (auto const& drive : drives) {
+        if (stop.stop_requested()) {
+          return std::filesystem::path{};
+        }
+        if (lf_findSIOCFolderRecursive(std::filesystem::path(drive), res, stop)
+            && exists(res / kSiociniStr)) {
+          break;
+        }
+      }
       return res;
     }
 
@@ -288,7 +295,10 @@ namespace nwk {
     }
   } // namespace unnamed
 
-  [[nodiscard]] auto gf_determineSiocParameters() -> SiocParametersPtr {
+  [[nodiscard]] auto gf_determineSiocParameters(std::stop_token stop) -> SiocParametersPtr {
+    if (stop.stop_requested()) {
+      return {};
+    }
     SiocParametersPtr result = nullptr;
     PSXseeconCfgFileReader cfg;
     auto cfgptr{ lf_get(cfg, gkProductNameCfgPath) };
@@ -296,8 +306,11 @@ namespace nwk {
       result = cfgptr; // don't look further for sioc.ini, because cfg has priority over sioc.ini
     } else {
       auto t{ lf_getSIOCFolderQuick() };
-      if (t.empty()) {
-        t = lf_getSIOCFolderSlow();
+      if (t.empty() && !stop.stop_requested()) {
+        t = lf_getSIOCFolderSlow(stop);
+      }
+      if (stop.stop_requested()) {
+        return {};
       }
       SiocIniFileReader sio(t);
       auto sioptr{ lf_get(sio, t / std::filesystem::path(kSiociniStr)) };
