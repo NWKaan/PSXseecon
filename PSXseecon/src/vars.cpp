@@ -226,13 +226,13 @@ namespace nwk {
 	Potentiometer270ControlVar::Potentiometer270ControlVar(const Qcode q, std::string const& name)
 		:
 		ControlVar(q, name) {
-		val_ = kMax_ + kDelta_;
+		val_ = kMax_ + kJitterThreshold_;
 	}
 
 	auto Potentiometer270ControlVar::setValue(const int32_t v) -> void {
-		const auto va{std::clamp(v, kMin_, kMax_)};
-		if (abs(va - val_) >= kDelta_) {  // suppress jitter
-			ControlVar::setValue(va);
+		const auto clampedValue{std::clamp(v, kMin_, kMax_)};
+		if (abs(clampedValue - val_) >= kJitterThreshold_) {
+			ControlVar::setValue(clampedValue);
 		}
 	}
 

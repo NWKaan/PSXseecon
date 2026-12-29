@@ -170,7 +170,7 @@ namespace nwk {
 	private:
 		static constexpr int32_t kMax_ = 4713;
 		static constexpr int32_t kMin_ = 0;
-		static constexpr int32_t kDelta_ = 47;
+		static constexpr int32_t kJitterThreshold_ = 47;
 	};
 
 	class ExpControlVar : public ControlVar {
