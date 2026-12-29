@@ -251,17 +251,19 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::fill(CduLine const& cduline) -> void {
+	auto Gui::fill(CduLine& cduline) -> void {
 		if (cduline.num < kCDULines) {   // old green cdu line or NG text version
-			cdu_screen_line_.at(cduline.num) = cduline.text;
+			auto& text = cdu_screen_line_.at(cduline.num);
+			text = std::move(cduline.text);
 			if (*g_CfgLCDCdu) {
-				previous_cdu_screen_line_.at(cduline.num) = cduline.text;
+				previous_cdu_screen_line_.at(cduline.num) = text;
 				cdu_screen_color_.at(cduline.num) = previous_cdu_screen_color_.at(cduline.num);
 			}
 		} else {  // must be NG color version
 			const auto i{ cduline.num - kCDULines };
-			cdu_screen_color_.at(i) = cduline.color;
-			previous_cdu_screen_color_.at(i) = cduline.color;
+			auto& color = cdu_screen_color_.at(i);
+			color = std::move(cduline.color);
+			previous_cdu_screen_color_.at(i) = color;
 			cdu_screen_line_.at(i) = previous_cdu_screen_line_.at(i);
 		}
 	}
@@ -283,7 +285,7 @@ namespace nwk {
 				writeCduScreen();
 			}
 		} else {
-			for (auto const& cduline : updating_) {
+			for (auto& cduline : updating_) {
 				if (kBlankScreen == cduline.num) {
 					g_log.line("BLANK screen");
 					blanked_ = true;
@@ -306,7 +308,10 @@ namespace nwk {
 					writeCduLine(i);
 					fill(cduline);
 #ifdef TRACE_CDU
-					g_log.line("WriteCduLINE " + std::format("{}", cduline.num) + "=" + cduline.text + ", colors:"s + cduline.color);
+					const bool isTextUpdate = cduline.num < kCDULines;
+					const auto& text = isTextUpdate ? cdu_screen_line_.at(i) : cduline.text;
+					const auto& color = isTextUpdate ? cduline.color : cdu_screen_color_.at(i);
+					g_log.line(std::format("WriteCduLINE {}={}, colors:{}", cduline.num, text, color));
 #endif
 					writeCduLine(i);
 				}

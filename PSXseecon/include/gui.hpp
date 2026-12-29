@@ -67,7 +67,7 @@ namespace nwk {
 			std::string text;
 			std::string color;  // in NG FMC: if empty white, if not NG FMC: default green
 		};
-		auto fill(CduLine const& cduline) -> void;
+		auto fill(CduLine& cduline) -> void;
 		std::vector<CduLine> updates_;
 		std::vector<CduLine> updating_;
 		std::array<std::string, kCDULines> cdu_screen_line_;
