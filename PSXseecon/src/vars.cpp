@@ -1610,26 +1610,13 @@ namespace nwk {
 	}
 
 	auto CduIndicatorLights::check() -> void {
+		constexpr int32_t kContactMask{ 0b1'1111 };
+		constexpr int32_t kLightShift{ 14 };
 		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
 		if ((v & kLightsTestMask) != 0) {
-			constexpr int32_t kAllCduLightsMask{ 0b1'1111 << 14 };
-			v = kAllCduLightsMask;
+			v = kContactMask << kLightShift;
 		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 1) != 0) {
-				v += (1 << 14);
-			}
-			if ((v & (1 << 1)) != 0) {
-				v += (1 << 15);
-			}
-			if ((v & (1 << 2)) != 0) {
-				v += (1 << 16);
-			}
-			if ((v & (1 << 3)) != 0) {
-				v += (1 << 17);
-			}
-			if ((v & (1 << 4)) != 0) {
-				v += (1 << 18);
-			}
+			v += (v & kContactMask) << kLightShift;
 		}
 		checkAct(v);
 	}
