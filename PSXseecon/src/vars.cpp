@@ -1693,9 +1693,12 @@ namespace nwk {
 	}
 
 	auto WhiteLightEngStartSwitch::check() -> void {
+		constexpr int32_t kStartLogicContactMask{1 << 2};
+		constexpr int32_t kBrokenBulbMask{1 << 1};
+		constexpr int32_t kSiocLampMask{1 << 14};
 		auto v = psxSourceValue();
-		if (lampTestOrPoweredContact(v, 1 << 2, volt_) && (v & (1 << 1)) == 0) {
-			v += 1 << 14;
+		if (lampTestOrPoweredContact(v, kStartLogicContactMask, volt_) && (v & kBrokenBulbMask) == 0) {
+			v += kSiocLampMask;
 		}
 		checkAct(v);
 	}
