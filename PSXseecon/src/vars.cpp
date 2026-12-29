@@ -1295,6 +1295,10 @@ namespace nwk {
 		}
 	}
 
+	auto InfoVar::psxValueForOwnCode() const -> int32_t {
+		return g_dbp.at(gf_qcodeIndex(qcode_));
+	}
+
 	auto InfoVar::isInfoVar() const noexcept -> bool {
 		return true;
 	}
@@ -1339,7 +1343,7 @@ namespace nwk {
 	}
 
 	auto RCPIndicatorLights::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
+		auto v = psxValueForOwnCode();
 		if ((v & kLightsTestMask) != 0) {
 			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
 			v += kAllRcpLightsMask;
@@ -1388,7 +1392,7 @@ namespace nwk {
 
 
 	auto IndicatorLightNotIntegrated::check() -> void {
-		auto v = g_dbp.at(gf_qcodeIndex(qcode_));
+		auto v = psxValueForOwnCode();
 		if (lightContactEnabled(v, 1, volt_)) {
 			v += twoBulbLightBits((v & (1 << 1)) == 0, (v & (1 << 2)) == 0) << 14;
 		}
@@ -1426,7 +1430,7 @@ namespace nwk {
 	auto CduIndicatorLights::check() -> void {
 		constexpr int32_t kContactMask{ 0b1'1111 };
 		constexpr int32_t kLightShift{ 14 };
-		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
+		auto v = psxValueForOwnCode();
 		if ((v & kLightsTestMask) != 0) {
 			v = kContactMask << kLightShift;
 		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
@@ -1524,10 +1528,6 @@ namespace nwk {
 
 	auto ExpQscodeInfoVar::psxSourceValue() const -> int32_t {
 		return g_dbp.at(gf_qcodeIndex(expqcode_));
-	}
-
-	auto ExpQscodeInfoVar::decodedPsxValue() const -> int32_t {
-		return g_dbp.at(gf_qcodeIndex(qcode_));
 	}
 
 
@@ -1894,7 +1894,7 @@ namespace nwk {
 			constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
 			checkAct(kAllLightsMask);
 		} else {
-			checkAct(g_dbp.at(gf_qcodeIndex(qcode_)));
+			checkAct(psxValueForOwnCode());
 		}
 	}
 
@@ -1960,7 +1960,7 @@ namespace nwk {
 	}
 
 	auto ACPgreenLEDs::check() -> void {
-		const auto value = g_dbp.at(gf_qcodeIndex(qcode_));
+		const auto value = psxValueForOwnCode();
 		if (!acpPanelSources(lcr_).powered()) {
 			checkAct(0);
 		} else if ((value & kLightsTestMask) != 0) {
@@ -2025,7 +2025,7 @@ namespace nwk {
 		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
 			checkAct(0xAAAA);
 			last_value_.reset();
-		} else if (const auto value = static_cast<uint32_t>(decodedPsxValue()); last_value_ != value) {
+		} else if (const auto value = static_cast<uint32_t>(psxValueForOwnCode()); last_value_ != value) {
 			last_value_ = value;
 			InfoVar::setValue(gf_ui2BCD4(value));
 		}
@@ -2057,7 +2057,7 @@ namespace nwk {
 		constexpr uint32_t kVhfDecimalPointMask{ 1U << 24 };
 		constexpr uint32_t kHfDecimalPointMask{ 1U << 25 };
 		const auto status = g_dbp.at(gf_qcodeIndex(indicatorlightvar_));
-		const auto frequency = static_cast<uint32_t>(decodedPsxValue());
+		const auto frequency = static_cast<uint32_t>(psxValueForOwnCode());
 		uint32_t display = 0xAA'AAAA;
 		if (g_dbp.at(gf_qcodeIndex(volt_)) != 0 && (status & kBlankMask) == 0) {
 			if ((status & kLightsTestMask) != 0) {
@@ -2144,7 +2144,7 @@ namespace nwk {
 				display = 0xBBBB;  // test shows PASS in PSX, show "----"
 			} else if (g_TcasMDT) {
 				display = 0x8888;
-			} else if (const auto squawk = decodedPsxValue(); squawk >= 0) {
+			} else if (const auto squawk = psxValueForOwnCode(); squawk >= 0) {
 				display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasNumDigits);
 			}
 		}
@@ -2189,7 +2189,7 @@ namespace nwk {
 	}
 
 	auto SquawkIdent::check() -> void {
-		const auto value = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(qcode_)));
+		const auto value = static_cast<uint32_t>(psxValueForOwnCode());
 		if (value < 200'000U) {  // Transponder OFF.
 			return;
 		}
@@ -2275,7 +2275,7 @@ namespace nwk {
 			(qcode_ == Qcode::Qi34 && (g_dbp.at(gf_qcodeIndex(Qcode::Qh69)) & kVsEngagedMask) == 0)) {
 			checkAct(lamp_test ? test_pattern_ : blank_pattern_);
 			last_value_.reset();
-		} else if (const auto value = g_dbp.at(gf_qcodeIndex(qcode_)); last_value_ != value) {
+		} else if (const auto value = psxValueForOwnCode(); last_value_ != value) {
 			last_value_ = value;
 			showValue(value);
 		}

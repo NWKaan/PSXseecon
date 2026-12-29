@@ -579,6 +579,7 @@ namespace nwk {
 	protected:
 		InfoVar(const Qcode q, std::string const& name);
 		auto checkAct(const int32_t panelVal) -> void;
+		[[nodiscard]] auto psxValueForOwnCode() const -> int32_t;
 		const static RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
 		const static std::shared_ptr<Client> tosiocptr_;
 	};
@@ -674,7 +675,6 @@ namespace nwk {
 
 	protected:
 		[[nodiscard]] auto psxSourceValue() const -> int32_t;
-		[[nodiscard]] auto decodedPsxValue() const -> int32_t;
 		const Qcode expqcode_;
 	};
 
