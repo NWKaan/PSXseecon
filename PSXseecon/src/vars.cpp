@@ -2626,7 +2626,7 @@ namespace nwk {
 			if (*g_CfgSquawkAsInt) {
         checkAct(xpndr);
 			} else {
-				const auto ident{(((v & 100'000U) / 10'000U) == 1)};
+				const auto ident{ (v / 10'000U) % 10U == 1U };
 				if (0 == xpndr) {
 					checkAct(0x0000 + (ident ? kIdentMask : 0));
 				} else {
