@@ -950,22 +950,14 @@ namespace nwk {
 	}
 
 	auto QhFireSwitchVar::act() -> void {
-		val_ = 0;
-		if (1 == elements_.at(0)) {
-			val_ = 1;
-		}
-		if (1 == elements_.at(5)) {
-			val_ += (1 << 5);
-		}
-		if (1 == elements_.at(7)) {
-			val_ += (1 << 7);
-		} else if (1 == elements_.at(8)) {
-			val_ += (1 << 8);
-		} else if (1 == elements_.at(9)) {
-			val_ += (1 << 9);
-		} else {
-			if (1 == elements_.at(10)) {
-				val_ += (1 << 10);
+		const auto pullMask = elements_.at(0) == 1 ? 1 : 0;
+		const auto overrideMask = elements_.at(5) == 1 ? (1 << 5) : 0;
+		val_ = pullMask | overrideMask;
+		// The lowest active angle bit has priority when contacts overlap.
+		for (auto angleBit = 7U; angleBit <= 10U; ++angleBit) {
+			if (elements_.at(angleBit) == 1) {
+				val_ |= (1 << angleBit);
+				break;
 			}
 		}
 		sendToPSX(val_);
