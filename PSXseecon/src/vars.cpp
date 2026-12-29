@@ -667,6 +667,9 @@ namespace nwk {
 
 
 	auto Qs120Var::act() -> void {
+		if (!g_Qs120UnregisteredValuesReady) {
+			return;
+		}
 		// for the items not in use, take the PSX value (because they might be controlled via USB and not via the Network
 		if (g_ElevatorStick != gkNotUsedControl) {
 			elements_.at(0) = g_ElevatorStick;
@@ -694,6 +697,9 @@ namespace nwk {
 
 
 	auto Qs357Var::act() -> void {
+		if (!g_Qs357UnregisteredValuesReady) {
+			return;
+		}
 		// for the items not in use, take the PSX value (because they might be controlled via USB and not via the Network
 		if (g_ToeBrakeLeft != gkNotUsedControl) {
 			elements_.at(0) = g_ToeBrakeLeft;

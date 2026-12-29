@@ -161,6 +161,7 @@ namespace {
     Qs120_1_ = isRegistered(Qcode::AileronControlW);
     Qs120_2_ = isRegistered(Qcode::RudderPedals);
     Qs120_ = (Qs120_0_ || Qs120_1_ || Qs120_2_);
+    g_Qs120UnregisteredValuesReady = Qs120_0_ && Qs120_1_ && Qs120_2_;
 
     Qs121_ = anyRegistered({
       Qcode::PitchRad, Qcode::BankRad, Qcode::Altitude, Qcode::TrueHeading,
@@ -183,6 +184,7 @@ namespace {
     Qs357_0_ = isRegistered(Qcode::ToeBrakeLeft);
     Qs357_1_ = isRegistered(Qcode::ToeBrakeRight);
     Qs357_ = Qs357_0_ || Qs357_1_;
+    g_Qs357UnregisteredValuesReady = Qs357_0_ && Qs357_1_;
 
     Qs428_ = anyRegistered({Qcode::BldAirDuctL, Qcode::BldAirDuctC, Qcode::BldAirDuctR});
     Qs429_ = anyRegistered({
@@ -825,6 +827,7 @@ namespace {
       if (!Qs120_2_) {
         g_RudderPedals = rud;
       }
+      g_Qs120UnregisteredValuesReady = true;
       (*varpool_[static_cast<uint32_t>(Qcode::Qs120)]).act();
     }
   }
@@ -886,6 +889,7 @@ namespace {
       if (!Qs357_1_) {
         g_ToeBrakeRight = rr;
       }
+      g_Qs357UnregisteredValuesReady = true;
       (*varpool_[static_cast<uint32_t>(Qcode::Qs357)]).act();
     }
   }

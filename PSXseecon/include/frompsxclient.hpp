@@ -122,9 +122,11 @@ namespace nwk {
 
 	inline constexpr int32_t gkNotUsedControl = 3'737;
 
+  inline constinit bool g_Qs120UnregisteredValuesReady{ false };
   inline constinit int32_t g_ElevatorStick{ gkNotUsedControl };
   inline constinit int32_t g_AileronControlW{ gkNotUsedControl };
   inline constinit int32_t g_RudderPedals{ gkNotUsedControl };
+  inline constinit bool g_Qs357UnregisteredValuesReady{ false };
   inline constinit int32_t g_ToeBrakeLeft{ gkNotUsedControl };
   inline constinit int32_t g_ToeBrakeRight{ gkNotUsedControl };
 
