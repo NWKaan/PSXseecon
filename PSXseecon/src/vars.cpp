@@ -23,12 +23,12 @@ namespace nwk {
 		return (status & kLightsTestMask) != 0;
 	}
 
-	static auto poweredLightContact(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
+	static auto lightContactClosedAndPowered(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
 		return (value & contact_mask) != 0 && psxValue(supply) > 0;
 	}
 
 	static auto lampTestOrPoweredContact(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
-		return lampTestActive(value) || poweredLightContact(value, contact_mask, supply);
+		return lampTestActive(value) || lightContactClosedAndPowered(value, contact_mask, supply);
 	}
 
 	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
@@ -43,7 +43,7 @@ namespace nwk {
 		constexpr int32_t kBrokenBulbMask{1 << 1};
 		constexpr int32_t kLightContactMask{1 << 2};
 		constexpr int32_t kLitBulbMask{1 << 3};
-		if (poweredLightContact(value, kLightContactMask, supply) && (value & kBrokenBulbMask) == 0) {
+		if (lightContactClosedAndPowered(value, kLightContactMask, supply) && (value & kBrokenBulbMask) == 0) {
 			value += kLitBulbMask;
 		}
 		return value;
@@ -1753,8 +1753,9 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFireSwitch::check() -> void {
+		constexpr int32_t kLightContactMask{1 << 6};
 		auto v = psxSourceValue();
-		if (poweredLightContact(v, 1 << 6, volt_)) {
+		if (lightContactClosedAndPowered(v, kLightContactMask, volt_)) {
 			constexpr int kFirstBrokenBulbBit{1};
 			constexpr int kFirstSiocBulbBit{11};
 			constexpr int32_t kBrokenBulbsMask{0b1111 << kFirstBrokenBulbBit};
@@ -1863,7 +1864,7 @@ namespace nwk {
 		constexpr int32_t kTestButtonContactMask{1 << 2};
 		constexpr int32_t kSiocLampMask{1 << 5};
 		auto v = psxSourceValue();
-		if (poweredLightContact(v, kFlasherContactMask | kTestButtonContactMask, Qcode::nonDimC614)) {
+		if (lightContactClosedAndPowered(v, kFlasherContactMask | kTestButtonContactMask, Qcode::nonDimC614)) {
 			v += kSiocLampMask;
 		}
 		checkAct(v);
