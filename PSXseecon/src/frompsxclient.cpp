@@ -1076,7 +1076,7 @@ namespace {
   //  Pitch and bank are computed by PSX.
 
 
-  auto FromPSXClient::decodeQs458_460(std::string const& s, Qcode rcpa, Qcode rcps) -> void {
+  auto FromPSXClient::decodeQs458_460(std::string const& s, Qcode activeCode, Qcode standbyCode) -> void {
     //    RCP LCD
     //    Code : For Qs indices, refer to Variables.txt.
     //    Name : RcpDispL, RcpDispC, RcpDispR.
@@ -1088,9 +1088,10 @@ namespace {
     //    Description:
     //    An RcpDisp std::string is always 15 characters long.The last one is a semicolon.
     //    The first 7 characters represent the active display, the next 7 characters are for the standby display.
+    constexpr size_t kFrequencyFieldWidth{7};
     const std::string_view payload{s};
-    writeToBuffer({rcpa, FromPSXClient::decodeRcpDisp(payload.substr(0, 7))});
-    writeToBuffer({rcps, FromPSXClient::decodeRcpDisp(payload.substr(7, 7))});
+    writeToBuffer({activeCode, decodeRcpDisp(payload.substr(0, kFrequencyFieldWidth))});
+    writeToBuffer({standbyCode, decodeRcpDisp(payload.substr(kFrequencyFieldWidth, kFrequencyFieldWidth))});
   }
 
   auto FromPSXClient::decodeQs480(std::string const& s) -> void {
@@ -1160,16 +1161,21 @@ namespace {
 //    6 - Magnetic variation x 10
 
 
-  auto FromPSXClient::decodeRcpDisp(std::string_view s) -> int32_t {
-    auto f{0};
-    if (s.at(3) == '.') {  // VHF
-      f = (str2int32(s.substr(0, 3)) * 1'000) + str2int32(s.substr(4, 3));
-    } else {
-      if (s.at(2) == '.') {  // HF
-        f = (str2int32(s.substr(0, 2)) * 1'000) + str2int32(s.substr(3, 3));
+  auto FromPSXClient::decodeRcpDisp(std::string_view field) -> int32_t {
+    constexpr size_t kVhfDecimalPointPosition{3};
+    constexpr size_t kHfDecimalPointPosition{2};
+    constexpr size_t kFractionalDigits{3};
+    constexpr int32_t kFrequencyScale{1'000};
+    auto decimalPoint = kVhfDecimalPointPosition;
+    if (field.at(decimalPoint) != '.') {
+      decimalPoint = kHfDecimalPointPosition;
+      if (field.at(decimalPoint) != '.') {
+        return 0;
       }
     }
-    return f;
+    const auto wholePart = field.substr(0, decimalPoint);
+    const auto fractionalPart = field.substr(decimalPoint + 1, kFractionalDigits);
+    return str2int32(wholePart) * kFrequencyScale + str2int32(fractionalPart);
   }
 
 
