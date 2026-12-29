@@ -25,8 +25,8 @@ namespace nwk {
 
 		auto setCdu(const bool onoff) -> void;
 		auto setCduBlankWrite(LCR screen, bool blank) -> void;
-		auto setCduTextLine(const uint32_t linenumber, std::string const& s) -> void;
-		auto setCduColorLine(const uint32_t linenumber, std::string const& s) -> void;
+		auto setCduTextLine(const uint32_t linenumber, std::string s) -> void;
+		auto setCduColorLine(const uint32_t linenumber, std::string s) -> void;
 		auto areThereCduChanges() -> void;
 
 		auto setPSXStatus(const bool connected) noexcept -> void;

@@ -393,9 +393,9 @@ namespace {
         g_str[var] = s;
         const auto line = offset % linesPerCdu;
         if (isTextLine) {
-          g_gui.setCduTextLine(line, s);
+          g_gui.setCduTextLine(line, std::move(s));
         } else {
-          g_gui.setCduColorLine(line, s);
+          g_gui.setCduColorLine(line, std::move(s));
         }
       } else {
         g_str[var] = std::move(s);
