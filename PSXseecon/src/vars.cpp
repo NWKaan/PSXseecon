@@ -719,7 +719,11 @@ namespace nwk {
 	}
 
 	auto QsCBLineVar::act() -> void {
-		auto panel{ g_str[static_cast<uint32_t>(qcode_)] };
+		auto& panel{ g_str[static_cast<uint32_t>(qcode_)] };
+		if (panel.size() < num_elements_) {
+			// Keep the SIOC values until PSX supplies a complete row.
+			return;
+		}
 		for (auto i{ 0U }; i < num_elements_; ++i) {
 			const char p{ panel.at(i) };
 			if (!registered_elements_[i]) {
@@ -756,7 +760,6 @@ namespace nwk {
 				}
 			}
 		};
-		g_str[static_cast<uint32_t>(qcode_)] = panel;
 		sendToPSX();
 	}
 
