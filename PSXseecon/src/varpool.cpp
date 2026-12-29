@@ -611,6 +611,7 @@ namespace nwk {
 		ch_AutoStart1234Var(Qcode::Qh222, "AutoStart3"s);
 		ch_AutoStart1234Var(Qcode::Qh223, "AutoStart4"s);
 		// 224 is On/Off/On
+		ih_IndicatorLightELT(Qcode::Elt, "Elt"s, Qcode::Qh224);
 		ih_IndicatorLightBigActionSwitch(Qcode::NaiPush1, "NaiPush1"s, Qcode::gR8098c, Qcode::dimRelayK6b, Qcode::Qh225);
 		ch_AlternateActionSwitch(Qcode::Qh225, "NaiPush1"s);
 		ih_IndicatorLightBigActionSwitch(Qcode::NaiPush2, "NaiPush2"s, Qcode::gR8098c, Qcode::dimRelayK4a, Qcode::Qh226);
@@ -2026,7 +2027,6 @@ namespace nwk {
 		ch_QhRotSwitchCollectionVar(Qcode::Qh215, "IrsR"s);
 
 		ch_GuaOnOffOnVar(Qcode::Qh224, "Elt"s);
-		ih_IndicatorLightELT(Qcode::Elt, "Elt"s, Qcode::Qh224);
 
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh229, "NaiTogg1"s);
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh230, "NaiTogg2"s);
