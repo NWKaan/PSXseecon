@@ -1755,6 +1755,11 @@ namespace nwk {
 
 
 
+	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
+		const auto bulbs = (first_lit ? 1 : 0) | (second_lit ? 1 << 1 : 0);
+		return bulbs | (bulbs != 0 ? 1 << 2 : 0);
+	}
+
 	//  MCP momentary action switches are similar to big momentary actions switches, they just have less features.
 
 	//  bit 0 : switch pushed(server will internally delete this bit after a short delay)
@@ -1773,39 +1778,14 @@ namespace nwk {
 	}
 
 	auto IndicatorLightMcpIntegrated::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & kLightsTestMask) != 0) {
-			auto b{ false };
-			if ((v & (1 << 1)) == 0) {
-				v += (1 << 14);
-				b = true;
-			}
-			if ((v & (1 << 2)) == 0) {
-				v += (1 << 15);
-				b = true;
-			}
-			if (b) {
-				v += (1 << 16);
-			}
-		} else {
-			auto b{ false };
-			if ((v & (1 << 3)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK4a)) > 0) {
-				if ((v & (1 << 1)) == 0) {
-					v += (1 << 14);
-					b = true;
-				}
-			}
-			if ((v & (1 << 3)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK6b)) > 0) {
-				if ((v & (1 << 2)) == 0) {
-					v += (1 << 15);
-					b = true;
-				}
-			}
-			if (b) {
-				v += (1 << 16);
-			}
-		}
-		checkAct(v);
+		const auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		const bool lamp_test = (v & kLightsTestMask) != 0;
+		const bool contact_closed = (v & (1 << 3)) != 0;
+		const bool first_enabled = lamp_test || (contact_closed && g_dbp.at(gf_qcodeIndex(Qcode::dimRelayK4a)) > 0);
+		const bool second_enabled = lamp_test || (contact_closed && g_dbp.at(gf_qcodeIndex(Qcode::dimRelayK6b)) > 0);
+		const auto lights = twoBulbLightBits(first_enabled && (v & (1 << 1)) == 0,
+			second_enabled && (v & (1 << 2)) == 0);
+		checkAct(v + (lights << 14));
 	}
 
 
@@ -1843,73 +1823,20 @@ namespace nwk {
 	}
 
 	auto IndicatorLightBigActionSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & kLightsTestMask) != 0) {
-			auto b{ false };
-			if ((v & (1 << 1)) == 0) {
-				v += (1 << 14);
-				b = true;
-			}
-			if ((v & (1 << 2)) == 0) {
-				v += (1 << 15);
-				b = true;
-			}
-			if (b) {
-				v += (1 << 16);
-			}
-			b = false;
-			if ((v & (1 << 3)) == 0) {
-				v += (1 << 17);
-				b = true;
-			}
-			if ((v & (1 << 4)) == 0) {
-				v += (1 << 18);
-				b = true;
-			}
-			if (b) {
-				v += (1 << 19);
-			}
-		} else {
-			if (g_dbp.at(static_cast<uint32_t>(volt_up_)) > 0) {
-				if ((v & 1) != 0) {
-					v += (1 << 20);
-				}
-				if ((v & (1 << 7)) != 0) {
-					auto b{ false };
-					if ((v & (1 << 1)) == 0) {
-						v += (1 << 14);
-						b = true;
-					}
-					if ((v & (1 << 2)) == 0) {
-						v += (1 << 15);
-						b = true;
-					}
-					if (b) {
-						v += (1 << 16);
-					}
-				}
-			}
-			if (g_dbp.at(static_cast<uint32_t>(volt_down_)) > 0) {
-				if ((v & 1) != 0) {
-					v += (1 << 21);
-				}
-				if ((v & (1 << 8)) != 0) {
-					auto b{ false };
-					if ((v & (1 << 3)) == 0) {
-						v += (1 << 17);
-						b = true;
-					}
-					if ((v & (1 << 4)) == 0) {
-						v += (1 << 18);
-						b = true;
-					}
-					if (b) {
-						v += (1 << 19);
-					}
-				}
-			}
-		}
-		checkAct(v);
+		const auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		const bool lamp_test = (v & kLightsTestMask) != 0;
+		const bool normal_upper_power = !lamp_test && g_dbp.at(gf_qcodeIndex(volt_up_)) > 0;
+		const bool normal_lower_power = !lamp_test && g_dbp.at(gf_qcodeIndex(volt_down_)) > 0;
+		const bool upper_enabled = lamp_test || (normal_upper_power && (v & (1 << 7)) != 0);
+		const bool lower_enabled = lamp_test || (normal_lower_power && (v & (1 << 8)) != 0);
+		const auto upper_lights = twoBulbLightBits(upper_enabled && (v & (1 << 1)) == 0,
+			upper_enabled && (v & (1 << 2)) == 0);
+		const auto lower_lights = twoBulbLightBits(lower_enabled && (v & (1 << 3)) == 0,
+			lower_enabled && (v & (1 << 4)) == 0);
+		const bool pushed = (v & 1) != 0;
+		const auto pressed_bits = (pushed && normal_upper_power ? 1 << 20 : 0) |
+			(pushed && normal_lower_power ? 1 << 21 : 0);
+		checkAct(v + ((upper_lights << 14) | (lower_lights << 17) | pressed_bits));
 	}
 
 
