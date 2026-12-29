@@ -227,21 +227,26 @@ namespace {
     Qs120T_ = Qs120_ || AileronsVirtual_ || ElevatorVirtual_ || RudderVirtual_;
     Qs357T_ = Qs357_ || ToeBrakeLeftVirtual_ || ToeBrakeRightVirtual_;
 
-    g_DemandForQi211 = isRegistered(Qcode::Qi211);
-    g_DemandForQi214 = isRegistered(Qcode::Qi214);
-    g_DemandForQi271 = isRegistered(Qcode::Qi271);
-    g_DemandForQi273 = isRegistered(Qcode::Qi273);
-    g_DemandForQi274 = isRegistered(Qcode::Qi274);
-    g_DemandForQs480 = anyRegistered({
+    demandCodes_.clear();
+    for (auto q : {Qcode::Qi211, Qcode::Qi214, Qcode::Qi271, Qcode::Qi273, Qcode::Qi274}) {
+      if (isRegistered(q)) {
+        demandCodes_.push_back(q);
+      }
+    }
+    if (anyRegistered({
       Qcode::AilOutbLeft, Qcode::AilInbLeft, Qcode::AilInbRight, Qcode::AilOutbRight,
       Qcode::ElevOutbLeft, Qcode::ElevInbLeft, Qcode::ElevInbRight, Qcode::ElevOutbRight,
       Qcode::RudderUp, Qcode::RudderLow
-    });
+    })) {
+      demandCodes_.push_back(Qcode::Qs480);
+    }
 
-    g_DemandForQs483 = anyRegistered({
+    if (anyRegistered({
       Qcode::PhysIAS, Qcode::PhysOAT, Qcode::PhysTAT,
       Qcode::CompWndDir, Qcode::CompWndSpd, Qcode::MagVar
-    });
+    })) {
+      demandCodes_.push_back(Qcode::Qs483);
+    }
 
     g_dbp[static_cast<uint32_t>(Qcode::TlaMotor)] = 0;
 
@@ -249,6 +254,10 @@ namespace {
                                *g_cfgGearLockOverrideDominant && *g_cfgFireEng1Dominant && *g_cfgFireEng2Dominant &&
                                *g_cfgFireEng3Dominant && *g_cfgFireEng4Dominant && *g_cfgFireApuDominant && *g_cfgEngStartersDominant);
 
+  }
+
+  auto FromPSXClient::demandCodes() const noexcept -> const QcodeVector& {
+    return demandCodes_;
   }
 
   auto FromPSXClient::leadingQiControl(Qcode q) const -> Var* {

@@ -191,26 +191,8 @@ namespace nwk {
         if (!lf_sync(stop) || lf_exitRequested()) {
           return;
         }
-        if (g_DemandForQi211) {
-          (*l_toPSXPtr).demandFor(Qcode::Qi211);
-        }
-        if (g_DemandForQi214) {
-          (*l_toPSXPtr).demandFor(Qcode::Qi214);
-        }
-        if (g_DemandForQi271) {
-          (*l_toPSXPtr).demandFor(Qcode::Qi271);
-        }
-        if (g_DemandForQi273) {
-          (*l_toPSXPtr).demandFor(Qcode::Qi273);
-        }
-        if (g_DemandForQi274) {
-          (*l_toPSXPtr).demandFor(Qcode::Qi274);
-        }
-        if (g_DemandForQs480) {
-          (*l_toPSXPtr).demandFor(Qcode::Qs480);
-        }
-        if (g_DemandForQs483) {
-          (*l_toPSXPtr).demandFor(Qcode::Qs483);
+        for (auto q : l_fromPSXPtr->demandCodes()) {
+          l_toPSXPtr->demandFor(q);
         }
         g_gui.clearMessage();
         if (g_CfgCduScreen) {

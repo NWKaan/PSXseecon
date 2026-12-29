@@ -16,6 +16,7 @@ namespace nwk {
 		FromPSXClient();
 		~FromPSXClient() = default;
 		auto initInicio(QcodeSet const& registeredvars) -> void;
+		[[nodiscard]] auto demandCodes() const noexcept -> const QcodeVector&;
 		auto decodeMessage(std::string const& line) -> void override;
 
 	protected:
@@ -114,6 +115,7 @@ namespace nwk {
 		bool Qs357T_ = false;
 
 		int32_t ATActive_ = 0;
+		QcodeVector demandCodes_;
 		std::array<SharedVarPtr, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> varpool_;
 	};
 
@@ -128,13 +130,6 @@ namespace nwk {
   inline constinit bool g_EtCpBlank{ true };
   inline constinit bool g_EtFoBlank{ true };
   inline constinit bool g_gearUp{ false };
-  inline constinit bool g_DemandForQi211{ false };
-  inline constinit bool g_DemandForQi214{ false };
-  inline constinit bool g_DemandForQi271{ false };
-	inline constinit bool g_DemandForQi273{ false };
-	inline constinit bool g_DemandForQi274{ false };
-	inline constinit bool g_DemandForQs480{ false };
-  inline constinit bool g_DemandForQs483{ false };
   inline constinit std::array<bool, 3> g_amL{ false, false, false };  // Left, Center, Right
   inline constinit std::array<bool, 3> g_amR{ false, false, false };  // ,,
 
