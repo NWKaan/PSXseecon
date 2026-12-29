@@ -1946,15 +1946,13 @@ namespace nwk {
 	}
 
 	auto AcpMICLights::check() -> void {
+		constexpr int32_t kAcpMicLampTestMask{ (1 << 10) - 1 };
 		const auto& panel = acpPanelSources(lcr_);
 		if (psxValue(panel.mic_supply) <= 0) {
 			checkAct(-1);
-		} else if (panel.receiverSelectionLampTestActive()) {
-			constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
-			checkAct(kAllLightsMask);
-		} else {
-			checkAct(psxValueForOwnCode());
+			return;
 		}
+		checkAct(panel.receiverSelectionLampTestActive() ? kAcpMicLampTestMask : psxValueForOwnCode());
 	}
 
 	auto AcpMICLights::getType() const -> std::string {
