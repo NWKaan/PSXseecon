@@ -21,6 +21,7 @@ namespace nwk {
 
     constinit bool l_psxWritable{ false };
     constinit bool l_siocWritable{ false };
+    constinit bool l_siocInicioStarted{ false };
     constinit std::atomic<bool> l_reading_ssifile{ false };
 
     const auto l_toSIOCPtr{ std::make_shared<ToSiocClient>() };
@@ -122,10 +123,6 @@ namespace nwk {
         return false;
       }
       g_log.line("Synchronising PSX with SIOC variables ..."s);
-      if (auto const& registeredvars{ (*l_varpoolPtr).getInicio() }; !registeredvars.empty()) {
-        (*l_toSIOCPtr).sendInicio(registeredvars);
-        g_log.line(std::format("{} variables registered at SIOC server", registeredvars.size()));
-      }
       if (lf_waitForStop(stop, 1s)) { // allow time for initial values from SIOC and PSX
         return false;
       }
@@ -390,7 +387,18 @@ namespace nwk {
     auto lf_clientWritable(ToTCPIPClient& client, bool& writable) -> void {
       writable = true;
       client.retrySendPending();
-      lf_startMainLoopIfReady();
+    }
+
+    auto lf_registerSioc() -> void {
+      if (l_siocInicioStarted || !g_siocparameters || lf_exitRequested()) {
+        return;
+      }
+      l_siocInicioStarted = true;
+      const auto& registered = l_varpoolPtr->getInicio();
+      if (!registered.empty()) {
+        l_toSIOCPtr->sendInicio(registered);
+        g_log.line(std::format("Sent or queued registration for {} SIOC variables", registered.size()));
+      }
     }
 
     auto lf_handle_WINSOCK_IOCP_param(const int32_t winsock_param) -> void {
@@ -402,6 +410,8 @@ namespace nwk {
 
       case FD_WRITE:
         lf_clientWritable(*l_toSIOCPtr, l_siocWritable);
+        lf_registerSioc();
+        lf_startMainLoopIfReady();
         break;
 
       case FD_READ:    // Winsock ready for read
@@ -432,6 +442,7 @@ namespace nwk {
 
       case FD_WRITE:
         lf_clientWritable(*l_toPSXPtr, l_psxWritable);
+        lf_startMainLoopIfReady();
         break;
 
       case FD_READ:    // Winsock ready for read
