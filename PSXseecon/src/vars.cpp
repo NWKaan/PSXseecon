@@ -630,14 +630,14 @@ namespace nwk {
 
 
 	auto QsECONCollectionVar::act() -> void {
-		std::string s;
-		for (auto term : elements_) {
-			s += std::format("{};", term);
-		};
-		if (!s.empty()) { //  defensive programming added, 14 May 2016
-			s.pop_back();  // last semicolon
+		std::string payload;
+		for (const auto value : elements_) {
+			std::format_to(std::back_inserter(payload), "{};", value);
 		}
-		g_str[static_cast<uint32_t>(qcode_)] = s;
+		if (!payload.empty()) {
+			payload.pop_back();
+		}
+		g_str[static_cast<uint32_t>(qcode_)] = std::move(payload);
 		sendToPSX();
 	}
 
