@@ -1841,9 +1841,12 @@ namespace nwk {
 	}
 
 	auto EvacLight::check() -> void {
+		constexpr int32_t kFlasherContactMask{1 << 1};
+		constexpr int32_t kTestButtonContactMask{1 << 2};
+		constexpr int32_t kSiocLampMask{1 << 5};
 		auto v = psxSourceValue();
-		if (poweredLightContact(v, 0b11 << 1, Qcode::nonDimC614)) {
-			v += 1 << 5;
+		if (poweredLightContact(v, kFlasherContactMask | kTestButtonContactMask, Qcode::nonDimC614)) {
+			v += kSiocLampMask;
 		}
 		checkAct(v);
 	}
