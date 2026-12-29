@@ -389,17 +389,17 @@ namespace {
       switch (q) {
       case Qcode::Qs106:
         if (Qs106_) {
-          FromPSXClient::decodeQs106_108(s, 0, Qcode::L_ActVHFL);
+          FromPSXClient::decodeQs106_108(s, LCR::left, Qcode::L_ActVHFL);
         }
         break;
       case Qcode::Qs107:
         if (Qs107_) {
-          FromPSXClient::decodeQs106_108(s, 1, Qcode::C_ActVHFL);
+          FromPSXClient::decodeQs106_108(s, LCR::center, Qcode::C_ActVHFL);
         }
         break;
       case Qcode::Qs108:
         if (Qs108_) {
-          FromPSXClient::decodeQs106_108(s, 2, Qcode::R_ActVHFL);
+          FromPSXClient::decodeQs106_108(s, LCR::right, Qcode::R_ActVHFL);
         }
         break;
       case Qcode::Qs112:
@@ -698,12 +698,13 @@ namespace {
   //  ... or ...
   //  ... the HF R light is contact closed and amR is not zero
 
-  auto FromPSXClient::decodeQs106_108(std::string const& s, const uint32_t panelIndex, const Qcode firstOutputCode) -> void {
+  auto FromPSXClient::decodeQs106_108(std::string const& s, LCR panel, Qcode firstOutputCode) -> void {
     constexpr size_t kHfLeftAmField{12};
     constexpr size_t kHfRightAmField{13};
     const auto fields = splitQsFields(s);
-    g_amL.at(panelIndex) = fields.at(kHfLeftAmField) != "0";
-    g_amR.at(panelIndex) = fields.at(kHfRightAmField) != "0";
+    const auto panelIndex = static_cast<size_t>(panel);
+    g_RcpHfLeftAmActive.at(panelIndex) = fields.at(kHfLeftAmField) != "0";
+    g_RcpHfRightAmActive.at(panelIndex) = fields.at(kHfRightAmField) != "0";
     auto outputIndex = gf_qcodeIndex(firstOutputCode);
     for (const auto field : fields) {
       writeToBuffer({static_cast<Qcode>(outputIndex), str2int32(field)});

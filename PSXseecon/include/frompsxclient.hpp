@@ -37,7 +37,7 @@ namespace nwk {
 		auto decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void;
 		auto decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void;
 		auto decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void;
-		auto decodeQs106_108(std::string const& s, const uint32_t panelIndex, const Qcode firstOutputCode) -> void;
+		auto decodeQs106_108(std::string const& s, LCR panel, Qcode firstOutputCode) -> void;
 		auto decodeQs118(std::string const& s) -> void;
 		auto decodeQs120(std::string const& s) -> void;
 		auto decodeQs121(std::string const& s) -> void;
@@ -111,7 +111,8 @@ namespace nwk {
   inline constinit bool g_EtCpBlank{ true };
   inline constinit bool g_EtFoBlank{ true };
   inline constinit bool g_gearUp{ false };
-  inline constinit std::array<bool, 3> g_amL{ false, false, false };  // Left, Center, Right
-  inline constinit std::array<bool, 3> g_amR{ false, false, false };  // ,,
+  // Indexed by LCR panel, separately for the two HF radios.
+  inline constinit std::array<bool, 3> g_RcpHfLeftAmActive{};
+  inline constinit std::array<bool, 3> g_RcpHfRightAmActive{};
 
 }  // namespace nwk

@@ -1358,6 +1358,9 @@ namespace nwk {
 	}
 
 	auto RCPIndicatorLights::check() -> void {
+		static_assert(gf_qcodeNumber(Qcode::Qi92, Qcode::Qi92) == static_cast<uint32_t>(LCR::left));
+		static_assert(gf_qcodeNumber(Qcode::Qi93, Qcode::Qi92) == static_cast<uint32_t>(LCR::center));
+		static_assert(gf_qcodeNumber(Qcode::Qi94, Qcode::Qi92) == static_cast<uint32_t>(LCR::right));
 		auto v = psxValueForOwnCode();
 		if (mdtLampTestActive(v)) {
 			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
@@ -1369,8 +1372,9 @@ namespace nwk {
 			const bool hf_left = (v & (1 << 3)) != 0;
 			const bool hf_right = (v & (1 << 5)) != 0;
 			v += vhf_and_hf_left | hf_right_and_otl;
-			const auto panel = gf_qcodeNumber(qcode_, Qcode::Qi92);
-			if ((hf_left && g_amL.at(panel)) || (hf_right && g_amR.at(panel))) {
+			const auto panel_index = gf_qcodeNumber(qcode_, Qcode::Qi92);
+			if ((hf_left && g_RcpHfLeftAmActive.at(panel_index)) ||
+				(hf_right && g_RcpHfRightAmActive.at(panel_index))) {
 				v += (1 << 20);
 			}
 		}
