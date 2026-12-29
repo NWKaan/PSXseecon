@@ -1893,24 +1893,41 @@ namespace nwk {
 
 
 	struct AcpPanelSources {
-		int32_t power_mask;
-		Qcode receiver_selection;
-		Qcode mic_supply;
+		int32_t panel_power_mask;
+		Qcode receiver_selection_code;
+		Qcode mic_supply_relay;
 
-		auto powered() const -> bool {
-			return (psxValue(Qcode::Qi175) & power_mask) != 0;
+		auto panelPowered() const -> bool {
+			return (psxValue(Qcode::Qi175) & panel_power_mask) != 0;
+		}
+
+		auto micPowered() const -> bool {
+			return psxValue(mic_supply_relay) > 0;
 		}
 
 		auto receiverSelectionLampTestActive() const -> bool {
-			return mdtLampTestActive(psxValue(receiver_selection));
+			return mdtLampTestActive(psxValue(receiver_selection_code));
 		}
 	};
 
 	static auto acpPanelSources(LCR panel) -> const AcpPanelSources& {
+		// LCR order: left, center, right.
 		static constexpr std::array sources{
-			AcpPanelSources{ 1 << 0, Qcode::Qi106, Qcode::dimRelayK2a },  // left
-			AcpPanelSources{ 1 << 2, Qcode::Qi107, Qcode::dimRelayK8b },  // center
-			AcpPanelSources{ 1 << 1, Qcode::Qi108, Qcode::dimRelayK2b }   // right
+			AcpPanelSources{
+				.panel_power_mask = 1 << 0,
+				.receiver_selection_code = Qcode::Qi106,
+				.mic_supply_relay = Qcode::dimRelayK2a
+			},
+			AcpPanelSources{
+				.panel_power_mask = 1 << 2,
+				.receiver_selection_code = Qcode::Qi107,
+				.mic_supply_relay = Qcode::dimRelayK8b
+			},
+			AcpPanelSources{
+				.panel_power_mask = 1 << 1,
+				.receiver_selection_code = Qcode::Qi108,
+				.mic_supply_relay = Qcode::dimRelayK2b
+			}
 		};
 		return sources.at(static_cast<size_t>(panel));
 	}
@@ -1948,7 +1965,7 @@ namespace nwk {
 	auto AcpMICLights::check() -> void {
 		constexpr int32_t kAcpMicLampTestMask{ (1 << 10) - 1 };
 		const auto& panel = acpPanelSources(lcr_);
-		if (psxValue(panel.mic_supply) <= 0) {
+		if (!panel.micPowered()) {
 			checkAct(-1);
 			return;
 		}
@@ -2019,7 +2036,7 @@ namespace nwk {
 	auto ACPgreenLEDs::check() -> void {
 		constexpr int32_t kAcpGreenLedLampTestMask{ (1 << 13) - 1 };
 		const auto value = psxValueForOwnCode();
-		if (!acpPanelSources(lcr_).powered()) {
+		if (!acpPanelSources(lcr_).panelPowered()) {
 			checkAct(0);
 			return;
 		}
@@ -2312,7 +2329,7 @@ namespace nwk {
 
 	auto CallFrLight::check() -> void {
 		const auto& panel = acpPanelSources(lcr_);
-		if (!panel.powered()) {
+		if (!panel.panelPowered()) {
 			checkAct(0);
 			return;
 		}
