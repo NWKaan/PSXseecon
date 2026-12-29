@@ -1525,17 +1525,17 @@ namespace nwk {
 			if ((v & (1 << 2)) != 0) {
 				v += (1 << 16);
 			}
-			if ((v & (1 << 3)) != 0) {
+			const bool hf_left = (v & (1 << 3)) != 0;
+			const bool hf_right = (v & (1 << 5)) != 0;
+			if (hf_left) {
 				v += (1 << 17);
-				if (g_amL.at(static_cast<uint32_t>(qcode_) - static_cast<uint32_t>(Qcode::Qi92))) {
-					v += (1 << 20);
-				}
 			}
-			if ((v & (1 << 5)) != 0) {
+			if (hf_right) {
 				v += (1 << 18);
-				if (g_amR.at(static_cast<uint32_t>(qcode_) - static_cast<uint32_t>(Qcode::Qi92))) {
-					v += (1 << 20);
-				}
+			}
+			const auto panel = gf_qcodeNumber(qcode_, Qcode::Qi92);
+			if ((hf_left && g_amL.at(panel)) || (hf_right && g_amR.at(panel))) {
+				v += (1 << 20);
 			}
 			if ((v & (1 << 6)) != 0) {
 				v += (1 << 19);
