@@ -230,6 +230,7 @@ namespace {
     QiCallFr_ = anyRegisteredInRange(Qcode::CallFrVhfL_L, Qcode::CallFrHfR_R);
     Qi175Needed_ = QiCallFr_ || anyRegisteredInRange(Qcode::Qi98, Qcode::Qi104) ||
                    anyRegisteredInRange(Qcode::Qi106, Qcode::Qi109);
+    mcpDisplayRegistered_ = anyRegisteredInRange(Qcode::Qi32, Qcode::Qi35);
 
     Tla1Virtual_ = isRegistered(Qcode::Tla1Virtual);
     Tla2Virtual_ = isRegistered(Qcode::Tla2Virtual);
@@ -354,7 +355,8 @@ namespace {
   auto FromPSXClient::decodeQh(Qcode q, std::string_view value) -> void {
     const auto num = gf_qcodeNumber(q, Qcode::Qh0);
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || virtualQhTargets[num].has_value() ||
-                             varpool_[gf_qcodeIndex(Qcode::Qexpanded) + num] || q == Qcode::Qh424;
+                             varpool_[gf_qcodeIndex(Qcode::Qexpanded) + num] || q == Qcode::Qh424 ||
+                             (q == Qcode::Qh69 && varpool_[gf_qcodeIndex(Qcode::Qi34)]);
     if (shouldStore) {
       writeToBuffer({q, str2int32(value)});
     }
@@ -371,7 +373,8 @@ namespace {
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
                              (QiCallFr_ && ((q >= Qcode::Qi98 && q <= Qcode::Qi104) ||
                                            (q >= Qcode::Qi106 && q <= Qcode::Qi108))) ||
-                             (Qi175Needed_ && q == Qcode::Qi175);
+                             (Qi175Needed_ && q == Qcode::Qi175) ||
+                             (mcpDisplayRegistered_ && (q == Qcode::Qi12 || q == Qcode::Qi36));
     if (shouldStore) {
       writeToBuffer({q, value});
     }

@@ -85,6 +85,7 @@ namespace nwk {
 		bool Qs460_ = false;
 		bool QiCallFr_ = false;
 		bool Qi175Needed_ = false;
+		bool mcpDisplayRegistered_ = false;
 		bool Tla1Virtual_ = false;
 		bool Tla2Virtual_ = false;
 		bool Tla3Virtual_ = false;
