@@ -15,6 +15,20 @@ namespace {
   constexpr std::array cduScreens{&g_CfgCduLScreen, &g_CfgCduCScreen, &g_CfgCduRScreen};
   constinit auto l_dominanceInterrupted{false};
 
+  struct RcpDisplaySources {
+    Qcode status;
+    Qcode frequencies;
+    Qcode active;
+    Qcode standby;
+  };
+
+  // Both the Qi status and Qs frequency codes run consecutively in panel order.
+  constexpr std::array kRcpDisplaySources{
+    RcpDisplaySources{Qcode::Qi92, Qcode::Qs458, Qcode::RcpLa, Qcode::RcpLs},
+    RcpDisplaySources{Qcode::Qi93, Qcode::Qs459, Qcode::RcpCa, Qcode::RcpCs},
+    RcpDisplaySources{Qcode::Qi94, Qcode::Qs460, Qcode::RcpRa, Qcode::RcpRs}
+  };
+
   constexpr auto virtualQhTargets = [] {
     std::array<std::optional<Qcode>, gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)> targets{};
     const auto map = [&targets](Qcode source, Qcode target) {
@@ -184,9 +198,10 @@ namespace {
     Qs449_ = anyRegistered({Qcode::EfisActRhPa, Qcode::EfisActRBaro});
 
     Qs457_ = isRegistered(Qcode::CallPanelDisp);
-    Qs458_ = anyRegistered({Qcode::RcpLa, Qcode::RcpLs});
-    Qs459_ = anyRegistered({Qcode::RcpCa, Qcode::RcpCs});
-    Qs460_ = anyRegistered({Qcode::RcpRa, Qcode::RcpRs});
+    for (size_t panel = 0; panel < kRcpDisplaySources.size(); ++panel) {
+      const auto& sources = kRcpDisplaySources[panel];
+      rcpDisplayRegistered_[panel] = anyRegistered({sources.active, sources.standby});
+    }
 
     // Each panel's CALL codes follow the order of the sources Qi98 through Qi104.
     constexpr std::array firstCallPerPanel{Qcode::CallFrVhfL_L, Qcode::CallFrVhfL_C, Qcode::CallFrVhfL_R};
@@ -349,9 +364,9 @@ namespace {
                                          receiverSelectionNeeded_[gf_qcodeNumber(q, Qcode::Qi106)];
     const bool neededCallSource = q >= Qcode::Qi98 && q <= Qcode::Qi104 &&
                                   callSourceNeeded_[gf_qcodeNumber(q, Qcode::Qi98)];
-    const bool neededForRcpDisplay = (q == Qcode::Qi92 && Qs458_) ||
-                                     (q == Qcode::Qi93 && Qs459_) ||
-                                     (q == Qcode::Qi94 && Qs460_);
+    const auto firstRcpStatus = kRcpDisplaySources.front().status;
+    const bool neededForRcpDisplay = q >= firstRcpStatus && q <= kRcpDisplaySources.back().status &&
+                                     rcpDisplayRegistered_[gf_qcodeNumber(q, firstRcpStatus)];
     const bool neededForEtChrono = (q == Qcode::Qi124 && Qs126_) || (q == Qcode::Qi125 && Qs127_);
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
                              neededReceiverSelection || neededCallSource || neededForRcpDisplay || neededForEtChrono ||
@@ -576,20 +591,15 @@ namespace {
         }
         break;
       case Qcode::Qs458:
-        if (Qs458_) {
-          decodeQs458_460(s, Qcode::RcpLa, Qcode::RcpLs);
-        }
-        break;
       case Qcode::Qs459:
-        if (Qs459_) {
-          decodeQs458_460(s, Qcode::RcpCa, Qcode::RcpCs);
+      case Qcode::Qs460: {
+        const auto panel = gf_qcodeNumber(q, kRcpDisplaySources.front().frequencies);
+        if (rcpDisplayRegistered_[panel]) {
+          const auto& sources = kRcpDisplaySources[panel];
+          decodeQs458_460(s, sources.active, sources.standby);
         }
         break;
-      case Qcode::Qs460:
-        if (Qs460_) {
-          decodeQs458_460(s, Qcode::RcpRa, Qcode::RcpRs);
-        }
-        break;
+      }
       case Qcode::Qs480:
         decodeQs480(s);
         break;
