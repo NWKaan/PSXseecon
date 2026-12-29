@@ -32,7 +32,7 @@ namespace nwk {
 		[[nodiscard]] auto leadingQiControl(Qcode q) const -> Var*;
 		auto decodeQh(Qcode q, std::string_view value) -> void;
 		auto decodeQi(Qcode q, int32_t value) -> void;
-		auto decodeQs(const Qcode q, std::string const& s) -> void;
+		auto decodeQs(const Qcode q, std::string s) -> void;
 		auto decodeNonQcode(std::string_view line) -> void;
 		auto decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void;
 		auto decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void;

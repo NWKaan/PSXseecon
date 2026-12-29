@@ -374,7 +374,7 @@ namespace {
     }
   }
 
-  auto FromPSXClient::decodeQs(const Qcode q, std::string const& s) -> void {
+  auto FromPSXClient::decodeQs(const Qcode q, std::string s) -> void {
     const auto var{static_cast<uint32_t>(q)};
     if (q >= Qcode::Qs4 && q <= Qcode::Qs61) {
       if (varpool_[var]) {  // are we using this Circuit Breaker var?
@@ -564,9 +564,8 @@ namespace {
 
       case Qcode::Qs438:
         if (Qs438_) {
-          auto s1{s};
-          s1.at(0) = ' ';
-          decodeQsn(s1, Qcode::TankMain1, 11);
+          s.at(0) = ' ';
+          decodeQsn(s, Qcode::TankMain1, 11);
         }
         break;
 
