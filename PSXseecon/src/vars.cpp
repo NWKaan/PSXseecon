@@ -994,13 +994,15 @@ namespace nwk {
 	}
 
 	auto GuaOnOffOnVar::act() -> void {
-		// ECON
+		constexpr int32_t kGuardOpenFirstPosition{1 << 1};
+		constexpr int32_t kGuardOpenSecondPosition{0};
+		constexpr int32_t kGuardClosedCenter{(1 << 2) | 1};
 		if (1 == elements_.at(0)) {
-			val_ = 2;  // guard open and one outer position
+			val_ = kGuardOpenFirstPosition;
 		} else if (1 == elements_.at(1)) {
-			val_ = 0;  // guard open and other outer position
+			val_ = kGuardOpenSecondPosition;
 		} else {
-			val_ = 5;  // centered and guard closed
+			val_ = kGuardClosedCenter;
 		}
 		sendToPSX(val_);
 	}
