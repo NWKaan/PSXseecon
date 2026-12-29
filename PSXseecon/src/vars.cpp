@@ -2122,10 +2122,11 @@ namespace nwk {
 	}
 
 	auto RcpDispl::check() -> void {
-		constexpr int32_t kBlankMask{ 1 << 12 };
-		constexpr int32_t kFailOrInopMask{ 0b11 << 7 };
-		constexpr int32_t kVhfActiveMask{ 0b111 };
-		constexpr int32_t kHfActiveMask{ (1 << 3) | (1 << 5) };
+		constexpr int32_t kLcdBlankStatusMask{ 1 << 12 };
+		constexpr int32_t kLcdFailStatusMask{ 1 << 7 };
+		constexpr int32_t kLcdInopStatusMask{ 1 << 8 };
+		constexpr int32_t kVhfContactMask{ 0b111 };
+		constexpr int32_t kHfContactMask{ (1 << 3) | (1 << 5) };
 		constexpr uint32_t kVhfDecimalPointMask{ 1U << 24 };
 		constexpr uint32_t kHfDecimalPointMask{ 1U << 25 };
 		constexpr uint32_t kBlankPattern{0xAA'AAAA};
@@ -2133,7 +2134,7 @@ namespace nwk {
 		constexpr uint32_t kFailOrInopPattern{0xBB'BBBB};
 		const auto status = psxValue(indicatorlightvar_);
 		const auto frequency_khz = static_cast<uint32_t>(psxValueForOwnCode());
-		if (psxValue(volt_) == 0 || (status & kBlankMask) != 0) {
+		if (psxValue(volt_) == 0 || (status & kLcdBlankStatusMask) != 0) {
 			checkAct(kBlankPattern);
 			return;
 		}
@@ -2141,12 +2142,12 @@ namespace nwk {
 		uint32_t display = kBlankPattern;
 		if (mdtLampTestActive(status)) {
 			display = kMdtTestPattern;
-		} else if ((status & kFailOrInopMask) != 0) {
+		} else if ((status & (kLcdFailStatusMask | kLcdInopStatusMask)) != 0) {
 			display = kFailOrInopPattern;
-		} else if (frequency_khz != 0 && (status & kVhfActiveMask) != 0) {
+		} else if (frequency_khz != 0 && (status & kVhfContactMask) != 0) {
 			const auto vhf_bcd = gf_ui2BCD6(frequency_khz);
 			display = vhf_bcd + kVhfDecimalPointMask;
-		} else if (frequency_khz != 0 && (status & kHfActiveMask) != 0) {
+		} else if (frequency_khz != 0 && (status & kHfContactMask) != 0) {
 			const auto hf_bcd = gf_ui2BCD6b(frequency_khz);
 			display = hf_bcd + kHfDecimalPointMask;
 		}
