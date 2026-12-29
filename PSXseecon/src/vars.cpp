@@ -2174,24 +2174,22 @@ namespace nwk {
 
 	auto EtChrVar::check() -> void {
 		constexpr uint32_t kDecimalPointMask{ 1U << 16 };
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
-			checkAct(0xAAAA);
-		} else {
-			const auto captain = expqcode_ == Qcode::Qs126;
-			const auto chronostate = captain ? Qcode::Qi124 : Qcode::Qi125;
-			const auto etBlank = captain ? g_EtCpBlank : g_EtFoBlank;
-			if (g_dbp.at(static_cast<uint32_t>(chronostate)) != 0) { // chrono is running
-				const auto chronosecs = static_cast<uint32_t>(captain ? g_dbp.at(static_cast<uint32_t>(Qcode::ChroSecsL)) : g_dbp.at(static_cast<uint32_t>(Qcode::ChroSecsR)));
-				const auto bcd4 = gf_ui2BCD4b(((chronosecs / 3600U) * 100U) + (chronosecs / 60U));
-				const auto dp = (chronosecs / 3600L) >= 1;
-				checkAct(bcd4 + (dp ? kDecimalPointMask : 0U));
-			} else if (!etBlank) {  // ET is running
-				const auto etmins = static_cast<uint32_t>(captain ? g_dbp.at(static_cast<uint32_t>(Qcode::ElapMinsL)) : g_dbp.at(static_cast<uint32_t>(Qcode::ElapMinsR)));
-				checkAct(gf_ui2BCD4(((etmins / 60U) * 100U) + (etmins % 60U)) + kDecimalPointMask);
-			} else {
-				checkAct(0xAAAA);
+		uint32_t display = 0xAAAA;
+		if (g_dbp.at(gf_qcodeIndex(volt_)) != 0) {
+			const bool captain = expqcode_ == Qcode::Qs126;
+			const auto chrono_state = captain ? Qcode::Qi124 : Qcode::Qi125;
+			if (g_dbp.at(gf_qcodeIndex(chrono_state)) != 0) {
+				const auto chrono = captain ? Qcode::ChroSecsL : Qcode::ChroSecsR;
+				const auto total_minutes = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(chrono))) / 60U;
+				const auto hours = total_minutes / 60U;
+				display = gf_ui2BCD4b(hours * 100U + total_minutes) | (hours != 0 ? kDecimalPointMask : 0U);
+			} else if (!(captain ? g_EtCpBlank : g_EtFoBlank)) {
+				const auto elapsed = captain ? Qcode::ElapMinsL : Qcode::ElapMinsR;
+				const auto total_minutes = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(elapsed)));
+				display = gf_ui2BCD4((total_minutes / 60U) * 100U + total_minutes % 60U) | kDecimalPointMask;
 			}
 		}
+		checkAct(display);
 	}
 
 	auto EtChrVar::getType() const -> std::string {
