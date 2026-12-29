@@ -19,8 +19,8 @@ namespace nwk {
     constexpr UINT_PTR lkExitTimer{ 1 };
     constexpr auto lkExitSendTimeout{ 1'000ms };
 
-    constinit std::atomic<bool> l_PSX_FD_WRITE{ false };
-    constinit std::atomic<bool> l_SIOC_FD_WRITE{ false };
+    constinit bool l_psxWritable{ false };
+    constinit bool l_siocWritable{ false };
     constinit std::atomic<bool> l_reading_ssifile{ false };
 
     const auto l_toSIOCPtr{ std::make_shared<ToSiocClient>() };
@@ -400,10 +400,15 @@ namespace nwk {
     }
 
     auto lf_startMainLoopIfReady() -> void {
-      if (!lf_exitRequested() && g_siocparameters && !l_mainLoopThread.joinable()
-          && l_PSX_FD_WRITE.load(std::memory_order_relaxed) && l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
+      if (!lf_exitRequested() && g_siocparameters && !l_mainLoopThread.joinable() && l_psxWritable && l_siocWritable) {
         l_mainLoopThread = std::jthread(lf_mainLoop_as_Thread);
       }
+    }
+
+    auto lf_clientWritable(ToTCPIPClient& client, bool& writable) -> void {
+      writable = true;
+      client.retrySendPending();
+      lf_startMainLoopIfReady();
     }
 
     auto lf_handle_WINSOCK_IOCP_param(const int32_t winsock_param) -> void {
@@ -414,9 +419,7 @@ namespace nwk {
         break;
 
       case FD_WRITE:
-        l_SIOC_FD_WRITE.store(true, std::memory_order_relaxed);
-        (*l_toSIOCPtr).retrySendPending();
-        lf_startMainLoopIfReady();
+        lf_clientWritable(*l_toSIOCPtr, l_siocWritable);
         break;
 
       case FD_READ:    // Winsock ready for read
@@ -427,7 +430,7 @@ namespace nwk {
 
       case FD_CLOSE:
         (*l_toSIOCPtr).stopSending();
-        l_SIOC_FD_WRITE.store(false, std::memory_order_relaxed);
+        l_siocWritable = false;
         g_gui.setSIOCStatus(false);
         throw SIOC_FD_CLOSE_Exception();
         break;
@@ -446,9 +449,7 @@ namespace nwk {
         break;
 
       case FD_WRITE:
-        l_PSX_FD_WRITE.store(true, std::memory_order_relaxed);
-        (*l_toPSXPtr).retrySendPending();
-        lf_startMainLoopIfReady();
+        lf_clientWritable(*l_toPSXPtr, l_psxWritable);
         break;
 
       case FD_READ:    // Winsock ready for read
@@ -459,7 +460,7 @@ namespace nwk {
 
       case FD_CLOSE:
         (*l_toPSXPtr).stopSending();
-        l_PSX_FD_WRITE.store(false, std::memory_order_relaxed);
+        l_psxWritable = false;
         g_gui.setPSXStatus(false);
         throw PSX_FD_CLOSE_Exception();
         break;
@@ -470,7 +471,8 @@ namespace nwk {
       }
     }
 
-    auto lf_retryConnection(ToTCPIPClient& client, const UserErrorException& cause, void (*connectToServer)()) -> void {
+    auto lf_retryConnection(ToTCPIPClient& client, bool& writable, const UserErrorException& cause, void (*connectToServer)()) -> void {
+      writable = false;
       client.stopSending();
       g_log.line(std::string{cause.what()} + "\n");
       if (lf_exitRequested()) {
@@ -490,14 +492,14 @@ namespace nwk {
           lf_handle_WINSOCK_IOCP_param(event);
         }
       } catch (const UserErrorException& e) {
-        lf_retryConnection(*l_toSIOCPtr, e, lf_connectToSIOC);
+        lf_retryConnection(*l_toSIOCPtr, l_siocWritable, e, lf_connectToSIOC);
       } catch (const SIOC_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
         lf_requestExit(ExitReason::SiocClose);
       } catch (const FinReceivedException& e) {
         UNREFERENCED_PARAMETER(e);
         l_toSIOCPtr->stopSending();
-        l_SIOC_FD_WRITE.store(false, std::memory_order_relaxed);
+        l_siocWritable = false;
         lf_requestExit(ExitReason::SiocFin);
       } catch (const std::exception& e) {
         lf_systemError(e);
@@ -511,14 +513,14 @@ namespace nwk {
           lf_handle_WINSOCK_PSX_param(event);
         }
       } catch (const UserErrorException& e) {
-        lf_retryConnection(*l_toPSXPtr, e, lf_connectToPSX);
+        lf_retryConnection(*l_toPSXPtr, l_psxWritable, e, lf_connectToPSX);
       } catch (const PSX_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
         lf_requestExit(ExitReason::PsxClose);
       } catch (const ExitPSXReceivedException& e) {
         UNREFERENCED_PARAMETER(e);
         l_toPSXPtr->stopSending();
-        l_PSX_FD_WRITE.store(false, std::memory_order_relaxed);
+        l_psxWritable = false;
         lf_requestExit(ExitReason::PsxExit);
       } catch (const std::exception& e) {
         lf_systemError(e);
@@ -587,9 +589,9 @@ namespace nwk {
       lf_joinWorkers();
       l_exitPhase = ExitPhase::Draining;
       g_log.line(std::format("Exiting: {}", lkExitNames.at(static_cast<size_t>(reason))));
-      lf_sendExit(*l_toPSXPtr, "PSX", l_PSX_FD_WRITE.load(std::memory_order_relaxed)
+      lf_sendExit(*l_toPSXPtr, "PSX", l_psxWritable
           && reason != ExitReason::PsxClose && reason != ExitReason::PsxExit);
-      lf_sendExit(*l_toSIOCPtr, "SIOC", l_SIOC_FD_WRITE.load(std::memory_order_relaxed)
+      lf_sendExit(*l_toSIOCPtr, "SIOC", l_siocWritable
           && reason != ExitReason::SiocClose && reason != ExitReason::SiocFin);
       if (!lf_hasPendingExit()) {
         lf_finishExit(window);
