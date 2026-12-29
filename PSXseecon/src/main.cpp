@@ -271,14 +271,15 @@ namespace nwk {
     auto lf_CollectConfigureAndDispatchVars(std::string const& ssifile) -> void {
       SsiFileReader ssi(Qcode::Qh0, static_cast<Qcode>(static_cast<uint32_t>(Qcode::QCODE_DUMMY_END) - 1));
       g_log.line("Reading file "s + ssifile);
-      l_reading_ssifile.store(true, std::memory_order_relaxed);
-      if (!ssi.openFile(ssifile)) {
-        l_reading_ssifile.store(false, std::memory_order_relaxed);
-        throw UserErrorException(16, ssifile + " not found"s);
+      {
+        l_reading_ssifile.store(true);
+        const auto readFinished = gsl::finally([] { l_reading_ssifile.store(false); });
+        if (!ssi.openFile(ssifile)) {
+          throw UserErrorException(16, ssifile + " not found"s);
+        }
+        g_gui.clearMessage();
+        ssi.collectStaticVarNumbers();
       }
-      g_gui.clearMessage();
-      ssi.collectStaticVarNumbers();
-      l_reading_ssifile.store(false, std::memory_order_relaxed);
       QcodeSet vars_found_in_configfile = ssi.static_vars_;
       lf_remove_internalvars_other_then_Qs(vars_found_in_configfile);
       if (!g_whitelist_vars.empty()) {
@@ -605,7 +606,7 @@ namespace nwk {
         if (lf_exitRequested()) {
           break;
         }
-        if (l_reading_ssifile.load(std::memory_order_relaxed)) {
+        if (l_reading_ssifile.load()) {
           g_gui.line("Cannot close now, wait till result of reading .ssi file ..."s);
         } else {
           g_log.line("");
