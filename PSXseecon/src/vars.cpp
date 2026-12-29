@@ -14,8 +14,12 @@ namespace nwk {
 
 	static constexpr uint32_t kLightsTestMask{ 1U << 13 };
 
+	static auto psxSupplyValue(Qcode supply) -> int32_t {
+		return g_dbp.at(gf_qcodeIndex(supply));
+	}
+
 	static auto poweredLightContact(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
-		return (value & contact_mask) != 0 && g_dbp.at(gf_qcodeIndex(supply)) > 0;
+		return (value & contact_mask) != 0 && psxSupplyValue(supply) > 0;
 	}
 
 	static auto lightContactEnabled(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
@@ -1347,7 +1351,7 @@ namespace nwk {
 		if ((v & kLightsTestMask) != 0) {
 			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
 			v += kAllRcpLightsMask;
-		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
+		} else if (psxSupplyValue(volt_) > 0) {
 			// Input bit 4 has no lamp output, so bits 5 and 6 shift one place less.
 			const auto vhf_and_hf_left = (v & 0b1111) << 14;
 			const auto hf_right_and_otl = (v & (0b11 << 5)) << 13;
@@ -1433,7 +1437,7 @@ namespace nwk {
 		auto v = psxValueForOwnCode();
 		if ((v & kLightsTestMask) != 0) {
 			v = kContactMask << kLightShift;
-		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
+		} else if (psxSupplyValue(volt_) > 0) {
 			v += (v & kContactMask) << kLightShift;
 		}
 		checkAct(v);
@@ -1558,8 +1562,8 @@ namespace nwk {
 		const auto v = psxSourceValue();
 		const bool lamp_test = (v & kLightsTestMask) != 0;
 		const bool contact_closed = (v & (1 << 3)) != 0;
-		const bool first_enabled = lamp_test || (contact_closed && g_dbp.at(gf_qcodeIndex(Qcode::dimRelayK4a)) > 0);
-		const bool second_enabled = lamp_test || (contact_closed && g_dbp.at(gf_qcodeIndex(Qcode::dimRelayK6b)) > 0);
+		const bool first_enabled = lamp_test || (contact_closed && psxSupplyValue(Qcode::dimRelayK4a) > 0);
+		const bool second_enabled = lamp_test || (contact_closed && psxSupplyValue(Qcode::dimRelayK6b) > 0);
 		const auto lights = twoBulbLightBits(first_enabled && (v & (1 << 1)) == 0,
 			second_enabled && (v & (1 << 2)) == 0);
 		checkAct(v + (lights << 14));
@@ -1602,8 +1606,8 @@ namespace nwk {
 	auto IndicatorLightBigActionSwitch::check() -> void {
 		const auto v = psxSourceValue();
 		const bool lamp_test = (v & kLightsTestMask) != 0;
-		const bool normal_upper_power = !lamp_test && g_dbp.at(gf_qcodeIndex(volt_up_)) > 0;
-		const bool normal_lower_power = !lamp_test && g_dbp.at(gf_qcodeIndex(volt_down_)) > 0;
+		const bool normal_upper_power = !lamp_test && psxSupplyValue(volt_up_) > 0;
+		const bool normal_lower_power = !lamp_test && psxSupplyValue(volt_down_) > 0;
 		const bool upper_enabled = lamp_test || (normal_upper_power && (v & (1 << 7)) != 0);
 		const bool lower_enabled = lamp_test || (normal_lower_power && (v & (1 << 8)) != 0);
 		const auto upper_lights = twoBulbLightBits(upper_enabled && (v & (1 << 1)) == 0,
@@ -1888,7 +1892,7 @@ namespace nwk {
 
 	auto AcpMICLights::check() -> void {
 		const auto& panel = acpPanelSources(lcr_);
-		if (g_dbp.at(gf_qcodeIndex(panel.mic_supply)) <= 0) {
+		if (psxSupplyValue(panel.mic_supply) <= 0) {
 			checkAct(-1);
 		} else if ((g_dbp.at(gf_qcodeIndex(panel.receiver_selection)) & kLightsTestMask) != 0) {
 			constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
@@ -1990,7 +1994,7 @@ namespace nwk {
 	auto EtChrVar::check() -> void {
 		constexpr uint32_t kDecimalPointMask{ 1U << 16 };
 		uint32_t display = 0xAAAA;
-		if (g_dbp.at(gf_qcodeIndex(volt_)) != 0) {
+		if (psxSupplyValue(volt_) != 0) {
 			const bool captain = expqcode_ == Qcode::Qs126;
 			const auto chrono_state = captain ? Qcode::Qi124 : Qcode::Qi125;
 			if (g_dbp.at(gf_qcodeIndex(chrono_state)) != 0) {
@@ -2022,7 +2026,7 @@ namespace nwk {
 	}
 
 	auto ClockVar::check() -> void {
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
+		if (psxSupplyValue(volt_) == 0) {
 			checkAct(0xAAAA);
 			last_value_.reset();
 		} else if (const auto value = static_cast<uint32_t>(psxValueForOwnCode()); last_value_ != value) {
@@ -2059,7 +2063,7 @@ namespace nwk {
 		const auto status = g_dbp.at(gf_qcodeIndex(indicatorlightvar_));
 		const auto frequency = static_cast<uint32_t>(psxValueForOwnCode());
 		uint32_t display = 0xAA'AAAA;
-		if (g_dbp.at(gf_qcodeIndex(volt_)) != 0 && (status & kBlankMask) == 0) {
+		if (psxSupplyValue(volt_) != 0 && (status & kBlankMask) == 0) {
 			if ((status & kLightsTestMask) != 0) {
 				display = 0x388'8888;  // MD&T test: "888888"
 			} else if ((status & kFailOrInopMask) != 0) {
@@ -2139,7 +2143,7 @@ namespace nwk {
 
 	auto SquawkDispl::check() -> void {
 		uint32_t display = 0xAAAA;
-		if (g_dbp.at(gf_qcodeIndex(Qcode::gDivAislePnlT951)) != 0 && !g_TcasBlank) {
+		if (psxSupplyValue(Qcode::gDivAislePnlT951) != 0 && !g_TcasBlank) {
 			if (g_TcasPass) {
 				display = 0xBBBB;  // test shows PASS in PSX, show "----"
 			} else if (g_TcasMDT) {
