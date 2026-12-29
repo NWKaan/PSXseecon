@@ -12,15 +12,15 @@ FturnS//
 namespace nwk {
 	using namespace std::literals;
 
-	static constexpr uint32_t kLightsTestMask{ 1U << 13 };
+	static constexpr uint32_t kMdtLampTestMask{ 1U << 13 };
 	static constexpr int kFirstTwoBulbLightBit{14};
 
 	static auto psxValue(Qcode q) -> int32_t {
 		return g_dbp.at(gf_qcodeIndex(q));
 	}
 
-	static constexpr auto lampTestActive(int32_t status) noexcept -> bool {
-		return (status & kLightsTestMask) != 0;
+	static constexpr auto mdtLampTestActive(int32_t status) noexcept -> bool {
+		return (status & kMdtLampTestMask) != 0;
 	}
 
 	static auto lightContactClosedAndPowered(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
@@ -28,7 +28,7 @@ namespace nwk {
 	}
 
 	static auto lampTestOrPoweredContact(int32_t value, int32_t normal_contact_mask, Qcode supply) -> bool {
-		return lampTestActive(value) || lightContactClosedAndPowered(value, normal_contact_mask, supply);
+		return mdtLampTestActive(value) || lightContactClosedAndPowered(value, normal_contact_mask, supply);
 	}
 
 	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
@@ -1359,7 +1359,7 @@ namespace nwk {
 
 	auto RCPIndicatorLights::check() -> void {
 		auto v = psxValueForOwnCode();
-		if (lampTestActive(v)) {
+		if (mdtLampTestActive(v)) {
 			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
 			v += kAllRcpLightsMask;
 		} else if (psxValue(volt_) > 0) {
@@ -1450,7 +1450,7 @@ namespace nwk {
 		constexpr int32_t kContactMask{ 0b1'1111 };
 		constexpr int32_t kLightShift{ 14 };
 		auto v = psxValueForOwnCode();
-		if (lampTestActive(v)) {
+		if (mdtLampTestActive(v)) {
 			v = kContactMask << kLightShift;
 		} else if (psxValue(volt_) > 0) {
 			v += (v & kContactMask) << kLightShift;
@@ -1578,7 +1578,7 @@ namespace nwk {
 		constexpr int32_t kFirstBulbBrokenMask{1 << 1};
 		constexpr int32_t kSecondBulbBrokenMask{1 << 2};
 		const auto v = psxSourceValue();
-		const bool lamp_test = lampTestActive(v);
+		const bool lamp_test = mdtLampTestActive(v);
 		const bool contact_closed = (v & kAfdsLightContactMask) != 0;
 		const bool first_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK4a) > 0);
 		const bool second_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK6b) > 0);
@@ -1632,7 +1632,7 @@ namespace nwk {
 		constexpr int32_t kUpperPressedMask{1 << 20};
 		constexpr int32_t kLowerPressedMask{1 << 21};
 		const auto v = psxSourceValue();
-		const bool lamp_test = lampTestActive(v);
+		const bool lamp_test = mdtLampTestActive(v);
 		const bool normal_upper_power = !lamp_test && psxValue(volt_up_) > 0;
 		const bool normal_lower_power = !lamp_test && psxValue(volt_down_) > 0;
 		const bool upper_enabled = lamp_test || (normal_upper_power && (v & kUpperLightContactMask) != 0);
@@ -1888,6 +1888,10 @@ namespace nwk {
 		auto powered() const -> bool {
 			return (psxValue(Qcode::Qi175) & power_mask) != 0;
 		}
+
+		auto receiverSelectionLampTestActive() const -> bool {
+			return mdtLampTestActive(psxValue(receiver_selection));
+		}
 	};
 
 	static auto acpPanelSources(LCR panel) -> const AcpPanelSources& {
@@ -1933,7 +1937,7 @@ namespace nwk {
 		const auto& panel = acpPanelSources(lcr_);
 		if (psxValue(panel.mic_supply) <= 0) {
 			checkAct(-1);
-		} else if (lampTestActive(psxValue(panel.receiver_selection))) {
+		} else if (panel.receiverSelectionLampTestActive()) {
 			constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
 			checkAct(kAllLightsMask);
 		} else {
@@ -2006,7 +2010,7 @@ namespace nwk {
 		const auto value = psxValueForOwnCode();
 		if (!acpPanelSources(lcr_).powered()) {
 			checkAct(0);
-		} else if (lampTestActive(value)) {
+		} else if (mdtLampTestActive(value)) {
 			constexpr int32_t kAllLightsMask{ (1 << 13) - 1 };
 			checkAct(kAllLightsMask);
 		} else {
@@ -2103,7 +2107,7 @@ namespace nwk {
 		const auto frequency = static_cast<uint32_t>(psxValueForOwnCode());
 		uint32_t display = 0xAA'AAAA;
 		if (psxValue(volt_) != 0 && (status & kBlankMask) == 0) {
-			if (lampTestActive(status)) {
+			if (mdtLampTestActive(status)) {
 				display = 0x388'8888;  // MD&T test: "888888"
 			} else if ((status & kFailOrInopMask) != 0) {
 				display = 0xBB'BBBB;
@@ -2283,7 +2287,7 @@ namespace nwk {
 		const auto& panel = acpPanelSources(lcr_);
 		if (!panel.powered()) {
 			checkAct(0);
-		} else if (lampTestActive(psxValue(panel.receiver_selection))) {
+		} else if (panel.receiverSelectionLampTestActive()) {
 			checkAct(1);
 		} else {
 			// Cabin CALL forwards values from 0 to 99.
