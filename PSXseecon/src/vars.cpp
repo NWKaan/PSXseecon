@@ -870,14 +870,16 @@ namespace nwk {
 
 
 	auto QhMomActionCollectionVar::act() -> void {
-		// DELTA
-		if (1 == elements_.at(0)) {
-			val_ = 1;
-			elements_.at(0) = 0;
+		auto& leftButton = elements_.at(0);
+		auto& rightButton = elements_.at(1);
+		const bool leftPressed = leftButton == 1;
+		const bool rightPressed = rightButton == 1;
+		val_ = (leftPressed ? 1 : 0) | (rightPressed ? (1 << 1) : 0);
+		if (leftPressed) {
+			leftButton = 0;
 		}
-		if (1 == elements_.at(1)) {
-			val_ += 2;
-			elements_.at(1) = 0;
+		if (rightPressed) {
+			rightButton = 0;
 		}
 		sendToPSX(val_);
 		val_ = 0;
@@ -895,17 +897,12 @@ namespace nwk {
 
 
 	auto QhEVACPshButtonsCollectionVar::act() -> void {
-		// MIXED:
-		if (1 == elements_.at(0)) {
-			// DELTA
-			val_ = 1;
-			elements_.at(0) = 0;
-		} else {
-			val_ = 0;
-		}
-		if (1 == elements_.at(1)) {
-			// ECON
-			val_ += 2;
+		auto& hornButton = elements_.at(0);
+		const bool hornPressed = hornButton == 1;
+		const bool testPressed = elements_.at(1) == 1;
+		val_ = (hornPressed ? 1 : 0) | (testPressed ? (1 << 1) : 0);
+		if (hornPressed) {
+			hornButton = 0;
 		}
 		sendToPSX(val_);
 	}
