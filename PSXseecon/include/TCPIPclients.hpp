@@ -88,6 +88,7 @@ namespace nwk {
                          const std::shared_ptr<FromTCPIPClient> fromTCPIPClientPtr) -> void; // pointer to a fromSIOCClient for decoding (and buffering) received values
     auto sendData(std::string const& str) const -> void;
     auto retrySendPending() const -> void;
+    [[nodiscard]] auto hasPendingSend() const -> bool;
     auto receive() -> void;      // should be called when there is new data received at the socket
     auto stopSending() noexcept -> void;
     virtual auto exit() -> void = 0;

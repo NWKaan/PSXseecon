@@ -123,6 +123,11 @@ namespace nwk {
 		}
 	}
 
+	auto ToTCPIPClient::hasPendingSend() const -> bool {
+		const std::lock_guard lck(send_mutex_);
+		return sending_ && !pending_send_.empty();
+	}
+
 	auto ToTCPIPClient::flushPendingSendLocked() const -> void {
 		while (!pending_send_.empty()) {
 			const auto length = static_cast<int>(std::min<size_t>(pending_send_.size(), INT_MAX));

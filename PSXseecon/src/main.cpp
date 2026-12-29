@@ -16,6 +16,8 @@ namespace nwk {
 
   namespace {
     constexpr uint16_t lkPSXport{ 10'747 };
+    constexpr UINT_PTR lkExitTimer{ 1 };
+    constexpr auto lkExitSendTimeout{ 1'000ms };
 
     constinit std::atomic<bool> l_PSX_FD_WRITE{ false };
     constinit std::atomic<bool> l_SIOC_FD_WRITE{ false };
@@ -35,7 +37,7 @@ namespace nwk {
       "", "E_USER_CLOSE", "E_IOCP_CLOSE", "E_PSX_CLOSE", "E_PSX_EXIT", "E_IOCP_FIN", "E_SYSTEM_ERROR", "E_SIOC_LIST_COMPLETE"
     };
     constinit std::atomic l_exitReason{ ExitReason::None };
-    enum class ExitPhase { WaitingForWorkers, Finished };
+    enum class ExitPhase { WaitingForWorkers, Draining, Finished };
     constinit ExitPhase l_exitPhase{ ExitPhase::WaitingForWorkers };
     constinit std::atomic<bool> l_startupFinished{ false };
     constinit std::atomic<bool> l_mainLoopFinished{ false };
@@ -474,6 +476,8 @@ namespace nwk {
         lf_requestExit(ExitReason::SiocClose);
       } catch (const FinReceivedException& e) {
         UNREFERENCED_PARAMETER(e);
+        l_toSIOCPtr->stopSending();
+        l_SIOC_FD_WRITE.store(false, std::memory_order_relaxed);
         lf_requestExit(ExitReason::SiocFin);
       } catch (const std::exception& e) {
         lf_systemError(e);
@@ -493,6 +497,8 @@ namespace nwk {
         lf_requestExit(ExitReason::PsxClose);
       } catch (const ExitPSXReceivedException& e) {
         UNREFERENCED_PARAMETER(e);
+        l_toPSXPtr->stopSending();
+        l_PSX_FD_WRITE.store(false, std::memory_order_relaxed);
         lf_requestExit(ExitReason::PsxExit);
       } catch (const std::exception& e) {
         lf_systemError(e);
@@ -508,38 +514,46 @@ namespace nwk {
       }
     }
 
-    auto lf_sendExitMessages(ExitReason reason) -> void {
-      if (l_PSX_FD_WRITE.load(std::memory_order_relaxed) && reason != ExitReason::PsxExit && reason != ExitReason::PsxClose) {
-        g_log.line("Force disconnect from PSX ..."s);
+    auto lf_sendExit(ToTCPIPClient& client, std::string_view peer, bool sendExit) -> void {
+      if (sendExit) {
         try {
-          (*l_toPSXPtr).exit();
-          std::this_thread::sleep_for(250ms);  // give PSX time to stop sending
-        } catch (const std::exception& ew) {
-          g_log.line("Exception while trying to exit PSX: "s + ew.what() + "\n");
+          g_log.line(std::format("Disconnecting from {} ...", peer));
+          client.exit();
+          return;
+        } catch (const std::exception& e) {
+          g_log.line(std::format("Exception while trying to exit {}: {}", peer, e.what()));
         }
       }
-      if (l_SIOC_FD_WRITE.load(std::memory_order_relaxed) && reason != ExitReason::SiocFin && reason != ExitReason::SiocClose) {
-        g_log.line("Force disconnect from SIOC ..."s);
-        try {
-          (*l_toSIOCPtr).exit();
-          std::this_thread::sleep_for(100ms);  // give SIOC time to stop sending
-        } catch (const std::exception& ew) {
-          g_log.line("Exception while trying to exit SIOC: "s + ew.what() + "\n");
+      client.stopSending();
+    }
+
+    auto lf_hasPendingExit() -> bool {
+      return l_toPSXPtr->hasPendingSend() || l_toSIOCPtr->hasPendingSend();
+    }
+
+    auto lf_finishExit(HWND window) -> void {
+      l_exitPhase = ExitPhase::Finished;
+      KillTimer(window, lkExitTimer);
+      l_toPSXPtr->stopSending();
+      l_toSIOCPtr->stopSending();
+      try {
+        if (g_CfgCduScreen) {
+          g_gui.setCdu(false);
         }
+        gf_MSG_EXIT();
+      } catch (const std::exception& e) {
+        lf_systemError(e);
+      }
+      PostQuitMessage(0);
+    }
+
+    auto lf_finishExitIfDrained(HWND window) -> void {
+      if (l_exitPhase == ExitPhase::Draining && !lf_hasPendingExit()) {
+        lf_finishExit(window);
       }
     }
 
-    auto lf_MSG_EXIT() -> void {
-      if (g_CfgCduScreen) {
-        g_gui.setCdu(false);
-        std::this_thread::sleep_for(2s);
-      } else {
-        std::this_thread::sleep_for(500ms);
-      }
-      std::this_thread::sleep_for(500ms);
-    }
-
-    auto lf_handleExit() -> void {
+    auto lf_handleExit(HWND window) -> void {
       const auto reason = l_exitReason.load();
       if (reason == ExitReason::None || l_exitPhase != ExitPhase::WaitingForWorkers) {
         return;
@@ -551,12 +565,18 @@ namespace nwk {
         return; // worker completion posts MSG_EXIT again
       }
       lf_joinWorkers();
-      l_exitPhase = ExitPhase::Finished;
+      l_exitPhase = ExitPhase::Draining;
       g_log.line(std::format("Exiting: {}", lkExitNames.at(static_cast<size_t>(reason))));
-      lf_sendExitMessages(reason);
-      lf_MSG_EXIT();
-      gf_MSG_EXIT();
-      PostQuitMessage(0);
+      lf_sendExit(*l_toPSXPtr, "PSX", l_PSX_FD_WRITE.load(std::memory_order_relaxed)
+          && reason != ExitReason::PsxClose && reason != ExitReason::PsxExit);
+      lf_sendExit(*l_toSIOCPtr, "SIOC", l_SIOC_FD_WRITE.load(std::memory_order_relaxed)
+          && reason != ExitReason::SiocClose && reason != ExitReason::SiocFin);
+      if (!lf_hasPendingExit()) {
+        lf_finishExit(window);
+      } else if (SetTimer(window, lkExitTimer, static_cast<UINT>(lkExitSendTimeout.count()), nullptr) == 0) {
+        g_log.line("Could not start the timer for pending exit messages");
+        lf_finishExit(window);
+      }
     }
 
     auto CALLBACK lf_messageHandler(HWND hWnd, const UINT message, const WPARAM wParam, const LPARAM lParam) -> LRESULT {
@@ -573,10 +593,12 @@ namespace nwk {
 
       case MSG_IOCP_WINSOCK:
         lf_MSG_IOCP_WINSOCK(lParam);
+        lf_finishExitIfDrained(hWnd);
         break;
 
       case MSG_PSX_WINSOCK:
         lf_MSG_PSX_WINSOCK(lParam);
+        lf_finishExitIfDrained(hWnd);
         break;
 
       case WM_CLOSE:
@@ -598,7 +620,16 @@ namespace nwk {
         break;
 
       case MSG_EXIT:
-        lf_handleExit();
+        lf_handleExit(hWnd);
+        break;
+
+      case WM_TIMER:
+        if (wParam == lkExitTimer && l_exitPhase == ExitPhase::Draining) {
+          if (lf_hasPendingExit()) {
+            g_log.line("Timed out sending pending exit messages");
+          }
+          lf_finishExit(hWnd);
+        }
         break;
 
       case WM_PAINT:
