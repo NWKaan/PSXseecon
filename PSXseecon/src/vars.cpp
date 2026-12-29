@@ -1808,9 +1808,11 @@ namespace nwk {
 	}
 
 	auto IndicatorLightELT::check() -> void {
+		constexpr int32_t kNormalLightContactMask{1 << 3};
+		constexpr int32_t kSiocLampMask{1 << 14};
 		auto v = psxSourceValue();
-		if (lampTestOrPoweredContact(v, 1 << 3, Qcode::nonDimC614)) {
-			v += 1 << 14;
+		if (lampTestOrPoweredContact(v, kNormalLightContactMask, Qcode::nonDimC614)) {
+			v += kSiocLampMask;
 		}
 		checkAct(v);
 	}
