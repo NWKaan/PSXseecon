@@ -6,6 +6,7 @@ FturnS//
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include <algorithm>
 
 namespace nwk {
 	using namespace std::literals;
@@ -170,15 +171,7 @@ namespace nwk {
 	}
 
 	auto ValueControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > minmax_.max) {
-			va = minmax_.max;
-		} else {
-			if (va < minmax_.min) {
-				va = minmax_.min;
-			}
-		}
-		ControlVar::setValue(va);
+		ControlVar::setValue(std::clamp(v, minmax_.min, minmax_.max));
 	}
 
 	auto ValueControlVar::getType() const -> std::string {
@@ -196,14 +189,7 @@ namespace nwk {
 	}
 
 	auto ContinuousValueControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > minmax_.max) {
-			va = minmax_.max;
-		} else {
-			if (va < minmax_.min) {
-				va = minmax_.min;
-			}
-		}
+		const auto va{std::clamp(v, minmax_.min, minmax_.max)};
 		if (abs(va - val_) >= delta_) {  // suppress jitter
 			ControlVar::setValue(va);
 		}
@@ -220,14 +206,7 @@ namespace nwk {
 	}
 
 	auto Potentiometer270ControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > kMax_) {
-			va = kMax_;
-		} else {
-			if (va < kMin_) {
-				va = kMin_;
-			}
-		}
+		const auto va{std::clamp(v, kMin_, kMax_)};
 		if (abs(va - val_) >= kDelta_) {  // suppress jitter
 			ControlVar::setValue(va);
 		}
@@ -400,15 +379,7 @@ namespace nwk {
 	}
 
 	auto QiValueControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > minmax_.max) {
-			va = minmax_.max;
-		} else {
-			if (va < minmax_.min) {
-				va = minmax_.min;
-			}
-		}
-		ControlVar::setValue(va);
+		ControlVar::setValue(std::clamp(v, minmax_.min, minmax_.max));
 	}
 
 	auto QiValueControlVar::getType() const -> std::string {
