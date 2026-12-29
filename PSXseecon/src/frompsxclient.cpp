@@ -46,7 +46,7 @@ namespace {
     FromTCPIPClient("FromPSX"s) {
   }
 
-  auto FromPSXClient::canBeSkipped(std::string const& s) -> bool {
+  auto FromPSXClient::canBeSkipped(std::string_view s) -> bool {
     if (s.size() <= 100U) {
       return false;
     }
@@ -58,7 +58,7 @@ namespace {
            s.starts_with("Qs412=");
   }
 
-  auto FromPSXClient::decodeMessage(std::string const& line) -> void {
+  auto FromPSXClient::decodeMessage(std::string_view line) -> void {
     if (canBeSkipped(line) || !line.ends_with('\n')) {
       return;
     }
@@ -76,8 +76,7 @@ namespace {
       throw;
     }
     catch (const std::exception& e) {
-      g_log.line("? "s + __func__ + ' ' +
-                 line + ' ' + e.what() + "\n");
+      g_log.line(std::format("? {} {} {}\n", __func__, line, e.what()));
       throw;
     }
   }
@@ -268,7 +267,7 @@ namespace {
     return nullptr;
   }
 
-  auto FromPSXClient::decodeOneMessage(std::string const& msg) -> void {
+  auto FromPSXClient::decodeOneMessage(std::string_view msg) -> void {
     // decodeMessage only passes non-empty lines.
     if (!msg.starts_with('Q')) {
       decodeNonQcode(msg);
@@ -286,46 +285,47 @@ namespace {
 
     // The digits in the Q-code must be followed by '='.
     const auto separator{msg.find_first_not_of("0123456789", 2)};
-    if (separator == std::string::npos || separator == 2 ||
+    if (separator == std::string_view::npos || separator == 2 ||
         msg[separator] != '=') {
       return;
     }
 
     const auto valueStart{separator + 1};
-    if (msg.find_first_of("\r\n", valueStart) != std::string::npos) {
+    if (msg.find_first_of("\r\n", valueStart) != std::string_view::npos) {
       return;
     }
 
-    const auto num = gt_fromChars<uint32_t>(std::string_view(msg).substr(2, separator - 2));
+    const auto num = gt_fromChars<uint32_t>(msg.substr(2, separator - 2));
     if (!num) {
       return;
     }
+    const auto value = msg.substr(valueStart);
     if (type == 's') {
       if (*num >= gf_qcodeNumber(Qcode::QsSIZE, Qcode::Qs0)) {
         return;
       }
       if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(*num)) {
-        g_log.line(kRecv + msg);
+        g_log.line(std::format("{}{}", kRecv, msg));
       }
-      decodeQs(static_cast<Qcode>(*num), msg.substr(valueStart));
+      decodeQs(static_cast<Qcode>(*num), std::string(value));
     } else if (type == 'h') {
       if (*num >= gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)) {
         return;
       }
       if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(*num)) {
-        g_log.line(kRecv + msg);
+        g_log.line(std::format("{}{}", kRecv, msg));
       }
       const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qh0) + *num);
-      decodeQh(q, std::string_view(msg).substr(valueStart));
+      decodeQh(q, value);
     } else {
       if (*num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
         return;
       }
       if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(*num)) {
-        g_log.line(kRecv + msg);
+        g_log.line(std::format("{}{}", kRecv, msg));
       }
       const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi0) + *num);
-      decodeQi(q, str2int32(msg.substr(valueStart)));
+      decodeQi(q, str2int32(value));
     }
   }
 
@@ -334,7 +334,7 @@ namespace {
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || virtualQhTargets[num].has_value() ||
                              varpool_[gf_qcodeIndex(Qcode::Qexpanded) + num] || q == Qcode::Qh424;
     if (shouldStore) {
-      writeToBuffer({q, str2int32(std::string(value))});
+      writeToBuffer({q, str2int32(value)});
     }
   }
 
@@ -609,9 +609,9 @@ namespace {
     }
   }
 
-  auto FromPSXClient::decodeNonQcode(std::string const& line) -> void {
+  auto FromPSXClient::decodeNonQcode(std::string_view line) -> void {
     if (*g_CfgMONITOR_PSX_IN_NONQ) {
-      g_log.line(kRecv + line);
+      g_log.line(std::format("{}{}", kRecv, line));
     }
     if (line == kexitStr) {
       throw ExitPSXReceivedException();
@@ -620,8 +620,8 @@ namespace {
     constexpr std::string_view versionPrefix{"version="};
     if (line.starts_with(versionPrefix) &&
         line.size() > versionPrefix.size() &&
-        line.find_first_of("\r\n", versionPrefix.size()) == std::string::npos) {
-      g_gui.setPSXVersion(line.substr(versionPrefix.size()));
+        line.find_first_of("\r\n", versionPrefix.size()) == std::string_view::npos) {
+      g_gui.setPSXVersion(std::string(line.substr(versionPrefix.size())));
     }
   }
 

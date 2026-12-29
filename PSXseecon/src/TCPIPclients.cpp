@@ -216,10 +216,11 @@ namespace nwk {
 		}
 
 		pending_receive_.append(recv_buffer_, static_cast<size_t>(newbytes));
+		const std::string_view received{pending_receive_};
 		size_t consumed = 0;
 		const auto discardConsumed = gsl::finally([&] { pending_receive_.erase(0, consumed); });
-		for (auto end = pending_receive_.find('\n'); end != std::string::npos; end = pending_receive_.find('\n', consumed)) {
-			const auto message = pending_receive_.substr(consumed, end + 1 - consumed);
+		for (auto end = received.find('\n'); end != std::string_view::npos; end = received.find('\n', consumed)) {
+			const auto message = received.substr(consumed, end + 1 - consumed);
 			consumed = end + 1;  // A decoder exception also consumes the delivered line.
 			FromTCPIPClientPtr_->decodeMessage(message);
 		}

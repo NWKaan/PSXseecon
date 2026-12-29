@@ -43,7 +43,7 @@ namespace nwk {
 		FromSiocClient(FromSiocClient && v) = delete;
 		auto operator=(FromSiocClient && v) -> FromSiocClient& = delete;
 
-		auto decodeMessage(std::string const& line) -> void override;
+		auto decodeMessage(std::string_view line) -> void override;
 		auto initInicio(QcodeSet const& registeredvars) -> void;
 
 	protected:

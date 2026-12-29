@@ -3,6 +3,7 @@
 #include <chrono>
 #include <deque>
 #include <stop_token>
+#include <string_view>
 
 //
 // Nico Kaan
@@ -142,7 +143,8 @@ namespace nwk {
     FromTCPIPClient(FromTCPIPClient && v) = delete;
     auto operator=(FromTCPIPClient && v) -> FromTCPIPClient& = delete;
 
-    virtual auto decodeMessage(std::string const& line) -> void = 0;
+    // The line is valid only for the duration of this call.
+    virtual auto decodeMessage(std::string_view line) -> void = 0;
 
   protected:
     explicit FromTCPIPClient(std::string const& clientName);

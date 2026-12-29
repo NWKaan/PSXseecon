@@ -115,19 +115,18 @@ namespace nwk {
 		ptr->setValue(e.value);
 	}
 
-	auto FromSiocClient::decodeMessage(std::string const& line) -> void {
+	auto FromSiocClient::decodeMessage(std::string_view line) -> void {
 		if (*g_CfgMONITOR_SIOC_IN) {
-			g_log.writeString(kRecvS + line);
+			g_log.writeString(std::format("{}{}", kRecvS, line));
 		}
 		try {
 			std::optional<Qcode> pendingVar;
-			const std::string_view message{line};
 			constexpr std::string_view separators{".:= \t\r\n"};
-			auto start = message.find_first_not_of(separators);
+			auto start = line.find_first_not_of(separators);
 			while (start != std::string_view::npos) {
-				const auto end = message.find_first_of(separators, start);
-				const auto token = message.substr(start, end - start);
-				start = message.find_first_not_of(separators, end);
+				const auto end = line.find_first_of(separators, start);
+				const auto token = line.substr(start, end - start);
+				start = line.find_first_not_of(separators, end);
 
 				if (token == kFin) {
 					throw FinReceivedException();
@@ -161,7 +160,7 @@ namespace nwk {
 		} catch (const FinReceivedException&) {
 			throw;  // re-throw,  main will handle this
 		} catch (const std::exception& e) {
-			throw std::runtime_error("From SIOC: "s + line + ", " + e.what() + "\n");  // re-throw, main will handle this
+			throw std::runtime_error(std::format("From SIOC: {}, {}\n", line, e.what()));  // re-throw, main will handle this
 		}
 	}
 } // namespace nwk

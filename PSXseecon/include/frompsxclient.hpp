@@ -17,21 +17,21 @@ namespace nwk {
 		~FromPSXClient() = default;
 		auto initInicio(QcodeSet const& registeredvars) -> void;
 		[[nodiscard]] auto demandCodes() const noexcept -> const QcodeVector&;
-		auto decodeMessage(std::string const& line) -> void override;
+		auto decodeMessage(std::string_view line) -> void override;
 
 	protected:
 		auto flushElement(QcodeValueData const& e) -> void override;
 
 	private:
 		const static RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
-		auto decodeOneMessage(std::string const& msg) -> void;  // decodes the PSX router protocol std::string in parameter line 
+		auto decodeOneMessage(std::string_view msg) -> void;
 
-		static auto canBeSkipped(std::string const& s) -> bool;
+		static auto canBeSkipped(std::string_view s) -> bool;
 		[[nodiscard]] auto leadingQiControl(Qcode q) const -> Var*;
 		auto decodeQh(Qcode q, std::string_view value) -> void;
 		auto decodeQi(Qcode q, int32_t value) -> void;
 		auto decodeQs(const Qcode q, std::string const& s) -> void;
-		auto decodeNonQcode(std::string const& line) -> void;
+		auto decodeNonQcode(std::string_view line) -> void;
 		auto decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void;
 		auto decodeQsnSv(const std::vector<std::string>& sv, const Qcode q) -> void;
 		auto decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void;
