@@ -443,13 +443,6 @@ namespace nwk {
 		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
 	};
 
-	class CollRotSwitchTerminal1 final : public CollRotSwitchTerminal {
-	public:
-		CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number);
-		~CollRotSwitchTerminal1() = default;
-
-	};
-
 	class CollOnOffSwitch : public CollRotSwitchTerminal {
 	public:
 		CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number);

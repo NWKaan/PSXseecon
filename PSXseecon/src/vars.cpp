@@ -1046,19 +1046,6 @@ namespace nwk {
 
 
 
-	CollRotSwitchTerminal1::CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number)
-		:
-		CollRotSwitchTerminal(q, name, controlling_var, 0, terminal_number) {
-	}
-
-
-
-
-
-
-
-
-
 	CollOnOffSwitch::CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, uint32_t element_number)
 		:
 		CollRotSwitchTerminal(q, name, controlling_var, element_number, 0) {

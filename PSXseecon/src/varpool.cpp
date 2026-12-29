@@ -262,7 +262,7 @@ namespace nwk {
 		}
 
 		auto ch_CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number) -> void {
-			storeTerminal(controlling_var, std::make_shared<CollRotSwitchTerminal1>(q, name, controlling_var, terminal_number));
+			ch_CollRotSwitchTerminal(q, name, controlling_var, 0, terminal_number);
 		}
 
 		auto ch_CollValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void {
