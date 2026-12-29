@@ -349,17 +349,15 @@ namespace nwk {
 	}
 
 	auto Gui::setCduTextLine(const uint32_t linenumber, std::string s) -> void {
-		const auto text{ composeCduScreenLine(std::move(s), linenumber) };
+		CduLine update{ .num = linenumber, .text{composeCduScreenLine(std::move(s), linenumber)}, .color{} };
 		const std::lock_guard mut(mutex_);
-		const CduLine cdl{ .num = linenumber, .text{text}, .color{""} };
-		updates_.push_back(cdl);
+		updates_.push_back(std::move(update));
 	}
 
 	auto Gui::setCduColorLine(const uint32_t linenumber, std::string s) -> void {
-		const auto colors{ Gui::composeCduColorLine(std::move(s)) };
+		CduLine update{ .num = linenumber + kCDULines, .text{}, .color{composeCduColorLine(std::move(s))} };
 		const std::lock_guard mut(mutex_);
-		const CduLine cdl{ .num = linenumber + kCDULines, .text{""}, .color{colors } };
-		updates_.push_back(cdl);
+		updates_.push_back(std::move(update));
 	}
 
 	auto Gui::upgrade() -> bool {
