@@ -771,12 +771,12 @@ namespace {
     // Character at position 9 :
     //  L : MD & T test on(all LCD segments on and XPDR FAIL light on)
     //  N : MD & T test off
-    //  E : Transponder fail
 
     //  Character at position 10 :
     //  B : Blank display
     //  P : PASS displayed
     //  N : Normal display
+    //  E : Transponder fail
 
     //  Character at position 11 (this is not relevant to add - ons) :
     //  F : F / L mode on
@@ -788,26 +788,16 @@ namespace {
     // FAIL light aangeeft. Hij zal de network documentatie aanpassen.
 
     g_TcasMDT = s.at(8) == 'L';
-    g_TcasBlank = s.at(9) == 'B';
-    g_TcasPass = s.at(9) == 'P';
-    g_XpdrFail = s.at(9) == 'E';
+    const auto displayStatus = s.at(9);
+    g_TcasBlank = displayStatus == 'B';
+    g_TcasPass = displayStatus == 'P';
+    g_XpdrFail = displayStatus == 'E';
 
-    auto sq{-1L};
-    if ('_' == s.at(4)) {
-      g_TcasNumDigits = 0;
-    } else {
-      if ('_' == s.at(5)) {
-        g_TcasNumDigits = 1;
-      } else if ('_' == s.at(6)) {
-        g_TcasNumDigits = 2;
-      } else if ('_' == s.at(7)) {
-        g_TcasNumDigits = 3;
-      } else {
-        g_TcasNumDigits = 4;
-      }
-      sq = str2int32(std::string_view(s).substr(4, g_TcasNumDigits));
-    }
-   writeToBuffer({Qcode::SquawkDispl, sq});
+    const auto displayField = std::string_view{s}.substr(4, 4);
+    const auto digits = displayField.substr(0, displayField.find('_'));
+    g_TcasNumDigits = static_cast<int32_t>(digits.size());
+    const auto squawk = digits.empty() ? -1 : str2int32(digits);
+    writeToBuffer({Qcode::SquawkDispl, squawk});
   }
 
   auto FromPSXClient::decodeQs120(std::string const& s) -> void {
