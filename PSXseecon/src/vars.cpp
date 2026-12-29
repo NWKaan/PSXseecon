@@ -544,17 +544,14 @@ namespace nwk {
 		direction_{!direction} {  // inverted because that matches my hardware best, no need to add parameters to PSXseecon.cfg  ;-)
 	}
 
+	auto InfiniteRotarySelector::boundedDelta() const noexcept -> int32_t {
+		const auto delta{std::clamp(val_, max_delta_low_, max_delta_high_)};
+		return direction_ ? -delta : delta;
+	}
+
 	auto InfiniteRotarySelector::act() -> void {
 		if (val_ != 0) {
-			auto v{val_};
-			if (v > max_delta_high_) {
-				v = max_delta_high_;
-			} else {
-				if (v < max_delta_low_) {
-					v = max_delta_low_;
-				}
-			}
-			lf_putIFRInQueue(QcodeValueData{qcode_, (direction_ ? -1 : 1) * v});
+			lf_putIFRInQueue(QcodeValueData{qcode_, boundedDelta()});
 			val_ = 0;
 		}
 	}
@@ -1164,15 +1161,7 @@ namespace nwk {
 
 	auto CollInfiniteRotarySelector::act() -> void {
 		if (val_ != 0) {
-			auto v{ val_ };
-			if (v > max_delta_high_) {
-				v = max_delta_high_;
-			} else { 
-				if (v < max_delta_low_) {
-					v = max_delta_low_;
-				}
-			}
-			(*collection_object_).setElementValue(element_number_, (direction_ ? -1 : 1) * v);
+			(*collection_object_).setElementValue(element_number_, boundedDelta());
 			val_ = 0;
 		}
 	}

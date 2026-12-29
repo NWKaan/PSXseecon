@@ -346,6 +346,9 @@ namespace nwk {
 		auto getType() const -> std::string override;
 
 	protected:
+		[[nodiscard]] auto boundedDelta() const noexcept -> int32_t;
+
+	private:
 		const int32_t max_delta_low_;
 		const int32_t max_delta_high_;
 		const bool direction_;
