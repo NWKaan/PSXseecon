@@ -150,7 +150,7 @@ namespace nwk {
 	}
 
 	auto ControlVar::act() -> void {
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(qcode_, val_));  // ControlVar::sendToPSX(val_);
+		sendToPSX(val_);
 	}
 
 	auto ControlVar::setValue(const int32_t v) -> void {
@@ -249,15 +249,13 @@ namespace nwk {
 	}
 
 	auto MomentaryActionSwitch::setValue(const int32_t v) -> void {
-		if (!syncPhase_) {
-			if (0 == v || 1 == v) {
-				ControlVar::setValue(1);
-			}
+		if (!syncPhase_ && (v == 0 || v == 1)) {
+			ControlVar::setValue(1);
 		}
 	}
 
 	auto MomentaryActionSwitch::act() -> void {
-		ControlVar::sendToPSX(val_);
+		ControlVar::act();
 		val_ = 0;
 	}
 
