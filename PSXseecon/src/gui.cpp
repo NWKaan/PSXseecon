@@ -21,9 +21,16 @@ namespace nwk {
 			}
 		}
 
+		auto setBackgroundColor(COLORREF color) noexcept -> void {
+			if (color != backgroundColor_ && SetBkColor(dc_, color) != CLR_INVALID) {
+				backgroundColor_ = color;
+			}
+		}
+
 	private:
 		const HDC dc_;
 		COLORREF textColor_{ CLR_INVALID };
+		COLORREF backgroundColor_{ CLR_INVALID };
 	};
 
 	Gui::Gui()
@@ -55,9 +62,10 @@ namespace nwk {
 		hdc_ = hdc;
 		if (cduActive_) {
 			CduDrawState state(hdc);
-			SetBkColor(hdc_, kColBlack);
+			state.setBackgroundColor(kColBlack);
 			SetBkMode(hdc_, OPAQUE);
 			state.setTextColor(cdu_green_);
+			const auto restoreBackground = gsl::finally([&] { state.setBackgroundColor(kColBlack); });
 			fonttype_ = -1;
 			updateScreen(state);
 		} else {
@@ -111,7 +119,6 @@ namespace nwk {
 			return;
 		}
 		const auto glyph = static_cast<wchar_t>(byte);
-		auto bkcol_switched{ false };
 		if (*g_CfgLCDCdu) {
 			auto RGB{ kColWhite };
 			if (color != ' ') {
@@ -145,10 +152,7 @@ namespace nwk {
 				}
 				state.setTextColor(RGB);
 			}
-			if (color == 'y') {
-				SetBkColor(hdc_, lcd_cdu_gray_);
-				bkcol_switched = true;
-			}
+			state.setBackgroundColor(color == 'y' ? lcd_cdu_gray_ : kColBlack);
 		}
 		SetBkMode(hdc_, OPAQUE);
 		TextOutW(hdc_, x, y, &glyph, 1);
@@ -157,9 +161,6 @@ namespace nwk {
 			SetBkMode(hdc_, (c == ' ') ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
 			TextOutW(hdc_, x + 1, y, &glyph, 1);
 			TextOutW(hdc_, x, y + 1, &glyph, 1);
-		}
-		if (bkcol_switched) {
-			SetBkColor(hdc_, kColBlack);
 		}
 	}
 
