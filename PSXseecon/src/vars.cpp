@@ -2019,15 +2019,13 @@ namespace nwk {
 	}
 
 	auto ACPgreenLEDs::check() -> void {
+		constexpr int32_t kAcpGreenLedLampTestMask{ (1 << 13) - 1 };
 		const auto value = psxValueForOwnCode();
 		if (!acpPanelSources(lcr_).powered()) {
 			checkAct(0);
-		} else if (mdtLampTestActive(value)) {
-			constexpr int32_t kAllLightsMask{ (1 << 13) - 1 };
-			checkAct(kAllLightsMask);
-		} else {
-			checkAct(value);
+			return;
 		}
+		checkAct(mdtLampTestActive(value) ? kAcpGreenLedLampTestMask : value);
 	}
 
 	auto ACPgreenLEDs::getType() const -> std::string {
