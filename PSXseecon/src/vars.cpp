@@ -1363,8 +1363,8 @@ namespace nwk {
 		static_assert(gf_qcodeNumber(Qcode::Qi94, Qcode::Qi92) == static_cast<uint32_t>(LCR::right));
 		auto v = psxValueForOwnCode();
 		if (mdtLampTestActive(v)) {
-			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
-			v += kAllRcpLightsMask;
+			constexpr int32_t kVhfHfOtlLampTestMask{ 0b11'1111 << 14 };  // SIOC bits 14–19
+			v += kVhfHfOtlLampTestMask;
 		} else if (psxValue(volt_) > 0) {
 			constexpr int32_t kHfLeftContactMask{1 << 3};
 			constexpr int32_t kHfRightContactMask{1 << 5};
