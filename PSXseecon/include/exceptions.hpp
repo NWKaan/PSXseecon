@@ -55,15 +55,5 @@ namespace nwk {
 		ExitPSXBoostReceivedException();
 	};
 
-	class InternetAccessException final : public std::runtime_error {
-	public:
-		InternetAccessException();
-	};
-
-	class InternetUrlException final : public std::runtime_error {
-	public:
-		InternetUrlException(std::string const& what_arg);
-	};
-
 } 
 

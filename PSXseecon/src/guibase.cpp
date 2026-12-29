@@ -121,8 +121,7 @@ namespace nwk {
 		}
 		// header
 		SetBkMode(hdc_, TRANSPARENT);
-		const auto nv{ !newversion_.empty() };
-		myTextOut(3, kvo, "Version "s + gkCurrentVersion.toString() + (nv ? " (new=" + newversion_ + ")"s : ""), nv ? (minor_update_ ? kColOrange : kColYellow) : kColGreen);
+		myTextOut(3, kvo, "Version " VER_FILEVERSION_STR, kColGreen);
 		myTextOut((kWindowWidth / 2L) - 70, kvo, g_ProductName, kColGreen);
 		myTextOut(x4, kvo, "(c) 2007-2027 Nico Kaan"s, kColGreen);
 	}
@@ -134,12 +133,6 @@ namespace nwk {
 		} else {
 			paintInfoMessageLine();
 		}
-	}
-
-	auto GuiBase::setNewVersionNumber(std::string const& newversion, const bool minor_update) -> void {
-		newversion_ = newversion;
-		minor_update_ = minor_update;
-		redrawWindow();
 	}
 
 	auto GuiBase::checkAndCorrectXY(const int32_t x, const int32_t y) -> void {

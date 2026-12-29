@@ -175,11 +175,7 @@ namespace nwk {
 		const std::filesystem::path nlog{ "Log.txt" };
 		gf_saveUpto2GenerationsOf(nlog);
 		if (g_log.openFile(nlog)) {
-			g_log.line(lf_dateTimeStamp(time(nullptr)) + " (utc) "s + g_ProductName + " version " + gkCurrentVersion.toString());
-#ifndef PRODUCTION
-			g_log.line(to_string(gkCurrentVersion.toJson()));
-#endif
-
+			g_log.line(lf_dateTimeStamp(time(nullptr)) + " (utc) "s + g_ProductName + " version " VER_FILEVERSION_STR);
 		} else {
 			throw SysErrorException(40, "Failed to write file "s + nlog.string());
 		}

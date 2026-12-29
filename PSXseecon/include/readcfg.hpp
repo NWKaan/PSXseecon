@@ -9,8 +9,6 @@
 //
 
 namespace nwk {
-	inline const VersionData gkCurrentVersion{ VER_FILEVERSION_STR };
-
 	auto gf_getCfgData() -> void;
 
 	extern QcodeSet g_blacklist_vars, g_whitelist_vars;

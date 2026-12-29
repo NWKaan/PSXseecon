@@ -75,9 +75,6 @@
     <ClCompile Include="src/vars.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\versiondata.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include/constants.hpp">
@@ -156,9 +153,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include\utf8win.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="include\versiondata.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

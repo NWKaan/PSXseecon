@@ -7,6 +7,8 @@
 //
 #include "stdafx.hpp"
 
+#include <map>
+
 namespace nwk {
 	using namespace std::literals;
 

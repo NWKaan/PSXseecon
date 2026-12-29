@@ -18,7 +18,6 @@ namespace nwk {
 		static constexpr auto kColBlack{ RGB(0, 0, 0) };
 		static constexpr auto kColBlue{ RGB(153, 204, 255) };
 		static constexpr auto kColRed{ RGB(255, 0, 0) };
-		static constexpr auto kColOrange{ RGB(255, 165, 0) };
 		static constexpr auto kColYellow{ RGB(255, 255, 0) };
 		static constexpr auto kColGreen{ RGB(50, 205, 50) };
 		virtual ~GuiBase();
@@ -39,7 +38,6 @@ namespace nwk {
 		auto line(std::string_view message) -> void;
 		auto clearMessage() -> void;
 		auto secondBeat() -> void;
-		auto setNewVersionNumber(std::string const& newversion, const bool minor_update) -> void;  // if no minor, it is a patch update
 		static auto userClosedApp() -> void;
 		[[nodiscard]] inline auto greenOrYellow(const bool b) -> COLORREF {
 			return b ? kColGreen : kColYellow;
@@ -146,13 +144,11 @@ namespace nwk {
 		std::mutex l_msgs_mutex_;
 		std::string info_message_{};
 		std::string error_message_{};
-		std::string newversion_{};
 		HDC hdc_ = nullptr;
 		HWND main_window_ = nullptr;
 		int32_t seconds_ = 0;
 		int32_t secondOfLastMessage_ = 0;
 		bool statusline_ = false;
-		bool minor_update_ = false;
 		std::atomic<bool> initialised_ = false;
 
 	private:

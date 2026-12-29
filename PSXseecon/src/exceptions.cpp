@@ -59,14 +59,5 @@ namespace nwk {
     std::runtime_error("Exit received from PSX Boost server"s) {
   }
 
-  InternetAccessException::InternetAccessException() 
-    :
-    std::runtime_error("No internet access"s) {
-  }
-
-  InternetUrlException::InternetUrlException(std::string const& what_arg) 
-    :
-    std::runtime_error("Url not found: "s + what_arg) {
-  }
 #pragma warning(pop)
  }  

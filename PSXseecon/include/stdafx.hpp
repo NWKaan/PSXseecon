@@ -29,7 +29,6 @@
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING 1   // For TextFileReaderW
 #include <winsock2.h>
 #include <shlobj.h>
-#include <wininet.h>
 #include <crtdbg.h>      // For _ASSERTE()
 
 // C++ related files
@@ -57,7 +56,6 @@
 #include <numbers>
 #include <expected>
 
-#include <nlohmann/json.hpp>
 #include <gsl/gsl>
 
 
@@ -67,7 +65,6 @@
 #include "winapi.hpp"
 #include "CfgPar.hpp"
 #include "guibase.hpp"
-#include "versiondata.hpp"
 #include "support.hpp"
 #include "mypar.hpp"
 #include "qcode.hpp"
