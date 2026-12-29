@@ -698,14 +698,16 @@ namespace {
   //  ... or ...
   //  ... the HF R light is contact closed and amR is not zero
 
-  auto FromPSXClient::decodeQs106_108(std::string const& s, const uint32_t index, const Qcode start) -> void {
+  auto FromPSXClient::decodeQs106_108(std::string const& s, const uint32_t panelIndex, const Qcode firstOutputCode) -> void {
+    constexpr size_t kHfLeftAmField{12};
+    constexpr size_t kHfRightAmField{13};
     const auto fields = splitQsFields(s);
-    g_amL.at(index) = fields.at(12) != "0";
-    g_amR.at(index) = fields.at(13) != "0";
-    uint32_t i{0};
+    g_amL.at(panelIndex) = fields.at(kHfLeftAmField) != "0";
+    g_amR.at(panelIndex) = fields.at(kHfRightAmField) != "0";
+    auto outputIndex = gf_qcodeIndex(firstOutputCode);
     for (const auto field : fields) {
-      writeToBuffer({ static_cast<Qcode>((static_cast<uint32_t>(start) + i)), str2int32(field) });
-      ++i;
+      writeToBuffer({static_cast<Qcode>(outputIndex), str2int32(field)});
+      ++outputIndex;
     }
   }
 
