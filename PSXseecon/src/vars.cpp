@@ -2314,12 +2314,10 @@ namespace nwk {
 		const auto& panel = acpPanelSources(lcr_);
 		if (!panel.powered()) {
 			checkAct(0);
-		} else if (panel.receiverSelectionLampTestActive()) {
-			checkAct(1);
-		} else {
-			// Cabin CALL forwards values from 0 to 99.
-			checkAct(psxSourceValue());
+			return;
 		}
+		// Cabin CALL forwards values from 0 to 99.
+		checkAct(panel.receiverSelectionLampTestActive() ? 1 : psxSourceValue());
 	}
 
 	auto CallFrLight::getType() const -> std::string {
