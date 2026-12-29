@@ -276,7 +276,7 @@ namespace nwk {
 	}
 
 	auto AlternateActionSwitch::setValue(const int32_t v) -> void {
-		if (0 == v || 1 == v) {
+		if (v == 0 || v == 1) {
 			ControlVar::setValue(v);
 		}
 	}
@@ -445,7 +445,7 @@ namespace nwk {
 
 
 	auto QiAlternateActionSwitch::setValue(const int32_t v) -> void {
-		if (0 == v || 1 == v) {
+		if (v == 0 || v == 1) {
 			ControlVar::setValue(v);
 		}
 	}
