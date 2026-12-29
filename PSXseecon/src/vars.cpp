@@ -1434,8 +1434,8 @@ namespace nwk {
 
 
 	auto OCKeyboard::act() -> void {
-		if (val_ != 0) {
-			auto key{ l_OCCdu_keys.at(val_) };
+		if (const auto index = static_cast<size_t>(val_); val_ > 0 && index < l_OCCdu_keys.size()) {
+			auto key{ l_OCCdu_keys.at(index) };
 			if (key >= 0 && key <= 68) {
 				if (60L == key) {
 					if (atc_sent_) {
