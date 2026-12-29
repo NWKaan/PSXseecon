@@ -2092,13 +2092,13 @@ namespace nwk {
 
 	auto AcpMICLights::check() -> void {
 		const auto& panel = acpPanelSources(lcr_);
-		if ((g_dbp.at(gf_qcodeIndex(panel.receiver_selection)) & kLightsTestMask) != 0) {
+		if (g_dbp.at(gf_qcodeIndex(panel.mic_supply)) <= 0) {
+			checkAct(-1);
+		} else if ((g_dbp.at(gf_qcodeIndex(panel.receiver_selection)) & kLightsTestMask) != 0) {
 			constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
 			checkAct(kAllLightsMask);
 		} else {
-			const auto value = g_dbp.at(gf_qcodeIndex(qcode_));
-			const bool powered = g_dbp.at(gf_qcodeIndex(panel.mic_supply)) > 0;
-			checkAct((powered || value == -1) ? value : 0);
+			checkAct(g_dbp.at(gf_qcodeIndex(qcode_)));
 		}
 	}
 
