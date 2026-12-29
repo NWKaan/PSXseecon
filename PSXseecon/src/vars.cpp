@@ -2103,19 +2103,25 @@ namespace nwk {
 		constexpr int32_t kHfActiveMask{ (1 << 3) | (1 << 5) };
 		constexpr uint32_t kVhfDecimalPointMask{ 1U << 24 };
 		constexpr uint32_t kHfDecimalPointMask{ 1U << 25 };
+		constexpr uint32_t kBlankPattern{0xAA'AAAA};
+		constexpr uint32_t kMdtTestPattern{0x388'8888};  // "888888"
+		constexpr uint32_t kFailOrInopPattern{0xBB'BBBB};
 		const auto status = psxValue(indicatorlightvar_);
 		const auto frequency = static_cast<uint32_t>(psxValueForOwnCode());
-		uint32_t display = 0xAA'AAAA;
-		if (psxValue(volt_) != 0 && (status & kBlankMask) == 0) {
-			if (mdtLampTestActive(status)) {
-				display = 0x388'8888;  // MD&T test: "888888"
-			} else if ((status & kFailOrInopMask) != 0) {
-				display = 0xBB'BBBB;
-			} else if (frequency != 0 && (status & kVhfActiveMask) != 0) {
-				display = gf_ui2BCD6(frequency) + kVhfDecimalPointMask;
-			} else if (frequency != 0 && (status & kHfActiveMask) != 0) {
-				display = gf_ui2BCD6b(frequency) + kHfDecimalPointMask;
-			}
+		if (psxValue(volt_) == 0 || (status & kBlankMask) != 0) {
+			checkAct(kBlankPattern);
+			return;
+		}
+
+		uint32_t display = kBlankPattern;
+		if (mdtLampTestActive(status)) {
+			display = kMdtTestPattern;
+		} else if ((status & kFailOrInopMask) != 0) {
+			display = kFailOrInopPattern;
+		} else if (frequency != 0 && (status & kVhfActiveMask) != 0) {
+			display = gf_ui2BCD6(frequency) + kVhfDecimalPointMask;
+		} else if (frequency != 0 && (status & kHfActiveMask) != 0) {
+			display = gf_ui2BCD6b(frequency) + kHfDecimalPointMask;
 		}
 		checkAct(display);
 	}
