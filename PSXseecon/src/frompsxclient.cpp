@@ -122,38 +122,10 @@ namespace {
       return it != registeredvars.end() && *it <= last;
     };
 
-    Qs106_ = anyRegistered({
-      Qcode::Qi92,
-      Qcode::L_ActVHFL, Qcode::L_StbVHFL,
-      Qcode::L_ActVHFC, Qcode::L_StbVHFC,
-      Qcode::L_ActVHLR, Qcode::L_StbVHFR,
-      Qcode::L_ActHFL, Qcode::L_StbHFL,
-      Qcode::L_ActHFR, Qcode::L_StbHFR,
-      Qcode::L_SenHFL, Qcode::L_SenHFR,
-      Qcode::L_AMActHFL, Qcode::L_AMActHFR
-    });
-
-    Qs107_ = anyRegistered({
-      Qcode::Qi93,
-      Qcode::C_ActVHFL, Qcode::C_StbVHFL,
-      Qcode::C_ActVHFC, Qcode::C_StbVHFC,
-      Qcode::C_ActVHLR, Qcode::C_StbVHFR,
-      Qcode::C_ActHFL, Qcode::C_StbHFL,
-      Qcode::C_ActHFR, Qcode::C_StbHFR,
-      Qcode::C_SenHFL, Qcode::C_SenHFR,
-      Qcode::C_AMActHFL, Qcode::C_AMActHFR
-    });
-
-    Qs108_ = anyRegistered({
-      Qcode::Qi94,
-      Qcode::R_ActVHFL, Qcode::R_StbVHFL,
-      Qcode::R_ActVHFC, Qcode::R_StbVHFC,
-      Qcode::R_ActVHLR, Qcode::R_StbVHFR,
-      Qcode::R_ActHFL, Qcode::R_StbHFL,
-      Qcode::R_ActHFR, Qcode::R_StbHFR,
-      Qcode::R_SenHFL, Qcode::R_SenHFR,
-      Qcode::R_AMActHFL, Qcode::R_AMActHFR
-    });
+    // The RCP indicator lights also use the AM flags from these messages.
+    Qs106_ = isRegistered(Qcode::Qi92) || anyRegisteredInRange(Qcode::L_ActVHFL, Qcode::L_AMActHFR);
+    Qs107_ = isRegistered(Qcode::Qi93) || anyRegisteredInRange(Qcode::C_ActVHFL, Qcode::C_AMActHFR);
+    Qs108_ = isRegistered(Qcode::Qi94) || anyRegisteredInRange(Qcode::R_ActVHFL, Qcode::R_AMActHFR);
 
     decodeQs118Enabled_ = anyRegistered({Qcode::SquawkDispl, Qcode::XpdrFail});
 
