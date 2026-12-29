@@ -175,9 +175,9 @@ namespace {
 
     Qs321_ = anyRegistered({Qcode::pitchErrAdd, Qcode::bankErrAdd, Qcode::gyroRpm});
 
-    for (size_t i = 0; i < weatherZones.size(); ++i) {
-      const auto [first, last] = weatherZones[i];
-      weatherZoneRegistered_[i] = anyRegisteredInRange(first, last);
+    for (size_t i = 0; i < kWeatherZones.size(); ++i) {
+      const auto& zone = kWeatherZones[i];
+      weatherZoneRegistered_[i] = anyRegisteredInRange(zone.first, zone.last);
     }
 
     Qs357_0_ = isRegistered(Qcode::ToeBrakeLeft);
@@ -408,8 +408,8 @@ namespace {
     } else if (q >= Qcode::Qs328 && q <= Qcode::Qs335) {
       const auto zone = gf_qcodeNumber(q, Qcode::Qs328);
       if (weatherZoneRegistered_[zone]) {
-        const auto [first, last] = weatherZones[zone];
-        decodeQsn(s, first, gf_qcodeNumber(last, first) + 1);
+        const auto& fields = kWeatherZones[zone];
+        decodeQsn(s, fields.first, gf_qcodeNumber(fields.last, fields.first) + 1);
       }
     } else {
       switch (q) {

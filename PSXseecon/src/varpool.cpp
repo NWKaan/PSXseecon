@@ -89,6 +89,18 @@ namespace nwk {
 		};
 		static_assert(circuit_breaker_rows.size() == gf_qcodeNumber(Qcode::Qs61, Qcode::Qs4) + 1);
 
+		// Field names in the order received in each Qs328 through Qs335 payload.
+		constexpr std::array weather_fields{
+			"hiCloudCov"sv, "hiCloudTop"sv, "hiCloudBase"sv, "loCloudCov"sv,
+			"loCloudTop"sv, "loCloudBase"sv, "turbIntensity"sv, "turbTop"sv,
+			"turbBase"sv, "cbCloudCov"sv, "cbCloudTop"sv, "cbCloudBase"sv,
+			"microburstMode"sv, "microburstRandom"sv, "microburstOutflow"sv, "inversionOn"sv,
+			"inversionTop"sv, "inversionTmp"sv, "arptWindVarEtc"sv, "arptWindGust"sv,
+			"visibMtrs"sv, "precipLevel"sv, "surfaceTmp"sv, "QNH"sv
+		};
+		static_assert(std::ranges::all_of(kWeatherZones, [](auto const& zone) {
+			return gf_qcodeNumber(zone.last, zone.first) + 1 == weather_fields.size();
+		}));
 	}
 
 	class VarPoolImpl final {
@@ -1735,205 +1747,14 @@ namespace nwk {
 		is_ExpQcodeInfo(Qcode::gHydInd, "gHydInd"s, Qcode::Qs324);
 		is_ExpQcodeInfo(Qcode::gT102, "gT102"s, Qcode::Qs324);
 
-		is_ExpQcodeInfo(Qcode::WxB_hiCloudCov, "WxB_hiCloudCov"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_hiCloudTop, "WxB_hiCloudTop"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_hiCloudBase, "WxB_hiCloudBase"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_loCloudCov, "WxB_loCloudCov"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_loCloudTop, "WxB_loCloudTop"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_loCloudBase, "WxB_loCloudBase"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_turbIntensity, "WxB_turbIntensity"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_turbTop, "WxB_turbTop"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_turbBase, "WxB_turbBase"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_cbCloudCov, "WxB_cbCloudCov"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_cbCloudTop, "WxB_cbCloudTop"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_cbCloudBase, "WxB_cbCloudBase"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_microburstMode, "WxB_microburstMode"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_microburstRandom, "WxB_microburstRandom"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_microburstOutflow, "WxB_microburstOutflow"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_inversionOn, "WxB_inversionOn"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_inversionTop, "WxB_inversionTop"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_inversionTmp, "WxB_inversionTmp"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_arptWindVarEtc, "WxB_arptWindVarEtc"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_arptWindGust, "WxB_arptWindGust"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_visibMtrs, "WxB_visibMtrs"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_precipLevel, "WxB_precipLevel"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_surfaceTmp, "WxB_surfaceTmp"s, Qcode::Qs328);
-		is_ExpQcodeInfo(Qcode::WxB_QNH, "WxB_QNH"s, Qcode::Qs328);
-
-		is_ExpQcodeInfo(Qcode::Wx1_hiCloudCov, "Wx1_hiCloudCov"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_hiCloudTop, "Wx1_hiCloudTop"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_hiCloudBase, "Wx1_hiCloudBase"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_loCloudCov, "Wx1_loCloudCov"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_loCloudTop, "Wx1_loCloudTop"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_loCloudBase, "Wx1_loCloudBase"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_turbIntensity, "Wx1_turbIntensity"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_turbTop, "Wx1_turbTop"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_turbBase, "Wx1_turbBase"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_cbCloudCov, "Wx1_cbCloudCov"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_cbCloudTop, "Wx1_cbCloudTop"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_cbCloudBase, "Wx1_cbCloudBase"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_microburstMode, "Wx1_microburstMode"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_microburstRandom, "Wx1_microburstRandom"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_microburstOutflow, "Wx1_microburstOutflow"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_inversionOn, "Wx1_inversionOn"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_inversionTop, "Wx1_inversionTop"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_inversionTmp, "Wx1_inversionTmp"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_arptWindVarEtc, "Wx1_arptWindVarEtc"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_arptWindGust, "Wx1_arptWindGust"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_visibMtrs, "Wx1_visibMtrs"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_precipLevel, "Wx1_precipLevel"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_surfaceTmp, "Wx1_surfaceTmp"s, Qcode::Qs329);
-		is_ExpQcodeInfo(Qcode::Wx1_QNH, "Wx1_QNH"s, Qcode::Qs329);
-
-		is_ExpQcodeInfo(Qcode::Wx2_hiCloudCov, "Wx2_hiCloudCov"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_hiCloudTop, "Wx2_hiCloudTop"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_hiCloudBase, "Wx2_hiCloudBase"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_loCloudCov, "Wx2_loCloudCov"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_loCloudTop, "Wx2_loCloudTop"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_loCloudBase, "Wx2_loCloudBase"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_turbIntensity, "Wx2_turbIntensity"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_turbTop, "Wx2_turbTop"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_turbBase, "Wx2_turbBase"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_cbCloudCov, "Wx2_cbCloudCov"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_cbCloudTop, "Wx2_cbCloudTop"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_cbCloudBase, "Wx2_cbCloudBase"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_microburstMode, "Wx2_microburstMode"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_microburstRandom, "Wx2_microburstRandom"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_microburstOutflow, "Wx2_microburstOutflow"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_inversionOn, "Wx2_inversionOn"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_inversionTop, "Wx2_inversionTop"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_inversionTmp, "Wx2_inversionTmp"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_arptWindVarEtc, "Wx2_arptWindVarEtc"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_arptWindGust, "Wx2_arptWindGust"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_visibMtrs, "Wx2_visibMtrs"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_precipLevel, "Wx2_precipLevel"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_surfaceTmp, "Wx2_surfaceTmp"s, Qcode::Qs330);
-		is_ExpQcodeInfo(Qcode::Wx2_QNH, "Wx2_QNH"s, Qcode::Qs330);
-
-		is_ExpQcodeInfo(Qcode::Wx3_hiCloudCov, "Wx3_hiCloudCov"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_hiCloudTop, "Wx3_hiCloudTop"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_hiCloudBase, "Wx3_hiCloudBase"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_loCloudCov, "Wx3_loCloudCov"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_loCloudTop, "Wx3_loCloudTop"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_loCloudBase, "Wx3_loCloudBase"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_turbIntensity, "Wx3_turbIntensity"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_turbTop, "Wx3_turbTop"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_turbBase, "Wx3_turbBase"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_cbCloudCov, "Wx3_cbCloudCov"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_cbCloudTop, "Wx3_cbCloudTop"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_cbCloudBase, "Wx3_cbCloudBase"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_microburstMode, "Wx3_microburstMode"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_microburstRandom, "Wx3_microburstRandom"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_microburstOutflow, "Wx3_microburstOutflow"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_inversionOn, "Wx3_inversionOn"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_inversionTop, "Wx3_inversionTop"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_inversionTmp, "Wx3_inversionTmp"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_arptWindVarEtc, "Wx3_arptWindVarEtc"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_arptWindGust, "Wx3_arptWindGust"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_visibMtrs, "Wx3_visibMtrs"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_precipLevel, "Wx3_precipLevel"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_surfaceTmp, "Wx3_surfaceTmp"s, Qcode::Qs331);
-		is_ExpQcodeInfo(Qcode::Wx3_QNH, "Wx3_QNH"s, Qcode::Qs331);
-
-		is_ExpQcodeInfo(Qcode::Wx4_hiCloudCov, "Wx4_hiCloudCov"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_hiCloudTop, "Wx4_hiCloudTop"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_hiCloudBase, "Wx4_hiCloudBase"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_loCloudCov, "Wx4_loCloudCov"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_loCloudTop, "Wx4_loCloudTop"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_loCloudBase, "Wx4_loCloudBase"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_turbIntensity, "Wx4_turbIntensity"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_turbTop, "Wx4_turbTop"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_turbBase, "Wx4_turbBase"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_cbCloudCov, "Wx4_cbCloudCov"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_cbCloudTop, "Wx4_cbCloudTop"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_cbCloudBase, "Wx4_cbCloudBase"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_microburstMode, "Wx4_microburstMode"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_microburstRandom, "Wx4_microburstRandom"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_microburstOutflow, "Wx4_microburstOutflow"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_inversionOn, "Wx4_inversionOn"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_inversionTop, "Wx4_inversionTop"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_inversionTmp, "Wx4_inversionTmp"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_arptWindVarEtc, "Wx4_arptWindVarEtc"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_arptWindGust, "Wx4_arptWindGust"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_visibMtrs, "Wx4_visibMtrs"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_precipLevel, "Wx4_precipLevel"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_surfaceTmp, "Wx4_surfaceTmp"s, Qcode::Qs332);
-		is_ExpQcodeInfo(Qcode::Wx4_QNH, "Wx4_QNH"s, Qcode::Qs332);
-
-		is_ExpQcodeInfo(Qcode::Wx5_hiCloudCov, "Wx5_hiCloudCov"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_hiCloudTop, "Wx5_hiCloudTop"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_hiCloudBase, "Wx5_hiCloudBase"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_loCloudCov, "Wx5_loCloudCov"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_loCloudTop, "Wx5_loCloudTop"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_loCloudBase, "Wx5_loCloudBase"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_turbIntensity, "Wx5_turbIntensity"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_turbTop, "Wx5_turbTop"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_turbBase, "Wx5_turbBase"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_cbCloudCov, "Wx5_cbCloudCov"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_cbCloudTop, "Wx5_cbCloudTop"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_cbCloudBase, "Wx5_cbCloudBase"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_microburstMode, "Wx5_microburstMode"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_microburstRandom, "Wx5_microburstRandom"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_microburstOutflow, "Wx5_microburstOutflow"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_inversionOn, "Wx5_inversionOn"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_inversionTop, "Wx5_inversionTop"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_inversionTmp, "Wx5_inversionTmp"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_arptWindVarEtc, "Wx5_arptWindVarEtc"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_arptWindGust, "Wx5_arptWindGust"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_visibMtrs, "Wx5_visibMtrs"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_precipLevel, "Wx5_precipLevel"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_surfaceTmp, "Wx5_surfaceTmp"s, Qcode::Qs333);
-		is_ExpQcodeInfo(Qcode::Wx5_QNH, "Wx5_QNH"s, Qcode::Qs333);
-
-		is_ExpQcodeInfo(Qcode::Wx6_hiCloudCov, "Wx6_hiCloudCov"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_hiCloudTop, "Wx6_hiCloudTop"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_hiCloudBase, "Wx6_hiCloudBase"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_loCloudCov, "Wx6_loCloudCov"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_loCloudTop, "Wx6_loCloudTop"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_loCloudBase, "Wx6_loCloudBase"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_turbIntensity, "Wx6_turbIntensity"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_turbTop, "Wx6_turbTop"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_turbBase, "Wx6_turbBase"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_cbCloudCov, "Wx6_cbCloudCov"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_cbCloudTop, "Wx6_cbCloudTop"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_cbCloudBase, "Wx6_cbCloudBase"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_microburstMode, "Wx6_microburstMode"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_microburstRandom, "Wx6_microburstRandom"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_microburstOutflow, "Wx6_microburstOutflow"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_inversionOn, "Wx6_inversionOn"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_inversionTop, "Wx6_inversionTop"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_inversionTmp, "Wx6_inversionTmp"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_arptWindVarEtc, "Wx6_arptWindVarEtc"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_arptWindGust, "Wx6_arptWindGust"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_visibMtrs, "Wx6_visibMtrs"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_precipLevel, "Wx6_precipLevel"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_surfaceTmp, "Wx6_surfaceTmp"s, Qcode::Qs334);
-		is_ExpQcodeInfo(Qcode::Wx6_QNH, "Wx6_QNH"s, Qcode::Qs334);
-
-		is_ExpQcodeInfo(Qcode::Wx7_hiCloudCov, "Wx7_hiCloudCov"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_hiCloudTop, "Wx7_hiCloudTop"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_hiCloudBase, "Wx7_hiCloudBase"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_loCloudCov, "Wx7_loCloudCov"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_loCloudTop, "Wx7_loCloudTop"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_loCloudBase, "Wx7_loCloudBase"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_turbIntensity, "Wx7_turbIntensity"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_turbTop, "Wx7_turbTop"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_turbBase, "Wx7_turbBase"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_cbCloudCov, "Wx7_cbCloudCov"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_cbCloudTop, "Wx7_cbCloudTop"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_cbCloudBase, "Wx7_cbCloudBase"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_microburstMode, "Wx7_microburstMode"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_microburstRandom, "Wx7_microburstRandom"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_microburstOutflow, "Wx7_microburstOutflow"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_inversionOn, "Wx7_inversionOn"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_inversionTop, "Wx7_inversionTop"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_inversionTmp, "Wx7_inversionTmp"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_arptWindVarEtc, "Wx7_arptWindVarEtc"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_arptWindGust, "Wx7_arptWindGust"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_visibMtrs, "Wx7_visibMtrs"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_precipLevel, "Wx7_precipLevel"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_surfaceTmp, "Wx7_surfaceTmp"s, Qcode::Qs335);
-		is_ExpQcodeInfo(Qcode::Wx7_QNH, "Wx7_QNH"s, Qcode::Qs335);
+		for (size_t zone_index = 0; zone_index < kWeatherZones.size(); ++zone_index) {
+			const auto& zone = kWeatherZones[zone_index];
+			const auto source = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qs328) + zone_index);
+			for (size_t field = 0; field < weather_fields.size(); ++field) {
+				const auto q = static_cast<Qcode>(gf_qcodeIndex(zone.first) + field);
+				is_ExpQcodeInfo(q, std::format("{}_{}", zone.prefix, weather_fields[field]), source);
+			}
+		}
 
 		is_ExpQcodeInfo(Qcode::OutFloValveL, "OutFloValveL"s, Qcode::Qs431);
 		is_ExpQcodeInfo(Qcode::OutFloValveR, "OutFloValveR"s, Qcode::Qs431);

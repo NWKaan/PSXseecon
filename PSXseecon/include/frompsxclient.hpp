@@ -65,22 +65,7 @@ namespace nwk {
 		bool Qs128_ = false;
 		bool Qs129_ = false;
     bool Qs321_ = false;
-		struct WeatherZone {
-			Qcode first;
-			Qcode last;
-		};
-		static constexpr std::array weatherZones{
-			WeatherZone{Qcode::WxB_hiCloudCov, Qcode::WxB_QNH},
-			WeatherZone{Qcode::Wx1_hiCloudCov, Qcode::Wx1_QNH},
-			WeatherZone{Qcode::Wx2_hiCloudCov, Qcode::Wx2_QNH},
-			WeatherZone{Qcode::Wx3_hiCloudCov, Qcode::Wx3_QNH},
-			WeatherZone{Qcode::Wx4_hiCloudCov, Qcode::Wx4_QNH},
-			WeatherZone{Qcode::Wx5_hiCloudCov, Qcode::Wx5_QNH},
-			WeatherZone{Qcode::Wx6_hiCloudCov, Qcode::Wx6_QNH},
-			WeatherZone{Qcode::Wx7_hiCloudCov, Qcode::Wx7_QNH}
-		};
-		static_assert(weatherZones.size() == gf_qcodeNumber(Qcode::Qs335, Qcode::Qs328) + 1);
-		std::array<bool, weatherZones.size()> weatherZoneRegistered_{};
+		std::array<bool, kWeatherZones.size()> weatherZoneRegistered_{};
 		bool Qs357_0_ = false;
 		bool Qs357_1_ = false;
 		bool Qs357_ = false;
