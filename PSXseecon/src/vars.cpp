@@ -27,8 +27,8 @@ namespace nwk {
 		return (value & contact_mask) != 0 && psxValue(supply) > 0;
 	}
 
-	static auto lampTestOrPoweredContact(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
-		return lampTestActive(value) || lightContactClosedAndPowered(value, contact_mask, supply);
+	static auto lampTestOrPoweredContact(int32_t value, int32_t normal_contact_mask, Qcode supply) -> bool {
+		return lampTestActive(value) || lightContactClosedAndPowered(value, normal_contact_mask, supply);
 	}
 
 	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
