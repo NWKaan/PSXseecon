@@ -2349,7 +2349,7 @@ namespace nwk {
   }
 
   auto XpdrFail::check() -> void {
-    checkAct(g_XpdrFail ? 1 : 0);
+    checkAct((g_TcasMDT || g_XpdrFail) ? 1 : 0);
   }
 
   auto XpdrFail::getType() const -> std::string {
