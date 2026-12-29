@@ -154,8 +154,12 @@ namespace nwk {
 		(*toPSXPtr_).writeToBuffer(QcodeValueData(qcode_, value));
 	}
 
-	auto ControlVar::controllingObjectError(Qcode q) -> void {
-		throw UserErrorException(100, "Controlling_object "s + gf_Qcode2Str(q) + " is not present"s);
+	auto ControlVar::getControllingCollection(Qcode q) -> std::shared_ptr<CollectionVar> {
+		auto collection = std::static_pointer_cast<CollectionVar>(varptrfie_(q));
+		if (!collection) {
+			throw UserErrorException(100, "Controlling_object "s + gf_Qcode2Str(q) + " is not present"s);
+		}
+		return collection;
 	}
 
 
@@ -1076,9 +1080,7 @@ namespace nwk {
 	}
 
 	auto CollRotSwitchTerminal::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+		collection_object_ = getControllingCollection(controlling_var_);
 		collection_object_->registerElement(element_number_);
 	}
 
@@ -1154,9 +1156,7 @@ namespace nwk {
 	}
 
 	auto CollInfiniteRotarySelector::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); collection_object_ == nullptr) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+		collection_object_ = getControllingCollection(controlling_var_);
 	}
 
 	auto CollInfiniteRotarySelector::act() -> void {
@@ -1186,9 +1186,7 @@ namespace nwk {
 	}
 
 	auto CollValueControlVar::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+		collection_object_ = getControllingCollection(controlling_var_);
 	}
 
 	auto CollValueControlVar::act() -> void {
@@ -1210,9 +1208,7 @@ namespace nwk {
 	}
 
 	auto CollContinuousValueControlVar::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+		collection_object_ = getControllingCollection(controlling_var_);
 	}
 
 	auto CollContinuousValueControlVar::act() -> void {
@@ -1233,9 +1229,7 @@ namespace nwk {
 	}
 
 	auto CollPotentiometer270ControlVar::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+		collection_object_ = getControllingCollection(controlling_var_);
 	}
 
 	auto CollPotentiometer270ControlVar::act() -> void {
@@ -1262,9 +1256,7 @@ namespace nwk {
 	}
 
 	auto CollMomActionSwitch::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+		collection_object_ = getControllingCollection(controlling_var_);
 	}
 
 	auto CollMomActionSwitch::act() -> void {

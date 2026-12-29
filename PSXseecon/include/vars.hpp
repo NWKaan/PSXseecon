@@ -92,6 +92,8 @@ namespace nwk {
 
 	auto gf_getDCVData() -> std::optional<DeltaColVal>;
 
+	class CollectionVar;
+
 	class ControlVar : public Var {
 	public:
 		~ControlVar() = default;
@@ -113,7 +115,7 @@ namespace nwk {
 
 	protected:
 		ControlVar(const Qcode q, std::string const& name);
-		static auto controllingObjectError(Qcode q) -> void;
+		static auto getControllingCollection(Qcode q) -> std::shared_ptr<CollectionVar>;
 		static const RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
 		static const std::shared_ptr<Client> toPSXPtr_;
 	};
