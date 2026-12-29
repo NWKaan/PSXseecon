@@ -31,8 +31,11 @@ namespace nwk {
 	}
 
 	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
-		const auto bulbs = (first_lit ? 1 : 0) | (second_lit ? 1 << 1 : 0);
-		return bulbs | (bulbs != 0 ? 1 << 2 : 0);
+		constexpr int32_t kFirstBulbMask{1 << 0};
+		constexpr int32_t kSecondBulbMask{1 << 1};
+		constexpr int32_t kAnyBulbLitMask{1 << 2};
+		const auto bulbs = (first_lit ? kFirstBulbMask : 0) | (second_lit ? kSecondBulbMask : 0);
+		return bulbs | (bulbs != 0 ? kAnyBulbLitMask : 0);
 	}
 
 	static auto singleBulbSwitchValue(int32_t value, Qcode supply) -> int32_t {
