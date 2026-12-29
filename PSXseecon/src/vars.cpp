@@ -1574,13 +1574,16 @@ namespace nwk {
 	}
 
 	auto IndicatorLightMcpIntegrated::check() -> void {
+		constexpr int32_t kAfdsLightContactMask{1 << 3};
+		constexpr int32_t kFirstBulbBrokenMask{1 << 1};
+		constexpr int32_t kSecondBulbBrokenMask{1 << 2};
 		const auto v = psxSourceValue();
 		const bool lamp_test = lampTestActive(v);
-		const bool contact_closed = (v & (1 << 3)) != 0;
+		const bool contact_closed = (v & kAfdsLightContactMask) != 0;
 		const bool first_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK4a) > 0);
 		const bool second_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK6b) > 0);
-		const auto light_bits = twoBulbLightBits(first_enabled && (v & (1 << 1)) == 0,
-			second_enabled && (v & (1 << 2)) == 0) << kFirstTwoBulbLightBit;
+		const auto light_bits = twoBulbLightBits(first_enabled && (v & kFirstBulbBrokenMask) == 0,
+			second_enabled && (v & kSecondBulbBrokenMask) == 0) << kFirstTwoBulbLightBit;
 		checkAct(v + light_bits);
 	}
 
