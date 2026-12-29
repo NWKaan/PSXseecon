@@ -378,7 +378,7 @@ namespace {
     const auto var{static_cast<uint32_t>(q)};
     if (q >= Qcode::Qs4 && q <= Qcode::Qs61) {
       if (varpool_[var]) {  // are we using this Circuit Breaker var?
-        g_str[var] = s;
+        g_str[var] = std::move(s);
         (*varpool_[var]).act();   // yes, let it re-send its value (representing our SIOC variable state), NOTE: tested upon use was already done
       }
     } else if (const bool isTextLine = q >= Qcode::Qs62 && q <= Qcode::Qs103;
@@ -386,23 +386,24 @@ namespace {
       if (!isTextLine && !*g_CfgLCDCdu) {
         return;
       }
-      g_str[var] = s;
-
       constexpr auto linesPerCdu = gf_qcodeNumber(Qcode::Qs76, Qcode::Qs62);
       const auto offset = gf_qcodeNumber(q, isTextLine ? Qcode::Qs62 : Qcode::Qs500);
       const auto& screen = *cduScreens[offset / linesPerCdu];
       if (*screen) {
+        g_str[var] = s;
         const auto line = offset % linesPerCdu;
         if (isTextLine) {
           g_gui.setCduTextLine(line, s);
         } else {
           g_gui.setCduColorLine(line, s);
         }
+      } else {
+        g_str[var] = std::move(s);
       }
     } else if (q >= Qcode::Qs137 && q <= Qcode::Qs320) {
       constexpr auto offset{static_cast<uint32_t>(Qcode::MfAilLockout) - static_cast<uint32_t>(Qcode::Qs137)};
       if (varpool_[static_cast<size_t>(var) + static_cast<size_t>(offset)]) {  // are we using this Malfunction var?
-        g_str[var] = s;
+        g_str[var] = std::move(s);
       }
     } else if (q >= Qcode::Qs328 && q <= Qcode::Qs335) {
       const auto zone = gf_qcodeNumber(q, Qcode::Qs328);
@@ -617,7 +618,7 @@ namespace {
       case Qcode::Qs115:
       case Qcode::Qs117:
         if (varpool_[var]) {  // are we using this var?
-          g_str[var] = s;
+          g_str[var] = std::move(s);
           (*varpool_[var]).act();   // yes, let it resent its value (representing our hardware state)
         }
         break;
