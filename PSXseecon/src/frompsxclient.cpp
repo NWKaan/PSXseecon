@@ -155,7 +155,7 @@ namespace {
       Qcode::R_AMActHFL, Qcode::R_AMActHFR
     });
 
-    decodeQs118Enabled_ = anyRegistered({Qcode::SquawkDispl, Qcode::XpdrFail, Qcode::Qi204});
+    decodeQs118Enabled_ = anyRegistered({Qcode::SquawkDispl, Qcode::XpdrFail});
 
     Qs121_ = anyRegistered({
       Qcode::PitchRad, Qcode::BankRad, Qcode::Altitude, Qcode::TrueHeading,
