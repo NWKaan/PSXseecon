@@ -1226,24 +1226,27 @@ namespace nwk {
 
 
 	auto OCKeyboard::act() -> void {
-		if (const auto index = static_cast<size_t>(val_); val_ > 0 && index < l_OCCdu_keys.size()) {
-			auto key{ l_OCCdu_keys.at(index) };
-			if (key >= 0 && key <= 68) {
-				if (60L == key) {
-					if (atc_sent_) {
-						sendToPSX(-1);
-						atc_sent_ = false;
-					} else {
-						sendToPSX(key);
-						atc_sent_ = true;
-					}
-				} else {
-					sendToPSX(key);
-					if (39 == key) {
-						gf_sendCDUClearDelayed(qcode_);
-					}
-				}
-			}
+		const auto index = static_cast<std::size_t>(val_);
+		if (val_ <= 0 || index >= l_OCCdu_keys.size()) {
+			return;
+		}
+		const auto keyCode = l_OCCdu_keys.at(index);
+		if (keyCode > 68) {
+			return;
+		}
+
+		constexpr int32_t kAtcKey{60};
+		constexpr int32_t kClrKey{39};
+		const auto key = static_cast<int32_t>(keyCode);
+		if (key == kAtcKey) {
+			sendToPSX(atc_sent_ ? -1 : key);
+			atc_sent_ = !atc_sent_;
+			return;
+		}
+
+		sendToPSX(key);
+		if (key == kClrKey) {
+			gf_sendCDUClearDelayed(qcode_);
 		}
 	}
 
