@@ -648,54 +648,35 @@ namespace nwk {
 
 
 
-	Qs120Var::Qs120Var(const Qcode q, std::string const& name, const uint32_t num_elements)
+	QsControlCollectionVar::QsControlCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements)
 		:
-		QsECONCollectionVar(q, name, num_elements) {
+		QsECONCollectionVar(q, name, num_elements),
+		registeredElements_(num_elements, false) {
 	}
 
-
-	auto Qs120Var::act() -> void {
-		if (!g_Qs120UnregisteredValuesReady) {
-			return;
-		}
-		// for the items not in use, take the PSX value (because they might be controlled via USB and not via the Network
-		if (g_ElevatorStick != gkNotUsedControl) {
-			elements_.at(0) = g_ElevatorStick;
-		}
-		if (g_AileronControlW != gkNotUsedControl) {
-			elements_.at(1) = g_AileronControlW;
-		}
-		if (g_RudderPedals != gkNotUsedControl) {
-			elements_.at(2) = g_RudderPedals;
-		}
-		QsECONCollectionVar::act();
+	auto QsControlCollectionVar::registerElement(const uint32_t element_number) -> void {
+		registeredElements_.at(element_number) = true;
 	}
 
-
-
-
-
-
-
-
-	Qs357Var::Qs357Var(const Qcode q, std::string const& name, const uint32_t num_elements)
-		:
-		QsECONCollectionVar(q, name, num_elements) {
+	auto QsControlCollectionVar::applyPsxRow(std::span<const int32_t> values) -> void {
+		if (values.size() != elements_.size()) {
+			throw std::invalid_argument("Unexpected PSX control row size");
+		}
+		// Unregistered controls can still be operated in PSX, for example via USB.
+		for (std::size_t position = 0; position < values.size(); ++position) {
+			if (!registeredElements_[position]) {
+				elements_[position] = values[position];
+			}
+		}
+		psxRowReceived_ = true;
+		act();
 	}
 
-
-	auto Qs357Var::act() -> void {
-		if (!g_Qs357UnregisteredValuesReady) {
-			return;
+	auto QsControlCollectionVar::act() -> void {
+		// A partially registered collection needs the first PSX row before it can send.
+		if (psxRowReceived_ || std::ranges::all_of(registeredElements_, std::identity{})) {
+			QsECONCollectionVar::act();
 		}
-		// for the items not in use, take the PSX value (because they might be controlled via USB and not via the Network
-		if (g_ToeBrakeLeft != gkNotUsedControl) {
-			elements_.at(0) = g_ToeBrakeLeft;
-		}
-		if (g_ToeBrakeRight != gkNotUsedControl) {
-			elements_.at(1) = g_ToeBrakeRight;
-		}
-		QsECONCollectionVar::act();
 	}
 
 
@@ -1224,6 +1205,7 @@ namespace nwk {
 
 	auto CollContinuousValueControlVar::preInitialise() -> void {
 		collection_object_ = getControllingCollection(controlling_var_);
+		collection_object_->registerElement(element_number_);
 	}
 
 	auto CollContinuousValueControlVar::act() -> void {

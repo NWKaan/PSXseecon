@@ -9,6 +9,7 @@
 //
 
 #include "stdafx.hpp"
+#include <span>
 
 namespace nwk {
 	class Var {
@@ -306,20 +307,18 @@ namespace nwk {
 		auto act() -> void override;
 	};
 
-	class Qs120Var final : public QsECONCollectionVar {
+	class QsControlCollectionVar final : public QsECONCollectionVar {
 	public:
-		Qs120Var(const Qcode q, std::string const& name, const uint32_t num_elements);
-		~Qs120Var() = default;
+		QsControlCollectionVar(Qcode q, std::string const& name, uint32_t num_elements);
+		~QsControlCollectionVar() = default;
 
+		auto registerElement(uint32_t element_number) -> void override;
+		auto applyPsxRow(std::span<const int32_t> values) -> void;
 		auto act() -> void override;
-	};
 
-	class Qs357Var final : public QsECONCollectionVar {
-	public:
-		Qs357Var(const Qcode q, std::string const& name, const uint32_t num_elements);
-		~Qs357Var() = default;
-
-		auto act() -> void override;
+	private:
+		std::vector<bool> registeredElements_;
+		bool psxRowReceived_ = false;
 	};
 
 	class QsCBLineVar final : public CollectionVar {

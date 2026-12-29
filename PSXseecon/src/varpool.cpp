@@ -317,12 +317,8 @@ namespace nwk {
 			storeVarPtr(std::make_shared<QsECONCollectionVar>(q, name, num_elements));
 		}
 
-		auto cs_Qs120Var(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-			storeVarPtr(std::make_shared<Qs120Var>(q, name, num_elements));
-		}
-
-		auto cs_Qs357Var(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-			storeVarPtr(std::make_shared<Qs357Var>(q, name, num_elements));
+		auto cs_QsControlCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+			storeVarPtr(std::make_shared<QsControlCollectionVar>(q, name, num_elements));
 		}
 
 		auto cs_QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
@@ -2006,9 +2002,9 @@ namespace nwk {
 
 		cs_QsECONCollectionVar(Qcode::Qs117, "TcasPanSel"s, 4);
 
-		cs_Qs120Var(Qcode::Qs120, "FltControls"s, 3);
+		cs_QsControlCollectionVar(Qcode::Qs120, "FltControls"s, 3);
 
-		cs_Qs357Var(Qcode::Qs357, "Brakes"s, 2);
+		cs_QsControlCollectionVar(Qcode::Qs357, "Brakes"s, 2);
 
 		cs_QsECONCollectionVar(Qcode::Qs436, "Tla"s, 4);
 	}

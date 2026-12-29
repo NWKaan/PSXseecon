@@ -53,10 +53,6 @@ namespace nwk {
 		bool Qs107_ = false;
 		bool Qs108_ = false;
 		bool Qs118_ = false;
-		bool Qs120_0_ = false;
-		bool Qs120_1_ = false;
-		bool Qs120_2_ = false;
-		bool Qs120_ = false;
 		bool Qs121_ = false;
 		bool Qs124_ = false;
 		bool Qs125_ = false;
@@ -66,9 +62,6 @@ namespace nwk {
 		bool Qs129_ = false;
     bool Qs321_ = false;
 		std::array<bool, kWeatherZones.size()> weatherZoneRegistered_{};
-		bool Qs357_0_ = false;
-		bool Qs357_1_ = false;
-		bool Qs357_ = false;
 		bool Qs428_ = false;
 		bool Qs429_ = false;
 		bool Qs431_ = false;
@@ -120,15 +113,5 @@ namespace nwk {
   inline constinit bool g_gearUp{ false };
   inline constinit std::array<bool, 3> g_amL{ false, false, false };  // Left, Center, Right
   inline constinit std::array<bool, 3> g_amR{ false, false, false };  // ,,
-
-	inline constexpr int32_t gkNotUsedControl = 3'737;
-
-  inline constinit bool g_Qs120UnregisteredValuesReady{ false };
-  inline constinit int32_t g_ElevatorStick{ gkNotUsedControl };
-  inline constinit int32_t g_AileronControlW{ gkNotUsedControl };
-  inline constinit int32_t g_RudderPedals{ gkNotUsedControl };
-  inline constinit bool g_Qs357UnregisteredValuesReady{ false };
-  inline constinit int32_t g_ToeBrakeLeft{ gkNotUsedControl };
-  inline constinit int32_t g_ToeBrakeRight{ gkNotUsedControl };
 
 }  // namespace nwk

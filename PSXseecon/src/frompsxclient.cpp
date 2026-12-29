@@ -157,12 +157,6 @@ namespace {
 
     Qs118_ = anyRegistered({Qcode::SquawkDispl, Qcode::XpdrFail, Qcode::Qi204});
 
-    Qs120_0_ = isRegistered(Qcode::ElevatorStick);
-    Qs120_1_ = isRegistered(Qcode::AileronControlW);
-    Qs120_2_ = isRegistered(Qcode::RudderPedals);
-    Qs120_ = (Qs120_0_ || Qs120_1_ || Qs120_2_);
-    g_Qs120UnregisteredValuesReady = Qs120_0_ && Qs120_1_ && Qs120_2_;
-
     Qs121_ = anyRegistered({
       Qcode::PitchRad, Qcode::BankRad, Qcode::Altitude, Qcode::TrueHeading,
       Qcode::TAS, Qcode::Latitude, Qcode::Longitude
@@ -180,11 +174,6 @@ namespace {
       const auto& zone = kWeatherZones[i];
       weatherZoneRegistered_[i] = anyRegisteredInRange(zone.first, zone.last);
     }
-
-    Qs357_0_ = isRegistered(Qcode::ToeBrakeLeft);
-    Qs357_1_ = isRegistered(Qcode::ToeBrakeRight);
-    Qs357_ = Qs357_0_ || Qs357_1_;
-    g_Qs357UnregisteredValuesReady = Qs357_0_ && Qs357_1_;
 
     Qs428_ = anyRegistered({Qcode::BldAirDuctL, Qcode::BldAirDuctC, Qcode::BldAirDuctR});
     Qs429_ = anyRegistered({
@@ -246,8 +235,8 @@ namespace {
     ToeBrakeLeftVirtual_ = isRegistered(Qcode::ToeBrakeLeftVirtual);
     ToeBrakeRightVirtual_ = isRegistered(Qcode::ToeBrakeRightVirtual);
 
-    Qs120T_ = Qs120_ || AileronsVirtual_ || ElevatorVirtual_ || RudderVirtual_;
-    Qs357T_ = Qs357_ || ToeBrakeLeftVirtual_ || ToeBrakeRightVirtual_;
+    Qs120T_ = isRegistered(Qcode::Qs120) || AileronsVirtual_ || ElevatorVirtual_ || RudderVirtual_;
+    Qs357T_ = isRegistered(Qcode::Qs357) || ToeBrakeLeftVirtual_ || ToeBrakeRightVirtual_;
 
     demandCodes_.clear();
     for (auto q : {Qcode::Qi211, Qcode::Qi214, Qcode::Qi271, Qcode::Qi273, Qcode::Qi274}) {
@@ -802,12 +791,9 @@ namespace {
   }
 
   auto FromPSXClient::decodeQs120(std::string const& s) -> void {
-    // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
-    // This is needed if not available items are controlled via USB devices instead of via TCP network.
     const auto fields = splitQsFields(s);
-    const auto ele{str2int32(fields.at(0))};
-    const auto ail{str2int32(fields.at(1))};
-    const auto rud{str2int32(fields.at(2))};
+    const std::array values{str2int32(fields.at(0)), str2int32(fields.at(1)), str2int32(fields.at(2))};
+    const auto& [ele, ail, rud] = values;
     if (ElevatorVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ElevatorVirtual)]).setValue(ele);
     }
@@ -817,18 +803,8 @@ namespace {
     if (RudderVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::RudderVirtual)]).setValue(rud);
     }
-    if (Qs120_) {
-      if (!Qs120_0_) {
-        g_ElevatorStick = ele;
-      }
-      if (!Qs120_1_) {
-        g_AileronControlW = ail;
-      }
-      if (!Qs120_2_) {
-        g_RudderPedals = rud;
-      }
-      g_Qs120UnregisteredValuesReady = true;
-      (*varpool_[static_cast<uint32_t>(Qcode::Qs120)]).act();
+    if (const auto& collection = varpool_[gf_qcodeIndex(Qcode::Qs120)]) {
+      static_cast<QsControlCollectionVar&>(*collection).applyPsxRow(values);
     }
   }
 
@@ -871,26 +847,17 @@ namespace {
   }
 
   auto FromPSXClient::decodeQs357(std::string const& s) -> void {
-    // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
-    // This is needed if not available items are controlled via USB devices instead of via TCP network.
     const auto fields = splitQsFields(s);
-    const auto rl{str2int32(fields.at(0))};
-    const auto rr{str2int32(fields.at(1))};
+    const std::array values{str2int32(fields.at(0)), str2int32(fields.at(1))};
+    const auto& [rl, rr] = values;
     if (ToeBrakeLeftVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ToeBrakeLeftVirtual)]).setValue(rl);
     }
     if (ToeBrakeRightVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ToeBrakeRightVirtual)]).setValue(rr);
     }
-    if (Qs357_) {
-      if (!Qs357_0_) {
-        g_ToeBrakeLeft = rl;
-      }
-      if (!Qs357_1_) {
-        g_ToeBrakeRight = rr;
-      }
-      g_Qs357UnregisteredValuesReady = true;
-      (*varpool_[static_cast<uint32_t>(Qcode::Qs357)]).act();
+    if (const auto& collection = varpool_[gf_qcodeIndex(Qcode::Qs357)]) {
+      static_cast<QsControlCollectionVar&>(*collection).applyPsxRow(values);
     }
   }
 
