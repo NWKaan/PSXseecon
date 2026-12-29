@@ -27,10 +27,17 @@ namespace nwk {
 			}
 		}
 
+		auto setBackgroundMode(int mode) noexcept -> void {
+			if (mode != backgroundMode_ && SetBkMode(dc_, mode) != 0) {
+				backgroundMode_ = mode;
+			}
+		}
+
 	private:
 		const HDC dc_;
 		COLORREF textColor_{ CLR_INVALID };
 		COLORREF backgroundColor_{ CLR_INVALID };
+		int backgroundMode_{ 0 };
 	};
 
 	Gui::Gui()
@@ -63,7 +70,7 @@ namespace nwk {
 		if (cduActive_) {
 			CduDrawState state(hdc);
 			state.setBackgroundColor(kColBlack);
-			SetBkMode(hdc_, OPAQUE);
+			state.setBackgroundMode(OPAQUE);
 			state.setTextColor(cdu_green_);
 			const auto restoreBackground = gsl::finally([&] { state.setBackgroundColor(kColBlack); });
 			fonttype_ = -1;
@@ -154,11 +161,11 @@ namespace nwk {
 			}
 			state.setBackgroundColor(color == 'y' ? lcd_cdu_gray_ : kColBlack);
 		}
-		SetBkMode(hdc_, OPAQUE);
+		state.setBackgroundMode(OPAQUE);
 		TextOutW(hdc_, x, y, &glyph, 1);
 		if (*g_CfgCduBold) {
 			// emulate BOLD by re-printing to the right and up:
-			SetBkMode(hdc_, (c == ' ') ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
+			state.setBackgroundMode((c == ' ') ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
 			TextOutW(hdc_, x + 1, y, &glyph, 1);
 			TextOutW(hdc_, x, y + 1, &glyph, 1);
 		}
