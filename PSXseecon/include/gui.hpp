@@ -40,16 +40,17 @@ namespace nwk {
 		static constexpr uint32_t kWriteScreen{ 99U };
 		const std::string kBlankCduLine = std::string(kCDUNumScreenChars, ' ') + std::string(kCDUNumScreenChars, '+');
 
+		class CduDrawState;
 		auto writePSX() -> void;
 		auto selectFont(const bool big) noexcept -> void;  // true = big, false = small
-		auto myTextOutCh(const int32_t x, CONST int32_t y, const char c, const char color) -> void;
-		auto writeCduLine(const uint32_t i) -> void;
-		auto writeCduScreen() -> void;
+		auto myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void;
+		auto writeCduLine(CduDrawState& state, const uint32_t i) -> void;
+		auto writeCduScreen(CduDrawState& state) -> void;
 		auto composeCduScreenLine(std::string l, const int32_t i) -> std::string;
 		static auto composeCduColorLine(std::string l) -> std::string;
 		auto upgrade() -> bool;
 		auto upgrade2() -> void;
-		auto updateScreen() -> void;
+		auto updateScreen(CduDrawState& state) -> void;
 		auto writePort(const int32_t x, const int32_t y) const -> void;
 		RECT r_cdu_;
 		uint32_t numofvars_{ 0 };

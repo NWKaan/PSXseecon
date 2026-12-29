@@ -11,6 +11,21 @@
 namespace nwk {
 	using namespace std::literals;
 
+	class Gui::CduDrawState {
+	public:
+		explicit CduDrawState(HDC dc) noexcept : dc_{dc} {}
+
+		auto setTextColor(COLORREF color) noexcept -> void {
+			if (color != textColor_ && SetTextColor(dc_, color) != CLR_INVALID) {
+				textColor_ = color;
+			}
+		}
+
+	private:
+		const HDC dc_;
+		COLORREF textColor_{ CLR_INVALID };
+	};
+
 	Gui::Gui()
 		:
 		GuiBase(720, 2, 3, 0),
@@ -39,11 +54,12 @@ namespace nwk {
 
 		hdc_ = hdc;
 		if (cduActive_) {
+			CduDrawState state(hdc);
 			SetBkColor(hdc_, kColBlack);
 			SetBkMode(hdc_, OPAQUE);
-			SetTextColor(hdc_, cdu_green_);
+			state.setTextColor(cdu_green_);
 			fonttype_ = -1;
-			updateScreen();
+			updateScreen(state);
 		} else {
 			prePaintWindow(hdc);
 
@@ -87,7 +103,7 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::myTextOutCh(const int32_t x, CONST int32_t y, const char c, const char color) -> void {
+	auto Gui::myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void {
 		const auto byte = static_cast<unsigned char>(c);
 		if (byte > 0x7f) {
 			g_log.line(std::string_view{&c, 1});
@@ -127,7 +143,7 @@ namespace nwk {
 					default:
 						break;
 				}
-				SetTextColor(hdc_, RGB);
+				state.setTextColor(RGB);
 			}
 			if (color == 'y') {
 				SetBkColor(hdc_, lcd_cdu_gray_);
@@ -269,7 +285,7 @@ namespace nwk {
 
 	// the next two functions work on updating_ protected by mutex2
 
-	auto Gui::updateScreen() -> void {
+	auto Gui::updateScreen(CduDrawState& state) -> void {
 		const std::lock_guard mut(mutex2_);
 		if (updating_.empty()) {  // caused by windows paint message window due to resizing/repositioning, and some more ...?
 			if (blanked_) {
@@ -281,7 +297,7 @@ namespace nwk {
 #ifdef TRACE_CDU
 				g_log.line("Paint WriteCduScreen");
 #endif
-				writeCduScreen();
+				writeCduScreen(state);
 			}
 		} else {
 			for (auto& cduline : updating_) {
@@ -294,7 +310,7 @@ namespace nwk {
 					g_log.line("WriteCduScreen");
 #endif
 					blanked_ = false;
-					writeCduScreen();
+					writeCduScreen(state);
 				} else if (blanked_) {
 					// fill while blanked
 					fill(cduline);
@@ -304,7 +320,7 @@ namespace nwk {
 					if (*g_CfgLCDCdu) {
 						cdu_screen_color_.at(i).clear();
 					}
-					writeCduLine(i);
+					writeCduLine(state, i);
 					fill(cduline);
 #ifdef TRACE_CDU
 					const bool isTextUpdate = cduline.num < kCDULines;
@@ -312,7 +328,7 @@ namespace nwk {
 					const auto& color = isTextUpdate ? cduline.color : cdu_screen_color_.at(i);
 					g_log.line(std::format("WriteCduLINE {}={}, colors:{}", cduline.num, text, color));
 #endif
-					writeCduLine(i);
+					writeCduLine(state, i);
 				}
 			}
 			updating_.clear();
@@ -387,7 +403,7 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::writeCduLine(const uint32_t i) -> void {
+	auto Gui::writeCduLine(CduDrawState& state, const uint32_t i) -> void {
 		static const auto kCharWidth{ *g_CfgCduScreenWidth / static_cast<int32_t>(kCDUNumScreenChars) };
 		const auto& l{ cdu_screen_line_.at(i) };
 		const auto& lc{ cdu_screen_color_.at(i) };
@@ -398,17 +414,17 @@ namespace nwk {
 			const char cc{ lc.empty() ? 'w' : lc.at(ii) };
 			const auto font{ ('+' == l.at(static_cast<size_t>(ii) + static_cast<size_t>(kCDUNumScreenChars))) };
 			selectFont(font);
-			myTextOutCh(x, verticalpos + (!font ? *g_CfgSmallFontYOffset : 0), c, cc);
+			myTextOutCh(state, x, verticalpos + (!font ? *g_CfgSmallFontYOffset : 0), c, cc);
 			x += kCharWidth;
 		}
 	}
 
-	auto Gui::writeCduScreen() -> void {
+	auto Gui::writeCduScreen(CduDrawState& state) -> void {
 		for (auto i{ 0U }; i < kCDULines; i++) {
 #ifdef TRACE_CDU
 			g_log.line("WriteCduScreen line " + std::format("{}", i) + cdu_screen_line_.at(i) + ", colors: "s + cdu_screen_color_.at(i));
 #endif
-			writeCduLine(i);
+			writeCduLine(state, i);
 		}
 	}
 
