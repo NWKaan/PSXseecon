@@ -2333,11 +2333,15 @@ namespace nwk {
 		const bool is_lcd = psxValue(Qcode::Qi12) == 1;
 		const auto lcd_mode = psxValue(Qcode::Qi36);
 		const bool lcd_segment_test_active = is_lcd && lcd_mode == kLcdSegmentTestMode;
-		if (lcd_segment_test_active || (is_lcd && lcd_mode == kLcdBlankMode) ||
+		const bool lcd_blanked = is_lcd && lcd_mode == kLcdBlankMode;
+		if (lcd_segment_test_active || lcd_blanked ||
 			(qcode_ == Qcode::Qi34 && (psxValue(Qcode::Qh69) & kVsEngagedMask) == 0)) {
 			checkAct(lcd_segment_test_active ? test_pattern_ : blank_pattern_);
 			last_value_.reset();
-		} else if (const auto value = psxValueForOwnCode(); last_value_ != value) {
+			return;
+		}
+
+		if (const auto value = psxValueForOwnCode(); last_value_ != value) {
 			last_value_ = value;
 			showValue(value);
 		}
