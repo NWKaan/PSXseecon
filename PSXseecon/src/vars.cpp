@@ -1366,16 +1366,19 @@ namespace nwk {
 			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
 			v += kAllRcpLightsMask;
 		} else if (psxValue(volt_) > 0) {
+			constexpr int32_t kHfLeftContactMask{1 << 3};
+			constexpr int32_t kHfRightContactMask{1 << 5};
+			constexpr int32_t kAmLampMask{1 << 20};
 			// Input bit 4 has no lamp output, so bits 5 and 6 shift one place less.
 			const auto vhf_and_hf_left = (v & 0b1111) << 14;
 			const auto hf_right_and_otl = (v & (0b11 << 5)) << 13;
-			const bool hf_left = (v & (1 << 3)) != 0;
-			const bool hf_right = (v & (1 << 5)) != 0;
+			const bool hf_left_contact_closed = (v & kHfLeftContactMask) != 0;
+			const bool hf_right_contact_closed = (v & kHfRightContactMask) != 0;
 			v += vhf_and_hf_left | hf_right_and_otl;
 			const auto panel_index = gf_qcodeNumber(qcode_, Qcode::Qi92);
-			if ((hf_left && g_RcpHfLeftAmActive.at(panel_index)) ||
-				(hf_right && g_RcpHfRightAmActive.at(panel_index))) {
-				v += (1 << 20);
+			if ((hf_left_contact_closed && g_RcpHfLeftAmActive.at(panel_index)) ||
+				(hf_right_contact_closed && g_RcpHfRightAmActive.at(panel_index))) {
+				v += kAmLampMask;
 			}
 		}
 		checkAct(v);
