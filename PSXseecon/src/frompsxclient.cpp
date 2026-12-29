@@ -783,10 +783,12 @@ namespace {
     g_TcasPass = displayStatus == 'P';
     g_XpdrFail = displayStatus == 'E';
 
-    const auto displayField = std::string_view{s}.substr(4, 4);
-    const auto digits = displayField.substr(0, displayField.find('_'));
-    g_TcasNumDigits = static_cast<int32_t>(digits.size());
-    const auto squawk = digits.empty() ? -1 : str2int32(digits);
+    constexpr size_t kDisplayedSquawkOffset{4};
+    constexpr size_t kDisplayedSquawkWidth{4};
+    const auto displayedSquawkField = std::string_view{s}.substr(kDisplayedSquawkOffset, kDisplayedSquawkWidth);
+    const auto enteredDigits = displayedSquawkField.substr(0, displayedSquawkField.find('_'));
+    g_TcasNumDigits = static_cast<int32_t>(enteredDigits.size());
+    const auto squawk = enteredDigits.empty() ? -1 : str2int32(enteredDigits);
     writeToBuffer({Qcode::SquawkDispl, squawk});
   }
 
