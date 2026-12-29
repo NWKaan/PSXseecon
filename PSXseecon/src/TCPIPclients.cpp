@@ -163,9 +163,11 @@ namespace nwk {
 	}
 
 	auto ToTCPIPClient::flushPendingSendLocked() const -> void {
-		while (!pending_send_.empty()) {
-			const auto length = static_cast<int>(std::min<size_t>(pending_send_.size(), INT_MAX));
-			const auto num_sent = send(socket_, pending_send_.data(), length, 0);
+		size_t consumed = 0;
+		const auto discardConsumed = gsl::finally([&] { pending_send_.erase(0, consumed); });
+		while (consumed < pending_send_.size()) {
+			const auto length = static_cast<int>(std::min<size_t>(pending_send_.size() - consumed, INT_MAX));
+			const auto num_sent = send(socket_, pending_send_.data() + consumed, length, 0);
 			if (num_sent == SOCKET_ERROR) {
 				const auto error = WSAGetLastError();
 				if (error == WSAEWOULDBLOCK) {
@@ -178,6 +180,7 @@ namespace nwk {
 				return;
 			}
 			const auto sent = static_cast<size_t>(num_sent);
+			consumed += sent;
 			// Count through the recorded batch, even when later messages are still pending.
 			if (tracked_send_bytes_ != 0) {
 				tracked_send_bytes_ -= (std::min)(tracked_send_bytes_, sent);
@@ -186,7 +189,6 @@ namespace nwk {
 					send_progress_.notify_all();
 				}
 			}
-			pending_send_.erase(0, sent);
 		}
 	}
 
