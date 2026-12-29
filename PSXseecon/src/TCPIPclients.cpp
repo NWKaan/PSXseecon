@@ -22,29 +22,38 @@ namespace nwk {
 	}
 
 	auto Client::writeToBuffer(QcodeValueData e) -> void {
-		const std::lock_guard lck(mutex_);
+		const std::lock_guard queueLock(queue_mutex_);
 		queue_.push_back(e);
 	}
 
 	auto Client::hasBufferedUpdates() -> bool {
-		const std::lock_guard lck(mutex_);
-		return !queue_.empty();
+		const std::lock_guard flushLock(flush_mutex_);
+		const std::lock_guard queueLock(queue_mutex_);
+		return !flush_queue_.empty() || !queue_.empty();
 	}
 
 	auto Client::hasBufferedUpdate(Qcode q) -> bool {
-		const std::lock_guard lck(mutex_);
-		return std::ranges::find(queue_, q, &QcodeValueData::qcode) != queue_.end();
+		const std::lock_guard flushLock(flush_mutex_);
+		const std::lock_guard queueLock(queue_mutex_);
+		return std::ranges::find(flush_queue_, q, &QcodeValueData::qcode) != flush_queue_.end()
+			|| std::ranges::find(queue_, q, &QcodeValueData::qcode) != queue_.end();
 	}
 
 	auto Client::flushBuffer() -> void {
-		const std::lock_guard lck(mutex_);
-		if (!queue_.empty()) {
-			while (!queue_.empty()) {
-				flushElement(queue_.front());
-				queue_.pop_front();
-			}
-			endOfFlush(); 
+		const std::lock_guard flushLock(flush_mutex_);
+		if (flush_queue_.empty()) {
+			const std::lock_guard queueLock(queue_mutex_);
+			flush_queue_.swap(queue_);
 		}
+		if (flush_queue_.empty()) {
+			return;
+		}
+		// If processing throws, the remaining batch stays ahead of new arrivals.
+		while (!flush_queue_.empty()) {
+			flushElement(flush_queue_.front());
+			flush_queue_.pop_front();
+		}
+		endOfFlush();
 	}
 
 	auto Client::endOfFlush() -> void {

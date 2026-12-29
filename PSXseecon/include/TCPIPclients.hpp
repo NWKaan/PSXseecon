@@ -38,7 +38,7 @@ namespace nwk {
     auto writeToBuffer(QcodeValueData e) -> void;
     [[nodiscard]] auto hasBufferedUpdates() -> bool;
     [[nodiscard]] auto hasBufferedUpdate(Qcode q) -> bool;
-    auto flushBuffer() -> void;  // empty the buffer by calling flushElement (of the subclass) for each Value.
+    auto flushBuffer() -> void;  // process one batch by calling flushElement for each value.
 
   protected:
     explicit Client(std::string clientName);  // Client cannot be instantiated, only subclasses...
@@ -53,7 +53,9 @@ namespace nwk {
 
   private:
     std::deque<QcodeValueData> queue_;
-    std::mutex mutex_;
+    std::mutex queue_mutex_;
+    std::deque<QcodeValueData> flush_queue_;
+    std::mutex flush_mutex_;
   };
 
 
