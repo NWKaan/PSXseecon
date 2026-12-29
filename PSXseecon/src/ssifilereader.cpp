@@ -7,6 +7,8 @@
 //
 #include "stdafx.hpp"
 
+#include <share.h>
+
 namespace nwk {
 	constexpr auto k_r_grabaRecordSize = 400U;
 
@@ -100,45 +102,30 @@ namespace nwk {
 #endif
 	}
 
-	SsiFileReader::~SsiFileReader() {
-		closeFile();
-	}
-
 	auto SsiFileReader::openFile(std::filesystem::path const& ssi_file) noexcept -> bool {
-		auto b{ false };
-		try {
-			file_.open(ssi_file.string().c_str(), std::ios_base::in | std::ios_base::binary);
-			b = file_.is_open();
-			if (!b) {
-				file_.clear();
-			}
-		} catch (...) {
-			gf_logUnexpectedAndUnhandledException(__func__);
+		if (!file_) {
+			file_.reset(_wfsopen(ssi_file.c_str(), L"rb", _SH_DENYNO));
 		}
-		return b;
+		return static_cast<bool>(file_);
 	}
 
 	auto SsiFileReader::closeFile() noexcept -> void {
-		try {
-			if (file_.is_open()) {
-				file_.close();
-			}
-		} catch (...) {
-			gf_logUnexpectedAndUnhandledException(__func__);
-		}
-	};
+		file_.reset();
+	}
 
 	auto SsiFileReader::collectStaticVarNumbers() -> void {
 		static_vars_.clear();
-		file_.clear();
-		if (!file_.seekg(0, std::ios::beg)) {
+		auto* const file = file_.get();
+		if (file == nullptr || std::fseek(file, 0, SEEK_SET) != 0) {
 			throw UserErrorException(20, "Cannot read SSI file");
 		}
+		std::clearerr(file);
 
 		QcodeSet staticVars;
 		int32_t previousvar{ 99'999 };
 		r_graba record;
-		while (file_.read(reinterpret_cast<char*>(&record), static_cast<std::streamsize>(k_r_grabaRecordSize))) {
+		std::size_t bytesRead;
+		while ((bytesRead = std::fread(&record, 1, k_r_grabaRecordSize, file)) == k_r_grabaRecordSize) {
 			if (const auto var = record.v.nvar; var < 0 && var != previousvar) {
 				previousvar = var;
 				const auto usvar{ static_cast<uint32_t>(-static_cast<int64_t>(var)) }; // static var numbers are negative!
@@ -148,10 +135,10 @@ namespace nwk {
 			}
 		}
 
-		if (file_.bad() || !file_.eof()) {
+		if (std::ferror(file) || !std::feof(file)) {
 			throw UserErrorException(20, "Cannot read SSI file");
 		}
-		if (const auto bytesRead = file_.gcount(); bytesRead != 0) {
+		if (bytesRead != 0) {
 			throw UserErrorException(20, std::format("Incomplete SSI record ({} of {} bytes)", bytesRead, k_r_grabaRecordSize));
 		}
 		static_vars_ = std::move(staticVars);

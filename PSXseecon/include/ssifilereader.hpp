@@ -8,6 +8,9 @@
 // www.lekseecon.nl
 //
 
+#include <cstdio>
+#include <memory>
+
 namespace nwk {
 	//
 	// SsiFileReader 
@@ -20,7 +23,7 @@ namespace nwk {
 	public:
 		SsiFileReader(const Qcode static_var_from, const Qcode static_var_to);
 		// detects static vars in the file in this range (inclusive)
-		virtual ~SsiFileReader();
+		virtual ~SsiFileReader() = default;
 		SsiFileReader() = delete;
 		SsiFileReader(const SsiFileReader& v) = delete;
 		auto operator=(const SsiFileReader& v) -> SsiFileReader& = delete;
@@ -34,7 +37,7 @@ namespace nwk {
 		QcodeSet static_vars_;
 
 	private:
-		std::ifstream file_;
+		std::unique_ptr<std::FILE, decltype(&std::fclose)> file_{ nullptr, &std::fclose };
 		const Qcode static_var_from_;
 		const Qcode static_var_to_;
 	};
