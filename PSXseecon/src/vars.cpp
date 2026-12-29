@@ -1458,13 +1458,14 @@ namespace nwk {
 	}
 
 	auto CduIndicatorLights::check() -> void {
-		constexpr int32_t kContactMask{ 0b1'1111 };
-		constexpr int32_t kLightShift{ 14 };
+		constexpr int32_t kCduLightContactMask{ 0b1'1111 };
+		constexpr int kCduContactToSiocShift{ 14 };
+		constexpr int32_t kCduLampTestPattern{ kCduLightContactMask << kCduContactToSiocShift };
 		auto v = psxValueForOwnCode();
 		if (mdtLampTestActive(v)) {
-			v = kContactMask << kLightShift;
+			v = kCduLampTestPattern;
 		} else if (psxValue(volt_) > 0) {
-			v += (v & kContactMask) << kLightShift;
+			v += (v & kCduLightContactMask) << kCduContactToSiocShift;
 		}
 		checkAct(v);
 	}
