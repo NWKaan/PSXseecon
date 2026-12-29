@@ -17,6 +17,7 @@
 #define MSG_IOCP_WINSOCK                (WM_APP+2)
 #define MSG_PSX_WINSOCK                 (WM_APP+3)
 #define MSG_EXIT                        (WM_APP+4)
+#define MSG_STARTUP_FINISHED            (WM_APP+5)
 
 // info for resource building, can therefor not be replaced by const strings ...
 

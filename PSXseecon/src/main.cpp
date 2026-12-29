@@ -41,6 +41,11 @@ namespace nwk {
     constinit ExitPhase l_exitPhase{ ExitPhase::WaitingForWorkers };
     constinit std::atomic<bool> l_startupFinished{ false };
     constinit std::atomic<bool> l_mainLoopFinished{ false };
+    struct StartupResult {
+      SiocParametersPtr parameters;
+      std::exception_ptr error;
+    };
+    StartupResult l_startupResult;
     std::jthread l_startupThread;
     std::jthread l_mainLoopThread;
 
@@ -80,10 +85,10 @@ namespace nwk {
       }
     }
 
-    auto lf_workerFinished(std::string_view name, std::atomic<bool>& finished) noexcept -> void {
+    auto lf_workerFinished(std::string_view name, std::atomic<bool>& finished, UINT message) noexcept -> void {
       gf_threadFinished(name);
       finished.store(true);
-      gf_postWindowsMessage(MSG_EXIT);
+      gf_postWindowsMessage(message);
     }
 
     auto lf_waitForStop(std::stop_token stop, std::chrono::milliseconds delay) -> bool {
@@ -181,7 +186,7 @@ namespace nwk {
     auto lf_mainLoop_as_Thread(std::stop_token stop) noexcept -> void {
       const auto name = __func__;
       gf_threadStart(name);
-      const auto finish = gsl::finally([name] { lf_workerFinished(name, l_mainLoopFinished); });
+      const auto finish = gsl::finally([name] { lf_workerFinished(name, l_mainLoopFinished, MSG_EXIT); });
       try {
         if (!lf_sync(stop) || lf_exitRequested()) {
           return;
@@ -277,7 +282,6 @@ namespace nwk {
         if (!ssi.openFile(ssifile)) {
           throw UserErrorException(16, ssifile + " not found"s);
         }
-        g_gui.clearMessage();
         ssi.collectStaticVarNumbers();
       }
       QcodeSet vars_found_in_configfile = ssi.static_vars_;
@@ -315,10 +319,9 @@ namespace nwk {
       }
     }
 
-    auto lf_initVars() -> void {
-      lf_CollectConfigureAndDispatchVars((*g_siocparameters).configfile.value_);
+    auto lf_initVars(const std::string& configFile) -> void {
+      lf_CollectConfigureAndDispatchVars(configFile);
       const auto numvars{ (*l_varpoolPtr).getNumberOfVars() };
-      g_gui.setNumberOfPSXseeconVars(numvars);
       g_log.line(std::format("\n{} PSXseecon variable", numvars) + gf_Plural(numvars) + " detected:"s);
       g_log.writeStringList((*l_varpoolPtr).getVarNumbersForLog());
       g_log.line(std::format("\nNumber of infovars to be checked: {}", l_infovars.size()));
@@ -343,12 +346,8 @@ namespace nwk {
     auto lf_startUp_as_Thread() noexcept -> void {
       const auto name = __func__;
       gf_threadStart(name);
-      const auto finish = gsl::finally([name] { lf_workerFinished(name, l_startupFinished); });
+      const auto finish = gsl::finally([name] { lf_workerFinished(name, l_startupFinished, MSG_STARTUP_FINISHED); });
       try {
-        if (lf_exitRequested()) {
-          return;
-        }
-        gf_getCfgData();
         if (lf_exitRequested()) {
           return;
         }
@@ -356,32 +355,52 @@ namespace nwk {
         (*l_varpoolPtr).generateSIOCVarsList();
         lf_requestExit(ExitReason::SiocListComplete);
 #else
-        if (g_siocparameters = gf_determineSiocParameters(); !g_siocparameters) {
-          throw std::runtime_error("g_siocparameters == null"s);
-        }
-        g_log.line("\nSIOC parameters\n"s + (*g_siocparameters).toString());
-        g_log.line("\nPSX parameters"s);
-        g_log.line(" PSX_HOSTADDRESS="s + *g_CfgPSXHostAddress);
-        g_log.line(std::format(" PSX_port={}", lkPSXport));
+        auto parameters = gf_determineSiocParameters();
         if (lf_exitRequested()) {
           return;
         }
-        lf_initVars();
+        if (!parameters) {
+          throw std::runtime_error("Missing SIOC parameters");
+        }
+        g_log.line("\nSIOC parameters\n"s + parameters->toString());
+        g_log.line("\nPSX parameters"s);
+        g_log.line(" PSX_HOSTADDRESS="s + *g_CfgPSXHostAddress);
+        g_log.line(std::format(" PSX_port={}", lkPSXport));
+        lf_initVars(parameters->configfile.value_);
+        if (lf_exitRequested()) {
+          return;
+        }
         lf_initFromClients();
+        l_startupResult.parameters = std::move(parameters);
+#endif
+      } catch (const std::exception&) {
+        l_startupResult.error = std::current_exception();
+      }
+    }
+
+    auto lf_finishStartup() -> void {
+      if (lf_exitRequested() || !l_startupThread.joinable() || !l_startupFinished.load()) {
+        return;
+      }
+      l_startupThread.join();
+      try {
+        if (l_startupResult.error) {
+          std::rethrow_exception(l_startupResult.error);
+        }
+        g_siocparameters = std::move(l_startupResult.parameters);
+        g_gui.setNumberOfPSXseeconVars(l_varpoolPtr->getNumberOfVars());
+        g_gui.clearMessage();
         lf_connectToSIOC();
         lf_connectToPSX();
-#endif
       } catch (const UserErrorException& e) {
-        g_log.line(__func__);
-        g_gui.error(std::string{ e.what() } + "\n");
+        g_gui.error(e.what());
       } catch (const std::exception& e) {
-        g_log.line(__func__);
         lf_systemError(e);
       }
     }
 
     auto lf_startMainLoopIfReady() -> void {
-      if (!lf_exitRequested() && !l_mainLoopThread.joinable()
+      if (!lf_exitRequested() && g_siocparameters && !l_mainLoopThread.joinable()
           && l_PSX_FD_WRITE.load(std::memory_order_relaxed) && l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
         l_mainLoopThread = std::jthread(lf_mainLoop_as_Thread);
       }
@@ -563,7 +582,7 @@ namespace nwk {
       l_mainLoopThread.request_stop();
       if ((l_startupThread.joinable() && !l_startupFinished.load())
           || (l_mainLoopThread.joinable() && !l_mainLoopFinished.load())) {
-        return; // worker completion posts MSG_EXIT again
+        return; // worker completion advances shutdown
       }
       lf_joinWorkers();
       l_exitPhase = ExitPhase::Draining;
@@ -583,13 +602,18 @@ namespace nwk {
     auto CALLBACK lf_messageHandler(HWND hWnd, const UINT message, const WPARAM wParam, const LPARAM lParam) -> LRESULT {
       switch (message) {
       case MSG_START:
-        if (!lf_exitRequested() && !l_startupThread.joinable()) {
+        if (!lf_exitRequested() && !l_startupThread.joinable() && !l_startupFinished.load()) {
           try {
             l_startupThread = std::jthread(lf_startUp_as_Thread);
           } catch (const std::exception& e) {
             lf_systemError(e);
           }
         }
+        break;
+
+      case MSG_STARTUP_FINISHED:
+        lf_finishStartup();
+        lf_handleExit(hWnd);
         break;
 
       case MSG_IOCP_WINSOCK:
@@ -730,13 +754,14 @@ namespace nwk {
       if (lf_cduConfigured()) {
         fonts.emplace(lf_executableDirectory());
       }
+      gf_initReadCfg();
+      gf_getCfgData();
     } catch (const std::exception& e) {
       g_log.line(e.what());
       MessageBoxA(nullptr, e.what(), "PSXseecon", MB_OK | MB_ICONERROR);
       return 1;
     }
 
-    gf_initReadCfg();
     const auto result = gf_winMain(hInstance, lf_messageHandler);
     // The window can also be destroyed without going through MSG_EXIT.
     l_startupThread.request_stop();
