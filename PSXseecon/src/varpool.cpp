@@ -218,15 +218,18 @@ namespace nwk {
 		};
 
 		auto ch_TransponderKey(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<TransponderKey>(q, name, key_number, exp_qcode));
+			const auto type = key_number < 10 ? ExpPshButton::Type::Momentary : ExpPshButton::Type::Hold;
+			storeVarPtr(std::make_shared<ExpPshButton>(q, name, key_number, exp_qcode, type));
 		}
 
 		auto ch_RcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<RcpPushbutton>(q, name, key_number, exp_qcode));
+			const auto type = key_number == 0 ? ExpPshButton::Type::Hold : ExpPshButton::Type::Momentary;
+			storeVarPtr(std::make_shared<ExpPshButton>(q, name, key_number, exp_qcode, type));
 		}
 
 		auto ch_AcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<AcpPushbutton>(q, name, key_number, exp_qcode));
+			const auto type = key_number <= 22 ? ExpPshButton::Type::Momentary : ExpPshButton::Type::Hold;
+			storeVarPtr(std::make_shared<ExpPshButton>(q, name, key_number, exp_qcode, type));
 		}
 
 		auto ch_CduKeyboardVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {

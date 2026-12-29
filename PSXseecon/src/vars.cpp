@@ -1194,104 +1194,27 @@ namespace nwk {
 
 
 
-	ExpPshButton::ExpPshButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode expqcode)
+	ExpPshButton::ExpPshButton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode, const Type type)
 		:
 		ExpControlVar(q, name, expqcode),
-		key_number_{ key_number } {
+		key_number_{ key_number },
+		type_{type} {
 	}
 
 	auto ExpPshButton::setValue(const int32_t v) -> void {
-		if (0 == v || 1 == v) {
+		if (v == 0 || v == 1) {
 			ControlVar::setValue(v);
 		}
 	}
 
+	auto ExpPshButton::act() -> void {
+		const auto code = type_ == Type::Hold && val_ != 1 ? -1 : static_cast<int32_t>(key_number_);
+		ExpControlVar::sendToPSX(code);
+	}
+
 	auto ExpPshButton::getType() const -> std::string {
-		return "M";
+		return type_ == Type::Hold ? "H" : "M";
 	}
-
-
-
-
-	TransponderKey::TransponderKey(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode)
-		:
-		ExpPshButton(q, name, key_number, expqcode) {
-	}
-
-	auto TransponderKey::act() -> void {
-		if (key_number_ < 10) {
-			sendToPSX(key_number_);
-		} else { // key 10 and 11
-			if (1 == val_) {
-				sendToPSX(key_number_);
-			} else {
-				sendToPSX(-1);
-			}
-		}
-	}
-
-	auto TransponderKey::getType() const -> std::string {
-		return (key_number_ < 10) ? "M" : "H";
-	}
-
-
-
-
-
-
-
-	RcpPushbutton::RcpPushbutton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode)
-		:
-		ExpPshButton(q, name, key_number, expqcode) {
-	}
-
-	auto RcpPushbutton::act() -> void {
-		if (key_number_ > 0) {
-			sendToPSX(key_number_);
-		} else { // key = 0
-			if (1 == val_) {
-				sendToPSX(key_number_);
-			} else {
-				sendToPSX(-1);
-			}
-		}
-	}
-
-	auto RcpPushbutton::getType() const -> std::string {
-		return (key_number_ > 0) ? "M" : "H";
-	}
-
-
-
-
-
-
-
-
-	AcpPushbutton::AcpPushbutton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode)
-		:
-		ExpPshButton(q, name, key_number, expqcode) {
-	}
-
-	auto AcpPushbutton::act() -> void {
-		if (key_number_ <= 22) {
-			sendToPSX(key_number_);
-		} else {  // 26 or 27
-			if (1 == val_) {
-				sendToPSX(key_number_);
-			} else {
-				sendToPSX(-1);
-			}
-		}
-	}
-
-	auto AcpPushbutton::getType() const -> std::string {
-		return (key_number_ <= 22) ? "M" : "H";
-	}
-
-
-
-
 
 
 

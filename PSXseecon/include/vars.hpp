@@ -532,43 +532,20 @@ namespace nwk {
 		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
 	};
 
-	class ExpPshButton : public ExpControlVar {
+	class ExpPshButton final : public ExpControlVar {
 	public:
+		enum class Type { Momentary, Hold };
+
+		ExpPshButton(Qcode q, std::string const& name, uint32_t key_number, Qcode expqcode, Type type);
 		~ExpPshButton() = default;
 
-		auto setValue(const int32_t v) -> void final;
+		auto setValue(int32_t v) -> void override;
+		auto act() -> void override;
 		auto getType() const -> std::string override;
 
-	protected:
-		ExpPshButton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode);
+	private:
 		const uint32_t key_number_;
-	};
-
-	class TransponderKey final : public ExpPshButton {
-	public:
-		TransponderKey(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode);
-		~TransponderKey() = default;
-
-		auto act() -> void override;
-		auto getType() const -> std::string override;
-	};
-
-	class RcpPushbutton final : public ExpPshButton {
-	public:
-		RcpPushbutton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode);
-		~RcpPushbutton() = default;
-
-		auto act() -> void override;
-		auto getType() const -> std::string override;
-	};
-
-	class AcpPushbutton final : public ExpPshButton {
-	public:
-		AcpPushbutton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode expqcode);
-		~AcpPushbutton() = default;
-
-		auto act() -> void override;
-		auto getType() const -> std::string override;
+		const Type type_;
 	};
 
 	class OCKeyboard final : public ControlVar {
