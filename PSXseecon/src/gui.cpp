@@ -390,8 +390,8 @@ namespace nwk {
 
 	auto Gui::writeCduLine(const uint32_t i) -> void {
 		static const auto kCharWidth{ *g_CfgCduScreenWidth / static_cast<int32_t>(kCDUNumScreenChars) };
-		const auto l{ cdu_screen_line_.at(i) };
-		const auto lc{ cdu_screen_color_.at(i) };
+		const auto& l{ cdu_screen_line_.at(i) };
+		const auto& lc{ cdu_screen_color_.at(i) };
 		const auto verticalpos{ (static_cast<int32_t>(i) * CDULineDistance_) + *g_CfgCduScreenY };
 		auto x{ *g_CfgCduScreenX };
 		for (auto ii{ 0U }; ii < kCDUNumScreenChars; ++ii) {
