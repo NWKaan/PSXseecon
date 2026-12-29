@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 //
 // Nico Kaan
 // The Netherlands
@@ -33,7 +35,7 @@ namespace nwk {
 		auto decodeQs(const Qcode q, std::string const& s) -> void;
 		auto decodeNonQcode(std::string_view line) -> void;
 		auto decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void;
-		auto decodeQsnSv(const std::vector<std::string>& sv, const Qcode q) -> void;
+		auto decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void;
 		auto decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void;
 		auto decodeQs106_108(std::string const& s, const uint32_t index, const Qcode start) -> void;
 		auto decodeQs118(std::string const& s) -> void;
@@ -45,7 +47,7 @@ namespace nwk {
     auto decodeQs457(std::string const& s) -> void;
     auto decodeQs458_460(std::string const& s, Qcode rcpa, Qcode rcps) -> void;
     auto decodeQs480(std::string const& s) -> void;
-		static auto decodeRcpDisp(std::string const& s) -> int32_t;
+		static auto decodeRcpDisp(std::string_view s) -> int32_t;
 		auto handleVirtualVar(QcodeValueData const& e) -> void;
 		bool Qs106_ = false;
 		bool Qs107_ = false;

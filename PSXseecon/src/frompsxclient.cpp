@@ -37,6 +37,26 @@ namespace {
     return targets;
   }();
 
+  auto splitQsFields(std::string_view payload) -> std::vector<std::string_view> {
+    constexpr std::string_view whitespace{" \t"};
+    std::vector<std::string_view> fields;
+    // Match getline: keep empty fields between separators, but not after the last separator.
+    while (!payload.empty()) {
+      const auto separator = payload.find(';');
+      auto field = payload.substr(0, separator);
+      field.remove_prefix((std::min)(field.find_first_not_of(whitespace), field.size()));
+      if (const auto last = field.find_last_not_of(whitespace); last != std::string_view::npos) {
+        field.remove_suffix(field.size() - last - 1);
+      }
+      fields.push_back(field);
+      if (separator == std::string_view::npos) {
+        break;
+      }
+      payload.remove_prefix(separator + 1);
+    }
+    return fields;
+  }
+
 } // unnamed space
 
   //	constexpr auto kDefaultTL{6'000};
@@ -625,13 +645,13 @@ namespace {
     }
   }
 
-  auto FromPSXClient::decodeQsnSv(const std::vector<std::string>& sv, const Qcode q) -> void {
+  auto FromPSXClient::decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void {
     const auto var{ static_cast<uint32_t>(q) };
     uint32_t index{ 0 };
     g_log.newLine();   
     try {
-      for (auto const& s : sv) {
-       writeToBuffer({static_cast<Qcode>(var + index), str2int32(s)});
+      for (const auto field : fields) {
+        writeToBuffer({static_cast<Qcode>(var + index), str2int32(field)});
         ++index;
       }
     } catch (...) {
@@ -640,11 +660,11 @@ namespace {
   }
 
   auto FromPSXClient::decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void {
-    if (const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')}; n == sv.size()) {
-      decodeQsnSv(sv, q);
+    if (const auto fields = splitQsFields(s); n == fields.size()) {
+      decodeQsnSv(fields, q);
     } else {
       if (*g_CfgMONITOR_PSX_IN_Qs) {
-        g_log.line("error: "s + std::string(__func__) + std::format(" var: {}, s: {}, n:{}, sv size:{}", static_cast<uint32_t>(q), s, n, sv.size()));
+        g_log.line("error: "s + std::string(__func__) + std::format(" var: {}, s: {}, n:{}, sv size:{}", static_cast<uint32_t>(q), s, n, fields.size()));
       }
     }
   }
@@ -668,10 +688,10 @@ namespace {
 */
 
   auto FromPSXClient::decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void {
-    const auto sv = gt_string2Container<std::vector<std::string>>(s, ';');
-    if (sv.size() >= 5) {
-      writeToBuffer({hPa, str2int32(sv[3])});
-      writeToBuffer({baroMode, str2int32(sv[4])});
+    const auto fields = splitQsFields(s);
+    if (fields.size() >= 5) {
+      writeToBuffer({hPa, str2int32(fields[3])});
+      writeToBuffer({baroMode, str2int32(fields[4])});
     }
   }
 
@@ -705,12 +725,12 @@ namespace {
   //  ... the HF R light is contact closed and amR is not zero
 
   auto FromPSXClient::decodeQs106_108(std::string const& s, const uint32_t index, const Qcode start) -> void {
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
-    g_amL.at(index) = sv.at(12) != "0";
-    g_amR.at(index) = sv.at(13) != "0";
+    const auto fields = splitQsFields(s);
+    g_amL.at(index) = fields.at(12) != "0";
+    g_amR.at(index) = fields.at(13) != "0";
     uint32_t i{0};
-    for (const auto& str : sv) {
-      writeToBuffer({ static_cast<Qcode>((static_cast<uint32_t>(start) + i)), str2int32(str) });
+    for (const auto field : fields) {
+      writeToBuffer({ static_cast<Qcode>((static_cast<uint32_t>(start) + i)), str2int32(field) });
       ++i;
     }
   }
@@ -773,7 +793,7 @@ namespace {
       } else {
         g_TcasNumDigits = 4;
       }
-      sq = str2int32(s.substr(4, g_TcasNumDigits));
+      sq = str2int32(std::string_view(s).substr(4, g_TcasNumDigits));
     }
    writeToBuffer({Qcode::SquawkDispl, sq});
   }
@@ -781,10 +801,10 @@ namespace {
   auto FromPSXClient::decodeQs120(std::string const& s) -> void {
     // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
     // This is needed if not available items are controlled via USB devices instead of via TCP network.
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
-    const auto ele{str2int32(sv.at(0))};
-    const auto ail{str2int32(sv.at(1))};
-    const auto rud{str2int32(sv.at(2))};
+    const auto fields = splitQsFields(s);
+    const auto ele{str2int32(fields.at(0))};
+    const auto ail{str2int32(fields.at(1))};
+    const auto rud{str2int32(fields.at(2))};
     if (ElevatorVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ElevatorVirtual)]).setValue(ele);
     }
@@ -830,18 +850,18 @@ namespace {
     //
     // All values are target values. When a value is injected that it not equal to the aircraft's 
     // current value, the aircraft's current value will be smoothly changed to the new target value.
-    auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
-   writeToBuffer({Qcode::PitchRad, str2int32(sv.at(0))});
-   writeToBuffer({Qcode::BankRad, str2int32(sv.at(1))});
-    if (const auto trueHeading{gt_fromChars<float>(sv.at(2))}) {
+    const auto fields = splitQsFields(s);
+    writeToBuffer({Qcode::PitchRad, str2int32(fields.at(0))});
+    writeToBuffer({Qcode::BankRad, str2int32(fields.at(1))});
+    if (const auto trueHeading{gt_fromChars<float>(fields.at(2))}) {
       writeToBuffer({Qcode::TrueHeading, std::bit_cast<int32_t>(*trueHeading)});
     }
-   writeToBuffer({Qcode::Altitude, str2int32(sv.at(3))});
-   writeToBuffer({Qcode::TAS, str2int32(sv.at(4))});
-    if (const auto latitude{gt_fromChars<float>(sv.at(5))}) {
+    writeToBuffer({Qcode::Altitude, str2int32(fields.at(3))});
+    writeToBuffer({Qcode::TAS, str2int32(fields.at(4))});
+    if (const auto latitude{gt_fromChars<float>(fields.at(5))}) {
       writeToBuffer({Qcode::Latitude, std::bit_cast<int32_t>(*latitude)});
     }
-    if (const auto longitude{gt_fromChars<float>(sv.at(6))}) {
+    if (const auto longitude{gt_fromChars<float>(fields.at(6))}) {
       writeToBuffer({Qcode::Longitude, std::bit_cast<int32_t>(*longitude)});
     }
   }
@@ -849,9 +869,9 @@ namespace {
   auto FromPSXClient::decodeQs357(std::string const& s) -> void {
     // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
     // This is needed if not available items are controlled via USB devices instead of via TCP network.
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
-    const auto rl{str2int32(sv.at(0))};
-    const auto rr{str2int32(sv.at(1))};
+    const auto fields = splitQsFields(s);
+    const auto rl{str2int32(fields.at(0))};
+    const auto rr{str2int32(fields.at(1))};
     if (ToeBrakeLeftVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ToeBrakeLeftVirtual)]).setValue(rl);
     }
@@ -871,7 +891,7 @@ namespace {
 
   auto FromPSXClient::decodeQs434(std::string const& s) -> void {
     if (const auto found{s.find(';')}; found != std::string::npos) {
-      const auto ATMode{str2int32(s.substr(0, found))};
+      const auto ATMode{str2int32(std::string_view(s).substr(0, found))};
       ATActive_ = ((ATMode == 0) || (ATMode == 21L)) ? 0 : 1;
       const auto curval{g_dbp.at(static_cast<uint32_t>(Qcode::ATActive))};
      writeToBuffer({Qcode::ATActive, ATActive_});
@@ -912,11 +932,11 @@ namespace {
     //  hardware TLA values into Precision Simulator whenever they have changed, 
     //  and do not read the TLA values from Precision Simulator.
     //  The current autothrottle mode can be read from the variable Afds(Qs434).
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, ';')};
-    const auto tla1{str2int32(sv.at(0))};
-    const auto tla2{str2int32(sv.at(1))};
-    const auto tla3{str2int32(sv.at(2))};
-    const auto tla4{str2int32(sv.at(3))};
+    const auto fields = splitQsFields(s);
+    const auto tla1{str2int32(fields.at(0))};
+    const auto tla2{str2int32(fields.at(1))};
+    const auto tla3{str2int32(fields.at(2))};
+    const auto tla4{str2int32(fields.at(3))};
     if (Tla1Virtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::Tla1Virtual)]).setValue(tla1);
     }
@@ -1089,8 +1109,9 @@ namespace {
     //    Description:
     //    An RcpDisp std::string is always 15 characters long.The last one is a semicolon.
     //    The first 7 characters represent the active display, the next 7 characters are for the standby display.
-   writeToBuffer({rcpa, FromPSXClient::decodeRcpDisp(s.substr(0, 7))});
-   writeToBuffer({rcps, FromPSXClient::decodeRcpDisp(s.substr(7, 7))});
+    const std::string_view payload{s};
+    writeToBuffer({rcpa, FromPSXClient::decodeRcpDisp(payload.substr(0, 7))});
+    writeToBuffer({rcps, FromPSXClient::decodeRcpDisp(payload.substr(7, 7))});
   }
 
   auto FromPSXClient::decodeQs480(std::string const& s) -> void {
@@ -1123,28 +1144,20 @@ namespace {
     //  9 - Rudder upper(neutral at 32)
     //  10 - Rudder lower(neutral at 32)
 
-    if (s.length() == 20) {
-      if (s.front() != '#') {
-        size_t cnt{0};
-        std::string s1{""};
-        std::vector<std::string> sv;
-        for (auto const& c : s) {
-          s1.push_back(c);
-          ++cnt;
-          if (cnt % 2 == 0) {
-            sv.push_back(s1);
-            s1.clear();
-          }
-        }
-        if (sv.size() == 10) {
-          decodeQsnSv(sv, Qcode::AilOutbLeft);
-        } else {
-          g_log.line("! Syserror: sv not 10 long "s + std::string(__func__));
-        }
-      }
-    } else {
+    constexpr size_t fieldWidth = 2;
+    std::array<std::string_view, 10> fields;
+    if (s.size() != fields.size() * fieldWidth) {
       g_log.line("QS480 not 20 characters?:"s + s);
+      return;
     }
+    if (s.front() == '#') {
+      return;
+    }
+    const std::string_view payload{s};
+    for (size_t index = 0; index < fields.size(); ++index) {
+      fields[index] = payload.substr(index * fieldWidth, fieldWidth);
+    }
+    decodeQsnSv(fields, Qcode::AilOutbLeft);
   }
 
 //  Code: Qs483
@@ -1168,7 +1181,7 @@ namespace {
 //    6 - Magnetic variation x 10
 
 
-  auto FromPSXClient::decodeRcpDisp(std::string const& s) -> int32_t {
+  auto FromPSXClient::decodeRcpDisp(std::string_view s) -> int32_t {
     auto f{0};
     if (s.at(3) == '.') {  // VHF
       f = (str2int32(s.substr(0, 3)) * 1'000) + str2int32(s.substr(4, 3));
