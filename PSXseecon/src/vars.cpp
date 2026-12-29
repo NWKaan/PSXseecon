@@ -7,6 +7,7 @@ FturnS//
 //
 #include "stdafx.hpp"
 #include <algorithm>
+#include <iterator>
 
 namespace nwk {
 	using namespace std::literals;
@@ -767,13 +768,15 @@ namespace nwk {
 
 
 	auto QsDeltaCollectionVar::act() -> void {
-		std::string s;
-    std::ranges::for_each(std::as_const(elements_), [&s](const auto term) -> auto {s += std::format("{};", term); });
-		if (!s.empty()) {
-			s.pop_back();
+		std::string payload;
+		for (const auto step : elements_) {
+			std::format_to(std::back_inserter(payload), "{};", step);
 		}
-		std::ranges::for_each(elements_, [](auto& e) -> auto {e = 0; });
-		lf_putDCVInQueue(DeltaColVal{ qcode_, std::move(s) });
+		if (!payload.empty()) {
+			payload.pop_back();
+		}
+		std::ranges::fill(elements_, 0);
+		lf_putDCVInQueue(DeltaColVal{ qcode_, std::move(payload) });
 	}
 
 
@@ -783,14 +786,11 @@ namespace nwk {
   }
 
   auto QsDeltaCollectionVar2::act() -> void {
-    std::string s;
-    if (elements_[1] == 0) {  // the push button of the single rotary encoder
-      s = std::format("0;0;{}", elements_[0]);
-    } else {
-      s = std::format("0;{};0", elements_[0]);
-    }
+    const auto step = elements_[0];
+    const bool bigStepSelected = elements_[1] != 0;
+    auto payload = std::format("0;{};{}", bigStepSelected ? step : 0, bigStepSelected ? 0 : step);
     elements_[0] = 0;
-    lf_putDCVInQueue(DeltaColVal{qcode_, std::move(s)});
+    lf_putDCVInQueue(DeltaColVal{qcode_, std::move(payload)});
   }
 
 
