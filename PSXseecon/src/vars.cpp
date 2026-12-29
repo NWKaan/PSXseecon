@@ -1407,9 +1407,13 @@ namespace nwk {
 
 
 	auto IndicatorLightNotIntegrated::check() -> void {
+		constexpr int32_t kNormalLightContactMask{1 << 0};
+		constexpr int32_t kFirstBulbBrokenMask{1 << 1};
+		constexpr int32_t kSecondBulbBrokenMask{1 << 2};
 		const auto v = psxValueForOwnCode();
-		const auto light_bits = lampTestOrPoweredContact(v, 1, volt_)
-			? twoBulbLightBits((v & (1 << 1)) == 0, (v & (1 << 2)) == 0) << kFirstTwoBulbLightBit
+		const auto light_bits = lampTestOrPoweredContact(v, kNormalLightContactMask, volt_)
+			? twoBulbLightBits((v & kFirstBulbBrokenMask) == 0,
+				(v & kSecondBulbBrokenMask) == 0) << kFirstTwoBulbLightBit
 			: 0;
 		checkAct(v + light_bits);
 	}
