@@ -433,16 +433,8 @@ namespace nwk {
       storeVarPtr(std::make_shared<XpdrFail>(q, name, exp_qcode));
     }
 
-		auto is_ClockVar(const Qcode q, std::string const& name, const Qcode  volt, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<ClockVar>(q, name, volt, exp_qcode));
-		}
-
-		auto is_ClockVar2(const Qcode q, std::string const& name, const Qcode  volt, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<ClockVar2>(q, name, volt, exp_qcode));
-		}
-
-		auto is_ClockVar3(const Qcode q, std::string const& name, const Qcode  volt, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<ClockVar3>(q, name, volt, exp_qcode));
+		auto is_ClockVar(Qcode q, std::string const& name, Qcode volt, Qcode exp_qcode, std::string type) -> void {
+			storeVarPtr(std::make_shared<ClockVar>(q, name, volt, exp_qcode, std::move(type)));
 		}
 
 		auto is_TimerVar(const Qcode q, std::string const& name, const Qcode  volt, const Qcode exp_qcode) -> void {
@@ -1524,12 +1516,12 @@ namespace nwk {
 		is_ExpQcodeInfo(Qcode::Latitude, "Latitude"s, Qcode::Qs121);
 		is_ExpQcodeInfo(Qcode::Longitude, "Longitude"s, Qcode::Qs121);
 
-		is_ClockVar(Qcode::TimeClockL, "TimeClockL"s, Qcode::gT77, Qcode::Qs124);
-		is_ClockVar2(Qcode::TimeClockL2, "TimeClockL"s, Qcode::gT77, Qcode::Qs124);
-		is_ClockVar3(Qcode::TimeClockL3, "TimeClockL"s, Qcode::gT77, Qcode::Qs124);
-		is_ClockVar(Qcode::TimeClockR, "TimeClockR"s, Qcode::gT102, Qcode::Qs125);
-		is_ClockVar2(Qcode::TimeClockR2, "TimeClockR"s, Qcode::gT102, Qcode::Qs125);
-		is_ClockVar3(Qcode::TimeClockR3, "TimeClockR"s, Qcode::gT102, Qcode::Qs125);
+		is_ClockVar(Qcode::TimeClockL, "TimeClockL"s, Qcode::gT77, Qcode::Qs124, "BCD4 HHMM"s);
+		is_ClockVar(Qcode::TimeClockL2, "TimeClockL"s, Qcode::gT77, Qcode::Qs124, "BCD4 MMDD"s);
+		is_ClockVar(Qcode::TimeClockL3, "TimeClockL"s, Qcode::gT77, Qcode::Qs124, "BCD4 YEAR"s);
+		is_ClockVar(Qcode::TimeClockR, "TimeClockR"s, Qcode::gT102, Qcode::Qs125, "BCD4 HHMM"s);
+		is_ClockVar(Qcode::TimeClockR2, "TimeClockR"s, Qcode::gT102, Qcode::Qs125, "BCD4 MMDD"s);
+		is_ClockVar(Qcode::TimeClockR3, "TimeClockR"s, Qcode::gT102, Qcode::Qs125, "BCD4 YEAR"s);
 		is_TimerVar(Qcode::ElapMinsL, "ElapMinsL"s, Qcode::gT77, Qcode::Qs126);
 		is_TimerVar(Qcode::ElapMinsR, "ElapMinsR"s, Qcode::gT102, Qcode::Qs127);
 		is_ExpQcodeInfo(Qcode::ChroSecsL, "ChroSecsL"s, Qcode::Qs128);

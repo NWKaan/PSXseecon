@@ -827,7 +827,7 @@ namespace nwk {
 
 	class ClockVar final : public ExpQscodeInfoVar {
 	public:
-		ClockVar(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode);
+		ClockVar(Qcode q, std::string const& name, Qcode volt, Qcode expqcode, std::string type);
 		~ClockVar() = default;
 
 		auto check() -> void override;
@@ -835,33 +835,8 @@ namespace nwk {
 
 	private:
 		const Qcode volt_;
-		uint32_t hrt100pmin_ = 123456U;
-	};
-
-	class ClockVar2 final : public ExpQscodeInfoVar {
-	public:
-		ClockVar2(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode);
-		~ClockVar2() = default;
-
-		auto check() -> void override;
-		auto getType() const -> std::string override;
-
-	private:
-		const Qcode volt_;
-		uint32_t montht100pday_ = 123456U;
-	};
-
-	class ClockVar3 final : public ExpQscodeInfoVar {
-	public:
-		ClockVar3(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode);
-		~ClockVar3() = default;
-
-		auto check() -> void override;
-		auto getType() const -> std::string override;
-
-	private:
-		const Qcode volt_;
-		uint32_t year_ = 123456U;
+		const std::string type_;
+		std::optional<uint32_t> last_value_;
 	};
 
 	class RcpDispl final : public ExpQscodeInfoVar {

@@ -2350,76 +2350,25 @@ namespace nwk {
 
 
 
-	ClockVar::ClockVar(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
+	ClockVar::ClockVar(Qcode q, std::string const& name, Qcode volt, Qcode expqcode, std::string type)
 		:
 		ExpQscodeInfoVar(q, name, expqcode),
-		volt_{ volt } {
+		volt_{ volt },
+		type_{ std::move(type) } {
 	}
 
 	auto ClockVar::check() -> void {
 		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
 			checkAct(0xAAAA);
-			hrt100pmin_ = 123456U;
-		} else if (hrt100pmin_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-			hrt100pmin_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-			InfoVar::setValue(gf_ui2BCD4(hrt100pmin_));
+			last_value_.reset();
+		} else if (const auto value = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))); last_value_ != value) {
+			last_value_ = value;
+			InfoVar::setValue(gf_ui2BCD4(value));
 		}
 	}
 
 	auto ClockVar::getType() const -> std::string {
-		return "BCD4 HHMM"s;
-	}
-
-
-
-
-
-
-
-
-	ClockVar2::ClockVar2(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
-		:
-		ExpQscodeInfoVar(q, name, expqcode),
-		volt_{ volt } {
-	}
-
-	auto ClockVar2::check() -> void {
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
-			checkAct(0xAAAA);
-			montht100pday_ = 123456U;
-		} else if (montht100pday_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-			montht100pday_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-			InfoVar::setValue(gf_ui2BCD4(montht100pday_));
-		}
-	}
-
-	auto ClockVar2::getType() const -> std::string {
-		return "BCD4 MMDD"s;
-	}
-
-
-
-
-
-
-	ClockVar3::ClockVar3(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
-		:
-		ExpQscodeInfoVar(q, name, expqcode),
-		volt_{ volt } {
-	}
-
-	auto ClockVar3::check() -> void {
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
-			checkAct(0xAAAA);
-			year_ = 123456U;
-		} else if (year_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-			year_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-			InfoVar::setValue(gf_ui2BCD4(year_));
-		}
-	}
-
-	auto ClockVar3::getType() const -> std::string {
-		return "BCD4 YEAR"s;
+		return type_;
 	}
 
 
