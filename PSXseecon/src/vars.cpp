@@ -419,10 +419,8 @@ namespace nwk {
 
 
 	auto QiMomentaryActionSwitch::setValue(const int32_t v) -> void {
-		if (!syncPhase_) {
-			if (0 == v || 1 == v) {
-				ControlVar::setValue(1);
-			}
+		if (!syncPhase_ && (v == 0 || v == 1)) {
+			ControlVar::setValue(1);
 		}
 	}
 
