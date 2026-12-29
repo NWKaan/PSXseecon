@@ -2380,21 +2380,25 @@ namespace nwk {
 	//  Description :
 	//  When the value is greater than 950, the SPD window is blanked by the AFDS.
 	//  The SPD window may also be blanked by the MD & T test.
-	//  The Mach word and the Mach dot should disappear when the value is below 400.
+	//  The Mach word and the Mach dot are off when the value is 400 or lower.
+
+	static constexpr int32_t kSpdBlankPattern{0xAAA};
 
 	McpSpdWin::McpSpdWin(const Qcode q, std::string const& name)
 		:
-		McpDisplayVar(q, name, 0xAAA, 0x1888) {
+		McpDisplayVar(q, name, kSpdBlankPattern, 0x1888) {
 	}
 
 	auto McpSpdWin::showValue(int32_t value) -> void {
+		constexpr uint32_t kMaxIasCode{400};
+		constexpr uint32_t kMaxMachCode{950};
 		constexpr uint32_t kMachDecimalPointMask{ 1U << 12 };
-		const auto speed = static_cast<uint32_t>(value);
-		if (speed > 950U) {
-			InfoVar::setValue(0xAAA);
+		const auto speed_code = static_cast<uint32_t>(value);
+		if (speed_code > kMaxMachCode) {
+			InfoVar::setValue(kSpdBlankPattern);
 		} else {
-			const auto decimal_point = speed > 400U ? kMachDecimalPointMask : 0U;
-			InfoVar::setValue(gf_ui2BCD3(speed) | decimal_point);
+			const auto decimal_point = speed_code > kMaxIasCode ? kMachDecimalPointMask : 0U;
+			InfoVar::setValue(gf_ui2BCD3(speed_code) | decimal_point);
 		}
 	}
 
