@@ -165,44 +165,46 @@ namespace nwk {
       return true;
     }
 
-    auto lf_loop(std::stop_token stop) -> void {
-      g_log.line("processing input from PSX and SIOC started"s);
+    auto lf_processTick(bool periodicChecksDue) -> void {
+      l_fromPSXPtr->flushBuffer();
 
-      // BEGIN LOOP ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-      uint32_t heartbeat = 0;
-      while (!lf_waitForStop(stop, 50ms)) { // 20Hz
-        const auto fiveHz{ (++heartbeat % 4) == 0 };
-        (*l_fromPSXPtr).flushBuffer();
-
-        // ugly trick:
-        // a CDU code 39 (CLR) produced in (*l_fromSIOCPtr).flushBuffer() in the previous tick, has to
-        // be followed by a -1 ( 1 tick later)
-        // all CDU's might have typed CLR in the same tick ...
-        while (!l_CduVar.empty()) {
-          const auto q{ l_CduVar.back() };
-          l_CduVar.pop_back();
-          (*l_toPSXPtr).writeToBuffer(QcodeValueData(q, -1));
-        }
-        // end of trick
-
-        (*l_fromSIOCPtr).flushBuffer();
-        if (fiveHz) {
-          std::ranges::for_each(std::as_const(l_infovars), [](auto const p) -> auto {(*p).check(); });
-        }
-        if (const auto rotary = gf_getIFRData()) { // only one rotary value per tick
-          l_toPSXPtr->writeToBuffer(*rotary);
-        }
-        if (auto collection = gf_getDCVData()) {  // only one collection of rotary values per tick
-          g_str[gf_qcodeIndex(collection->qcode)] = std::move(collection->val);
-          l_toPSXPtr->writeToBuffer(collection->qcode);
-        }
-        (*l_toPSXPtr).flushBuffer();
-        (*l_toSIOCPtr).flushBuffer();
-        if (g_CfgCduScreen && fiveHz) {  //fiveHz added Sep 28, 2021
-          g_gui.areThereCduChanges();
-        }
+      // ugly trick:
+      // a CDU code 39 (CLR) produced in (*l_fromSIOCPtr).flushBuffer() in the previous tick, has to
+      // be followed by a -1 ( 1 tick later)
+      // all CDU's might have typed CLR in the same tick ...
+      while (!l_CduVar.empty()) {
+        const auto q{ l_CduVar.back() };
+        l_CduVar.pop_back();
+        (*l_toPSXPtr).writeToBuffer(QcodeValueData(q, -1));
       }
-      // END LOOP ---------------------------------------------------------------------
+      // end of trick
+
+      l_fromSIOCPtr->flushBuffer();
+      if (periodicChecksDue) {
+        std::ranges::for_each(std::as_const(l_infovars), [](auto const p) -> auto {(*p).check(); });
+      }
+      if (const auto rotary = gf_getIFRData()) { // only one rotary value per tick
+        l_toPSXPtr->writeToBuffer(*rotary);
+      }
+      if (auto collection = gf_getDCVData()) {  // only one collection of rotary values per tick
+        g_str[gf_qcodeIndex(collection->qcode)] = std::move(collection->val);
+        l_toPSXPtr->writeToBuffer(collection->qcode);
+      }
+      l_toPSXPtr->flushBuffer();
+      l_toSIOCPtr->flushBuffer();
+      if (g_CfgCduScreen && periodicChecksDue) {
+        g_gui.areThereCduChanges();
+      }
+    }
+
+    auto lf_loop(std::stop_token stop) -> void {
+      constexpr auto tickDelay = 50ms;
+      constexpr uint32_t ticksPerCheck = 4;
+      g_log.line("processing input from PSX and SIOC started"s);
+      uint32_t tick = 0;
+      while (!lf_waitForStop(stop, tickDelay)) {
+        lf_processTick(++tick % ticksPerCheck == 0);
+      }
       g_log.line("processing input from PSX and SIOC stopped"s);
     }
 
