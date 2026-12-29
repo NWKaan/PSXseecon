@@ -39,7 +39,7 @@ namespace nwk {
 		return bulbs | (bulbs != 0 ? kAnyBulbLitMask : 0);
 	}
 
-	static auto singleBulbSwitchValue(int32_t value, Qcode supply) -> int32_t {
+	static auto switchValueWithSingleBulbState(int32_t value, Qcode supply) -> int32_t {
 		constexpr int32_t kBrokenBulbMask{1 << 1};
 		constexpr int32_t kLightContactMask{1 << 2};
 		constexpr int32_t kLitBulbMask{1 << 3};
@@ -1675,7 +1675,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::check() -> void {
-		checkAct(singleBulbSwitchValue(psxSourceValue(), volt_));
+		checkAct(switchValueWithSingleBulbState(psxSourceValue(), volt_));
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::getType() const -> std::string {
@@ -1793,7 +1793,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightSquibButton::check() -> void {
-		checkAct(singleBulbSwitchValue(psxSourceValue(), Qcode::dimRelayK2b));
+		checkAct(switchValueWithSingleBulbState(psxSourceValue(), Qcode::dimRelayK2b));
 	}
 
 	auto IndicatorLightSquibButton::getType() const -> std::string {
