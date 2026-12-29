@@ -920,11 +920,9 @@ namespace nwk {
 
 
 	auto QhEVACSignalCmndsCollectionVar::act() -> void {
-		// ECON:
-		val_ = elements_.at(0);
-		if (1 == elements_.at(1)) {
-			val_ += 8;
-		}
+		const auto pilotSignal = elements_.at(0);
+		const auto flightAttendantSignal = elements_.at(1) == 1 ? (1 << 3) : 0;
+		val_ = pilotSignal + flightAttendantSignal;
 		sendToPSX(val_);
 	}
 
