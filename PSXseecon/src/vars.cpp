@@ -13,6 +13,16 @@ namespace nwk {
 
 	static constexpr uint32_t kLightsTestMask{ 1U << 13 };
 
+	static auto lightContactEnabled(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
+		return (value & kLightsTestMask) != 0 ||
+			((value & contact_mask) != 0 && g_dbp.at(gf_qcodeIndex(supply)) > 0);
+	}
+
+	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
+		const auto bulbs = (first_lit ? 1 : 0) | (second_lit ? 1 << 1 : 0);
+		return bulbs | (bulbs != 0 ? 1 << 2 : 0);
+	}
+
 	Var::Var(const Qcode var, std::string name)
 		:
 		name_(std::move(name)),
@@ -1564,35 +1574,9 @@ namespace nwk {
 
 
 	auto IndicatorLightNotIntegrated::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if ((v & kLightsTestMask) != 0) {
-			auto b{ false };
-			if (0 == (v & (1 << 1))) {
-				v += (1 << 14);
-				b = true;
-			}
-			if (0 == (v & (1 << 2))) {
-				v += (1 << 15);
-				b = true;
-			}
-			if (b) {
-				v += (1 << 16);
-			}
-		} else {
-			if ((v & 1) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-				auto b{ false };
-				if (0 == (v & (1 << 1))) {
-					v += (1 << 14);
-					b = true;
-				}
-				if (0 == (v & (1 << 2))) {
-					v += (1 << 15);
-					b = true;
-				}
-				if (b) {
-					v += (1 << 16);
-				}
-			}
+		auto v = g_dbp.at(gf_qcodeIndex(qcode_));
+		if (lightContactEnabled(v, 1, volt_)) {
+			v += twoBulbLightBits((v & (1 << 1)) == 0, (v & (1 << 2)) == 0) << 14;
 		}
 		checkAct(v);
 	}
@@ -1755,11 +1739,6 @@ namespace nwk {
 
 
 
-	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
-		const auto bulbs = (first_lit ? 1 : 0) | (second_lit ? 1 << 1 : 0);
-		return bulbs | (bulbs != 0 ? 1 << 2 : 0);
-	}
-
 	//  MCP momentary action switches are similar to big momentary actions switches, they just have less features.
 
 	//  bit 0 : switch pushed(server will internally delete this bit after a short delay)
@@ -1904,15 +1883,9 @@ namespace nwk {
 	}
 
 	auto WhiteLightEngStartSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & kLightsTestMask) != 0) {
-			if ((v & (1 << 1)) == 0) {
-				v += (1 << 14);
-			}
-		} else if ((v & (1 << 2)) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & (1 << 1)) == 0) {
-				v += (1 << 14);
-			}
+		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		if (lightContactEnabled(v, 1 << 2, volt_) && (v & (1 << 1)) == 0) {
+			v += 1 << 14;
 		}
 		checkAct(v);
 	}
@@ -2045,11 +2018,9 @@ namespace nwk {
 	}
 
 	auto IndicatorLightELT::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & kLightsTestMask) != 0) {
-			v += (1 << 14);
-		} else if ((v & (1 << 3)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
-			v += (1 << 14);
+		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		if (lightContactEnabled(v, 1 << 3, Qcode::nonDimC614)) {
+			v += 1 << 14;
 		}
 		checkAct(v);
 	}
