@@ -2185,15 +2185,21 @@ namespace nwk {
  
 
 	auto SquawkDispl::check() -> void {
-		uint32_t display = 0xAAAA;
-		if (psxValue(Qcode::gDivAislePnlT951) != 0 && !g_TcasBlank) {
-			if (g_TcasPass) {
-				display = 0xBBBB;  // test shows PASS in PSX, show "----"
-			} else if (g_TcasMDT) {
-				display = 0x8888;
-			} else if (const auto squawk = psxValueForOwnCode(); squawk >= 0) {
-				display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasNumDigits);
-			}
+		constexpr uint32_t kBlankPattern{0xAAAA};
+		constexpr uint32_t kPassPattern{0xBBBB};  // "----"
+		constexpr uint32_t kMdtTestPattern{0x8888};
+		if (psxValue(Qcode::gDivAislePnlT951) == 0 || g_TcasBlank) {
+			checkAct(kBlankPattern);
+			return;
+		}
+
+		uint32_t display = kBlankPattern;
+		if (g_TcasPass) {
+			display = kPassPattern;
+		} else if (g_TcasMDT) {
+			display = kMdtTestPattern;
+		} else if (const auto squawk = psxValueForOwnCode(); squawk >= 0) {
+			display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasNumDigits);
 		}
 		checkAct(display);
 	}
