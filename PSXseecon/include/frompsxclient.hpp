@@ -52,7 +52,7 @@ namespace nwk {
 		bool Qs106_ = false;
 		bool Qs107_ = false;
 		bool Qs108_ = false;
-		bool Qs118_ = false;
+		bool decodeQs118Enabled_ = false;
 		bool Qs121_ = false;
 		bool Qs124_ = false;
 		bool Qs125_ = false;

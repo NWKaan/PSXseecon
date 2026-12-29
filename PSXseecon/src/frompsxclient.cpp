@@ -155,7 +155,7 @@ namespace {
       Qcode::R_AMActHFL, Qcode::R_AMActHFR
     });
 
-    Qs118_ = anyRegistered({Qcode::SquawkDispl, Qcode::XpdrFail, Qcode::Qi204});
+    decodeQs118Enabled_ = anyRegistered({Qcode::SquawkDispl, Qcode::XpdrFail, Qcode::Qi204});
 
     Qs121_ = anyRegistered({
       Qcode::PitchRad, Qcode::BankRad, Qcode::Altitude, Qcode::TrueHeading,
@@ -434,7 +434,7 @@ namespace {
         decodeQsn(s, Qcode::FreqsAntennaVHF_L, 5U);
         break;
       case Qcode::Qs118:
-        if (Qs118_) {
+        if (decodeQs118Enabled_) {
           decodeQs118(s);
         }
         break;
