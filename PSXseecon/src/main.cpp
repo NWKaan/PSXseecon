@@ -55,7 +55,7 @@ namespace nwk {
  
     SharedVarPtrVector l_infovars; // to be checked at 5Hz
 
-    QcodeVector l_CduVar;
+    QcodeVector l_pendingCduClearReleases;
 
     auto lf_getVarptr(const Qcode q) -> SharedVarPtr {
       SharedVarPtr r{ nullptr };
@@ -165,20 +165,18 @@ namespace nwk {
       return true;
     }
 
+    auto lf_queueCduClearReleases() -> void {
+      // Release CLR keys from the previous tick before SIOC queues any new presses.
+      while (!l_pendingCduClearReleases.empty()) {
+        const auto q = l_pendingCduClearReleases.back();
+        l_pendingCduClearReleases.pop_back();
+        l_toPSXPtr->writeToBuffer({q, -1});
+      }
+    }
+
     auto lf_processTick(bool periodicChecksDue) -> void {
       l_fromPSXPtr->flushBuffer();
-
-      // ugly trick:
-      // a CDU code 39 (CLR) produced in (*l_fromSIOCPtr).flushBuffer() in the previous tick, has to
-      // be followed by a -1 ( 1 tick later)
-      // all CDU's might have typed CLR in the same tick ...
-      while (!l_CduVar.empty()) {
-        const auto q{ l_CduVar.back() };
-        l_CduVar.pop_back();
-        (*l_toPSXPtr).writeToBuffer(QcodeValueData(q, -1));
-      }
-      // end of trick
-
+      lf_queueCduClearReleases();
       l_fromSIOCPtr->flushBuffer();
       if (periodicChecksDue) {
         std::ranges::for_each(std::as_const(l_infovars), [](auto const p) -> auto {(*p).check(); });
@@ -699,7 +697,7 @@ namespace nwk {
   }
 
   auto gf_sendCDUClearDelayed(const Qcode var) -> void {
-    l_CduVar.push_back(var);
+    l_pendingCduClearReleases.push_back(var);
   }
 
   auto gf_isInternalQhvar(const Qcode var) -> bool {
