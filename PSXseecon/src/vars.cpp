@@ -1516,29 +1516,15 @@ namespace nwk {
 			constexpr int32_t kAllRcpLightsMask{ 0b11'1111 << 14 };
 			v += kAllRcpLightsMask;
 		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 1) != 0) {
-				v += (1 << 14);
-			}
-			if ((v & (1 << 1)) != 0) {
-				v += (1 << 15);
-			}
-			if ((v & (1 << 2)) != 0) {
-				v += (1 << 16);
-			}
+			// Input bit 4 has no lamp output, so bits 5 and 6 shift one place less.
+			const auto vhf_and_hf_left = (v & 0b1111) << 14;
+			const auto hf_right_and_otl = (v & (0b11 << 5)) << 13;
 			const bool hf_left = (v & (1 << 3)) != 0;
 			const bool hf_right = (v & (1 << 5)) != 0;
-			if (hf_left) {
-				v += (1 << 17);
-			}
-			if (hf_right) {
-				v += (1 << 18);
-			}
+			v += vhf_and_hf_left | hf_right_and_otl;
 			const auto panel = gf_qcodeNumber(qcode_, Qcode::Qi92);
 			if ((hf_left && g_amL.at(panel)) || (hf_right && g_amR.at(panel))) {
 				v += (1 << 20);
-			}
-			if ((v & (1 << 6)) != 0) {
-				v += (1 << 19);
 			}
 		}
 		checkAct(v);
