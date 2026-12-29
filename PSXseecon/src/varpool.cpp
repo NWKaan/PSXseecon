@@ -277,12 +277,13 @@ namespace nwk {
 			storeTerminal(controlling_var, std::make_shared<CollPotentiometer270ControlVar>(q, name, controlling_var, element_number));
 		}
 
-		auto ch_CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeTerminal(controlling_var, std::make_shared<CollOnOffSwitch>(q, name, controlling_var, element_number));
+		auto ch_CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number,
+		                       const CollOnOffSwitch::Type type = CollOnOffSwitch::Type::OnOff) -> void {
+			storeTerminal(controlling_var, std::make_shared<CollOnOffSwitch>(q, name, controlling_var, element_number, type));
 		}
 
 		auto ch_OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeTerminal(controlling_var, std::make_shared<OnOffOnSwitch>(q, name, controlling_var, element_number));
+			ch_CollOnOffSwitch(q, name, controlling_var, element_number, CollOnOffSwitch::Type::OnOffOn);
 		}
 
 		auto ch_CollMomActionSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {

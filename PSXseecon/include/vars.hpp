@@ -445,18 +445,16 @@ namespace nwk {
 
 	class CollOnOffSwitch : public CollRotSwitchTerminal {
 	public:
-		CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number);
+		enum class Type { OnOff, OnOffOn };
+
+		CollOnOffSwitch(Qcode q, std::string const& name, Qcode controlling_var, uint32_t element_number, Type type);
 		~CollOnOffSwitch() = default;
 
 		auto act() -> void override;
 		auto getType() const -> std::string override;
-	};
 
-	class OnOffOnSwitch : public CollOnOffSwitch {
-	public:
-		OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number);
-
-		auto getType() const -> std::string override;
+	private:
+		const Type type_;
 	};
 
 	class CollInfiniteRotarySelector final : public InfiniteRotarySelector {

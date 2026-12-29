@@ -1046,9 +1046,10 @@ namespace nwk {
 
 
 
-	CollOnOffSwitch::CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, uint32_t element_number)
+	CollOnOffSwitch::CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, uint32_t element_number, const Type type)
 		:
-		CollRotSwitchTerminal(q, name, controlling_var, element_number, 0) {
+		CollRotSwitchTerminal(q, name, controlling_var, element_number, 0),
+		type_{type} {
 	}
 
 	auto CollOnOffSwitch::act() -> void {
@@ -1058,20 +1059,7 @@ namespace nwk {
 	}
 
 	auto CollOnOffSwitch::getType() const -> std::string {
-		return "A";
-	}
-
-
-
-
-
-	OnOffOnSwitch::OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number)
-		:
-		CollOnOffSwitch(q, name, controlling_var, element_number) {
-	}
-
-	auto OnOffOnSwitch::getType() const -> std::string {
-		return "O";
+		return type_ == Type::OnOff ? "A" : "O";
 	}
 
 
