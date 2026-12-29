@@ -367,7 +367,8 @@ namespace {
     }
 
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
-                             (QiCallFr_ && q >= Qcode::Qi98 && q <= Qcode::Qi104) ||
+                             (QiCallFr_ && ((q >= Qcode::Qi98 && q <= Qcode::Qi104) ||
+                                           (q >= Qcode::Qi106 && q <= Qcode::Qi108))) ||
                              (Qi175Needed_ && q == Qcode::Qi175);
     if (shouldStore) {
       writeToBuffer({q, value});
