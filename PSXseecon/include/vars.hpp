@@ -882,52 +882,62 @@ namespace nwk {
 		const LCR lcr_;
 	};
 
-	class McpHdgWin final : public InfoVar {
+	class McpDisplayVar : public InfoVar {
+	public:
+		auto check() -> void final;
+
+	protected:
+		McpDisplayVar(Qcode q, std::string const& name, int32_t blank_pattern, int32_t test_pattern);
+
+	private:
+		virtual auto showValue(int32_t value) -> void = 0;
+		const int32_t blank_pattern_;
+		const int32_t test_pattern_;
+		std::optional<int32_t> last_value_;
+	};
+
+	class McpHdgWin final : public McpDisplayVar {
 	public:
 		McpHdgWin(const Qcode q, std::string const& name);
 		~McpHdgWin() = default;
 
-		auto check() -> void override;
 		auto getType() const -> std::string override;
 
 	private:
-		uint32_t hdg_ = 123456U;
+		auto showValue(int32_t value) -> void override;
 	};
 
-	class McpSpdWin final : public InfoVar {
+	class McpSpdWin final : public McpDisplayVar {
 	public:
 		McpSpdWin(const Qcode q, std::string const& name);
 		~McpSpdWin() = default;
 
-		auto check() -> void override;
 		auto getType() const -> std::string override;
 
 	private:
-		uint32_t spd_ = 123456U;
+		auto showValue(int32_t value) -> void override;
 	};
 
-	class McpVsWin final : public InfoVar {
+	class McpVsWin final : public McpDisplayVar {
 	public:
 		McpVsWin(const Qcode q, std::string const& name);
 		~McpVsWin() = default;
 
-		auto check() -> void override;
 		auto getType() const -> std::string override;
 
 	private:
-		int32_t vs_ = 123456;
+		auto showValue(int32_t value) -> void override;
 	};
 
-	class McpAltWin final : public InfoVar {
+	class McpAltWin final : public McpDisplayVar {
 	public:
 		McpAltWin(const Qcode q, std::string const& name);
 		~McpAltWin() = default;
 
-		auto check() -> void override;
 		auto getType() const -> std::string override;
 
 	private:
-		uint32_t alt_ = 123456U;
+		auto showValue(int32_t value) -> void override;
 	};
 
 	class SquawkIdent final : public InfoVar {

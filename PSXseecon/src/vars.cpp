@@ -2609,6 +2609,28 @@ namespace nwk {
 	}
 
 
+	McpDisplayVar::McpDisplayVar(Qcode q, std::string const& name, int32_t blank_pattern, int32_t test_pattern)
+		:
+		InfoVar(q, name),
+		blank_pattern_{ blank_pattern },
+		test_pattern_{ test_pattern } {
+	}
+
+	auto McpDisplayVar::check() -> void {
+		constexpr int32_t kVsEngagedMask{ 1 << 3 };
+		const bool lcd = g_dbp.at(gf_qcodeIndex(Qcode::Qi12)) == 1;
+		const auto lcd_mode = g_dbp.at(gf_qcodeIndex(Qcode::Qi36));
+		const bool lamp_test = lcd && lcd_mode == 2;
+		if (lamp_test || (lcd && lcd_mode == 0) ||
+			(qcode_ == Qcode::Qi34 && (g_dbp.at(gf_qcodeIndex(Qcode::Qh69)) & kVsEngagedMask) == 0)) {
+			checkAct(lamp_test ? test_pattern_ : blank_pattern_);
+			last_value_.reset();
+		} else if (const auto value = g_dbp.at(gf_qcodeIndex(qcode_)); last_value_ != value) {
+			last_value_ = value;
+			showValue(value);
+		}
+	}
+
 	//  MCP HDG window
 	//  Code : Qi33
 	//  Name : McpWdoHdg
@@ -2620,24 +2642,11 @@ namespace nwk {
 
 	McpHdgWin::McpHdgWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, 0xAAA, 0x888) {
 	}
 
-	auto McpHdgWin::check() -> void {
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xAAA);
-			hdg_ = 12345U;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x888);
-			hdg_ = 12345U;
-		} else {
-			if (hdg_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-				hdg_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-				InfoVar::setValue(gf_ui2BCD3(hdg_));
-			}
-		}
+	auto McpHdgWin::showValue(int32_t value) -> void {
+		InfoVar::setValue(gf_ui2BCD3(static_cast<uint32_t>(value)));
 	}
 
 	auto McpHdgWin::getType() const -> std::string {
@@ -2659,30 +2668,17 @@ namespace nwk {
 
 	McpSpdWin::McpSpdWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, 0xAAA, 0x1888) {
 	}
 
-	auto McpSpdWin::check() -> void {
+	auto McpSpdWin::showValue(int32_t value) -> void {
 		constexpr uint32_t kMachDecimalPointMask{ 1U << 12 };
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xAAA);
-			spd_ = 12345U;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x1888);
-			spd_ = 12345U;
+		const auto speed = static_cast<uint32_t>(value);
+		if (speed > 950U) {
+			InfoVar::setValue(0xAAA);
 		} else {
-			if (spd_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-				spd_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-				if (spd_ > 950U) {
-					InfoVar::setValue(0xAAA);
-				} else if (spd_ > 400U) {
-					InfoVar::setValue(gf_ui2BCD3(spd_) + kMachDecimalPointMask);
-				} else {
-					InfoVar::setValue(gf_ui2BCD3(spd_));
-				}
-			}
+			const auto decimal_point = speed > 400U ? kMachDecimalPointMask : 0U;
+			InfoVar::setValue(gf_ui2BCD3(speed) | decimal_point);
 		}
 	}
 
@@ -2706,29 +2702,12 @@ namespace nwk {
 
 	McpAltWin::McpAltWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, 0xA'AAAA, 0x8'8888) {
 	}
 
 
-	auto McpAltWin::check() -> void {
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xA'AAAA);
-			alt_ = 12345U;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x8'8888);
-			alt_ = 12345U;
-		} else {
-			if (alt_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-				alt_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-				if (0 == alt_) {
-					InfoVar::setValue(0x0'0000);
-				} else {
-					InfoVar::setValue(gf_ui2BCD3b(alt_) * 0x100);
-				}
-			}
-		}
+	auto McpAltWin::showValue(int32_t value) -> void {
+		InfoVar::setValue(value == 0 ? 0 : gf_ui2BCD3b(static_cast<uint32_t>(value)) << 8);
 	}
 
 	auto McpAltWin::getType() const -> std::string {
@@ -2757,35 +2736,18 @@ namespace nwk {
 
 	McpVsWin::McpVsWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, 0xA'AAAA, 0x8'8888) {
 	}
 
-	auto McpVsWin::check() -> void {
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xA'AAAA);
-			vs_ = 12345;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x8'8888);
-			vs_ = 12345;
-		} else if ((g_dbp.at(static_cast<uint32_t>(Qcode::Qh69)) & (1 << 3)) == 0) { // V/S not engaged
-			checkAct(0xA'AAAA);
-			vs_ = 12345;
-		} else {
-			if (vs_ != g_dbp.at(static_cast<uint32_t>(qcode_))) {
-				vs_ = g_dbp.at(static_cast<uint32_t>(qcode_));
-				if (vs_ == 0) {
-					InfoVar::setValue(0xA'0000);
-				} else {
-					try {
-						InfoVar::setValue(gf_i2BCD3bn(vs_) * 0x100);
-					}
-					catch (...) {
-						// negative var too big
-					}
-				}
-			}
+	auto McpVsWin::showValue(int32_t value) -> void {
+		if (value == 0) {
+			InfoVar::setValue(0xA'0000);
+			return;
+		}
+		try {
+			InfoVar::setValue(gf_i2BCD3bn(value) << 8);
+		} catch (...) {
+			// Keep the existing display value if the signed conversion fails.
 		}
 	}
 
