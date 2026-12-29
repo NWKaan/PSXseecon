@@ -37,7 +37,13 @@ namespace nwk {
 		uint8_t vers;   // version
 		int32_t contador;
 		char des[120];
-		uint8_t tipo;  // 0=variable, 1=line of commands
+		// In the SSI format version 4 files tested, the on-disk tipo is at byte offset 129
+		// (0 = variable, 1 = command). The Pascal string des includes a length byte,
+		// so this C++ field is at offset 128.
+		// Command records repeated numbers from variable records in those files.
+		// Registration does not filter by tipo because the set already removes duplicates
+		// and the offset has not been verified for other SSI versions.
+		uint8_t tipo;
 		c_var v;
 		char dummy4[140];    // make it fit 400 bytes
 	};
