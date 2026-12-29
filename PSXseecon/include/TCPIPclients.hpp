@@ -112,7 +112,7 @@ namespace nwk {
     RecvBuffer recv_buffer_;
 
   private:
-    auto flushPendingSendLocked() const -> void;
+    [[nodiscard]] auto flushPendingSendLocked() const -> bool;  // Returns true on WSAEWOULDBLOCK.
     mutable std::mutex send_mutex_;
     mutable std::string pending_send_;
     mutable std::condition_variable_any send_progress_;

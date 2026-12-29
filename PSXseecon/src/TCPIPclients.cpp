@@ -132,21 +132,26 @@ namespace nwk {
 	}
 
 	auto ToTCPIPClient::sendData(std::string const& str, SendTracking tracking) const -> void {
-		const std::lock_guard lck(send_mutex_);
-		if (sending_) {
-			pending_send_ += str;
-			if (tracking == SendTracking::Completion) {
-				tracked_send_bytes_ = pending_send_.size();
-				tracked_send_time_.reset();
-			}
-			flushPendingSendLocked();
+		std::unique_lock lock(send_mutex_);
+		if (!sending_) {
+			return;
+		}
+		pending_send_ += str;
+		if (tracking == SendTracking::Completion) {
+			tracked_send_bytes_ = pending_send_.size();
+			tracked_send_time_.reset();
+		}
+		if (flushPendingSendLocked()) {
+			lock.unlock();
+			g_log.line("Trace: " + clientName_ + " sendData, Operation would block"s);
 		}
 	}
 
 	auto ToTCPIPClient::retrySendPending() const -> void {
-		const std::lock_guard lck(send_mutex_);
-		if (sending_) {
-			flushPendingSendLocked();
+		std::unique_lock lock(send_mutex_);
+		if (sending_ && flushPendingSendLocked()) {
+			lock.unlock();
+			g_log.line("Trace: " + clientName_ + " sendData, Operation would block"s);
 		}
 	}
 
@@ -162,7 +167,7 @@ namespace nwk {
 		return tracked_send_time_;
 	}
 
-	auto ToTCPIPClient::flushPendingSendLocked() const -> void {
+	auto ToTCPIPClient::flushPendingSendLocked() const -> bool {
 		size_t consumed = 0;
 		const auto discardConsumed = gsl::finally([&] { pending_send_.erase(0, consumed); });
 		while (consumed < pending_send_.size()) {
@@ -171,13 +176,12 @@ namespace nwk {
 			if (num_sent == SOCKET_ERROR) {
 				const auto error = WSAGetLastError();
 				if (error == WSAEWOULDBLOCK) {
-					g_log.line("Trace: " + clientName_ + " sendData, Operation would block"s);
-					return;
+					return true;
 				}
 				throw std::runtime_error(clientName_ + " sendData " + gf_errornum2String(error));
 			}
 			if (num_sent == 0) {
-				return;
+				break;
 			}
 			const auto sent = static_cast<size_t>(num_sent);
 			consumed += sent;
@@ -190,6 +194,7 @@ namespace nwk {
 				}
 			}
 		}
+		return false;
 	}
 
 	auto ToTCPIPClient::stopSending() noexcept -> void {
