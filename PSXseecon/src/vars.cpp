@@ -2426,8 +2426,12 @@ namespace nwk {
 	}
 
 
-	auto McpAltWin::showValue(int32_t value) -> void {
-		InfoVar::setValue(value == 0 ? 0 : gf_ui2BCD3b(static_cast<uint32_t>(value)) << 8);
+	auto McpAltWin::showValue(int32_t hundreds_of_feet) -> void {
+		constexpr int kHundredsToFeetBcdShift{8};
+		const auto display = hundreds_of_feet == 0
+			? 0U
+			: gf_ui2BCD3b(static_cast<uint32_t>(hundreds_of_feet)) << kHundredsToFeetBcdShift;
+		InfoVar::setValue(display);
 	}
 
 	auto McpAltWin::getType() const -> std::string {
