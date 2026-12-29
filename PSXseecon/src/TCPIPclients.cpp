@@ -26,6 +26,11 @@ namespace nwk {
 		queue_.push(e);
 	}
 
+	auto Client::hasBufferedUpdates() -> bool {
+		const std::lock_guard lck(mutex_);
+		return !queue_.empty();
+	}
+
 	auto Client::flushBuffer() -> void {
 		const std::lock_guard lck(mutex_);
 		if (!queue_.empty()) {
@@ -109,9 +114,17 @@ namespace nwk {
 	}
 
 	auto ToTCPIPClient::sendData(std::string const& str) const -> void {
+		sendData(str, SendTracking::None);
+	}
+
+	auto ToTCPIPClient::sendData(std::string const& str, SendTracking tracking) const -> void {
 		const std::lock_guard lck(send_mutex_);
 		if (sending_) {
 			pending_send_ += str;
+			if (tracking == SendTracking::Completion) {
+				tracked_send_bytes_ = pending_send_.size();
+				tracked_send_time_.reset();
+			}
 			flushPendingSendLocked();
 		}
 	}
@@ -126,6 +139,13 @@ namespace nwk {
 	auto ToTCPIPClient::hasPendingSend() const -> bool {
 		const std::lock_guard lck(send_mutex_);
 		return sending_ && !pending_send_.empty();
+	}
+
+	auto ToTCPIPClient::waitForTrackedSend(std::stop_token stop, std::chrono::steady_clock::time_point deadline) const
+		-> std::optional<std::chrono::steady_clock::time_point> {
+		std::unique_lock lock(send_mutex_);
+		send_progress_.wait_until(lock, stop, deadline, [this] { return tracked_send_time_.has_value(); });
+		return tracked_send_time_;
 	}
 
 	auto ToTCPIPClient::flushPendingSendLocked() const -> void {
@@ -143,7 +163,16 @@ namespace nwk {
 			if (num_sent == 0) {
 				return;
 			}
-			pending_send_.erase(0, static_cast<size_t>(num_sent));
+			const auto sent = static_cast<size_t>(num_sent);
+			// Count through the recorded batch, even when later messages are still pending.
+			if (tracked_send_bytes_ != 0) {
+				tracked_send_bytes_ -= (std::min)(tracked_send_bytes_, sent);
+				if (tracked_send_bytes_ == 0) {
+					tracked_send_time_ = std::chrono::steady_clock::now();
+					send_progress_.notify_all();
+				}
+			}
+			pending_send_.erase(0, sent);
 		}
 	}
 

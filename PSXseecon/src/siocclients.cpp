@@ -48,23 +48,28 @@ namespace nwk {
 			if (q >= Qcode::QCODE_DUMMY_END) {
 				continue;
 			}
-			std::format_to(std::back_inserter(inicio), "{}:", gf_qcodeIndex(q));
 			if (inicio.size() > kMaxBytesToSIOC) {
 				sendBatch(kArnInicio, inicio);
 			}
+			std::format_to(std::back_inserter(inicio), "{}:", gf_qcodeIndex(q));
 		}
-		sendBatch(kArnInicio, inicio);
+		sendBatch(kArnInicio, inicio, SendTracking::Completion);
+	}
+
+	auto ToSiocClient::waitForInicioSent(std::stop_token stop, std::chrono::steady_clock::time_point deadline) const
+		-> std::optional<std::chrono::steady_clock::time_point> {
+		return waitForTrackedSend(stop, deadline);
 	}
 
 	auto ToSiocClient::endOfFlush() -> void {
 		sendBatch(kArnResp, flushbuf_);
 	}
 
-	auto ToSiocClient::sendBatch(const std::string& prefix, std::string& payload) -> void {
+	auto ToSiocClient::sendBatch(const std::string& prefix, std::string& payload, SendTracking tracking) -> void {
 		if (payload.empty()) {
 			return;
 		}
-		sendData(prefix + payload + "\r\n");
+		sendData(prefix + payload + "\r\n", tracking);
 		if (*g_CfgMONITOR_SIOC_OUT) {
 			g_log.line(kSendS + prefix + payload);
 		}

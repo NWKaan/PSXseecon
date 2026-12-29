@@ -18,6 +18,8 @@ namespace nwk {
     constexpr uint16_t lkPSXport{ 10'747 };
     constexpr UINT_PTR lkExitTimer{ 1 };
     constexpr auto lkExitSendTimeout{ 1'000ms };
+    constexpr auto lkInitialValueWait{ 1s };
+    constexpr auto lkSyncLimit{ 2s };
 
     constinit bool l_psxWritable{ false };
     constinit bool l_siocWritable{ false };
@@ -92,7 +94,7 @@ namespace nwk {
       gf_postWindowsMessage(message);
     }
 
-    auto lf_waitForStop(std::stop_token stop, std::chrono::milliseconds delay) -> bool {
+    auto lf_waitForStop(std::stop_token stop, std::chrono::steady_clock::duration delay) -> bool {
       static std::mutex mutex;
       static std::condition_variable_any wake;
       if (!lf_exitRequested()) {
@@ -123,8 +125,24 @@ namespace nwk {
         return false;
       }
       g_log.line("Synchronising PSX with SIOC variables ..."s);
-      if (lf_waitForStop(stop, 1s)) { // allow time for initial values from SIOC and PSX
+      const auto now = std::chrono::steady_clock::now();
+      const auto deadline = now + lkSyncLimit;
+      auto readyAt = now + lkInitialValueWait;
+      bool siocRegistrationSent = true;
+      if (!l_varpoolPtr->getInicio().empty()) {
+        const auto sentAt = l_toSIOCPtr->waitForInicioSent(stop, deadline);
+        if (lf_exitRequested() || stop.stop_requested()) {
+          return false;
+        }
+        siocRegistrationSent = sentAt && *sentAt <= deadline;
+        readyAt = siocRegistrationSent ? (std::max)(readyAt, *sentAt + lkInitialValueWait) : deadline;
+      }
+      if (lf_waitForStop(stop, (std::min)(readyAt, deadline) - std::chrono::steady_clock::now())) {
         return false;
+      }
+      if (!siocRegistrationSent || readyAt > deadline) {
+        g_log.line(std::format("Initial synchronisation deadline reached (SIOC registration sent: {}, SIOC updates buffered: {}, PSX updates buffered: {})",
+            siocRegistrationSent, l_fromSIOCPtr->hasBufferedUpdates(), l_fromPSXPtr->hasBufferedUpdates()));
       }
       // IMPORTANT
       // flush SIOC first, because while flushing from PSX we need to re-send QH values immediately, 

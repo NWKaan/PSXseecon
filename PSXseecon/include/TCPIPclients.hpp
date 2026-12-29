@@ -1,5 +1,8 @@
 #pragma once
 
+#include <chrono>
+#include <stop_token>
+
 //
 // Nico Kaan
 // The Netherlands
@@ -32,6 +35,7 @@ namespace nwk {
 
     auto writeToBuffer(const Qcode q) -> void;
     auto writeToBuffer(QcodeValueData e) -> void;
+    [[nodiscard]] auto hasBufferedUpdates() -> bool;
     auto flushBuffer() -> void;  // empty the buffer by calling flushElement (of the subclass) for each Value.
 
   protected:
@@ -96,6 +100,10 @@ namespace nwk {
 
   protected:
     explicit ToTCPIPClient(std::string const& clientName);
+    enum class SendTracking { None, Completion };
+    auto sendData(std::string const& str, SendTracking tracking) const -> void;
+    [[nodiscard]] auto waitForTrackedSend(std::stop_token stop, std::chrono::steady_clock::time_point deadline) const
+      -> std::optional<std::chrono::steady_clock::time_point>;
     using RecvBuffer = char[65'536];
     RecvBuffer recv_buffer_;
 
@@ -103,6 +111,9 @@ namespace nwk {
     auto flushPendingSendLocked() const -> void;
     mutable std::mutex send_mutex_;
     mutable std::string pending_send_;
+    mutable std::condition_variable_any send_progress_;
+    mutable size_t tracked_send_bytes_{ 0 };
+    mutable std::optional<std::chrono::steady_clock::time_point> tracked_send_time_;
     std::string pending_receive_;
     std::shared_ptr<FromTCPIPClient> FromTCPIPClientPtr_{ nullptr };
     bool sending_{ false };
