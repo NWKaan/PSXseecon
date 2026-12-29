@@ -88,15 +88,18 @@ namespace nwk {
 	}
 
 	auto Gui::myTextOutCh(const int32_t x, CONST int32_t y, const char c, const char color) -> void {
-		const std::string s{ c };
-		try {
-			const auto ws{ utf8_to_wide(s) };
-			const int length{ static_cast<int>(ws.length()) };
-			auto bkcol_switched{ false };
-			if (*g_CfgLCDCdu) {
-				auto RGB{ kColWhite };
-				if (color != ' ') {
-					switch (color) {
+		const auto byte = static_cast<unsigned char>(c);
+		if (byte > 0x7f) {
+			g_log.line(std::string_view{&c, 1});
+			g_log.line("myTextOutCh utf8_to_wide: invalid UTF-8");
+			return;
+		}
+		const auto glyph = static_cast<wchar_t>(byte);
+		auto bkcol_switched{ false };
+		if (*g_CfgLCDCdu) {
+			auto RGB{ kColWhite };
+			if (color != ' ') {
+				switch (color) {
 					case 'a':
 						RGB = lcd_cdu_amber_;
 						break;
@@ -123,28 +126,24 @@ namespace nwk {
 						//  break;
 					default:
 						break;
-					}
-					SetTextColor(hdc_, RGB);
 				}
-				if (color == 'y') {
-					SetBkColor(hdc_, lcd_cdu_gray_);
-					bkcol_switched = true;
-				}
+				SetTextColor(hdc_, RGB);
 			}
-			SetBkMode(hdc_, OPAQUE);
-			TextOut(hdc_, x, y, ws.c_str(), length);
-			if (*g_CfgCduBold) {
-				// emulate BOLD by re-printing to the right and up:
-				SetBkMode(hdc_, (c == ' ') ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
-				TextOut(hdc_, x + 1, y, ws.c_str(), length);
-				TextOut(hdc_, x, y + 1, ws.c_str(), length);
+			if (color == 'y') {
+				SetBkColor(hdc_, lcd_cdu_gray_);
+				bkcol_switched = true;
 			}
-			if (bkcol_switched) {
-				SetBkColor(hdc_, kColBlack);
-			}
-		} catch (const std::exception& e) {
-			g_log.line(s);
-			g_log.line(__func__ + " "s + e.what());
+		}
+		SetBkMode(hdc_, OPAQUE);
+		TextOutW(hdc_, x, y, &glyph, 1);
+		if (*g_CfgCduBold) {
+			// emulate BOLD by re-printing to the right and up:
+			SetBkMode(hdc_, (c == ' ') ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
+			TextOutW(hdc_, x + 1, y, &glyph, 1);
+			TextOutW(hdc_, x, y + 1, &glyph, 1);
+		}
+		if (bkcol_switched) {
+			SetBkColor(hdc_, kColBlack);
 		}
 	}
 
