@@ -40,7 +40,7 @@ namespace nwk {
 #endif
 		auto createInicioVars() -> void;
 		auto createInicioPsxVars() -> void;
-		auto findAndEraseInactives(QcodeSet const& activ) -> void;
+		auto eraseInactives(QcodeSet const& actives) -> void;
 		[[nodiscard]] auto getVarPtr(Qcode q) const -> SharedVarPtr;
 		[[nodiscard]] auto isInternalQhVar(Qcode q) const -> bool {
 			return q >= Qcode::Qh0 && q < Qcode::QhSIZE && terminals_by_controller_.contains(q);
@@ -3317,15 +3317,8 @@ namespace nwk {
     return static_cast<SharedVarPtr>(nullptr);
 	}
 
-	auto VarPoolImpl::findAndEraseInactives(QcodeSet const& actives) -> void {
-		QcodeSet inactives;
-		std::ranges::for_each(std::as_const(pool_), [&actives, &inactives](auto const& p) -> void { 
-			if (!actives.contains(p.first)) { inactives.insert(p.first); }
-													});
-		std::ranges::for_each(inactives, [this](auto q) -> void {
-			pool_.erase(q); }
-		);
-		inactives.clear();
+	auto VarPoolImpl::eraseInactives(QcodeSet const& actives) -> void {
+		std::erase_if(pool_, [&actives](auto const& entry) { return !actives.contains(entry.first); });
 	}
 
 	static auto lf_addSp(std::string const& s, uint32_t num) -> std::string	{
@@ -3336,27 +3329,21 @@ namespace nwk {
 		return q;
 	}
 
-	static auto lf_logVarNumbers(SharedVarPtrVector const& v, std::list<std::string>& li) -> void {
-		std::string line;
-		auto counter{ 0 };
-		for (const auto& p : v) {
-			line += gf_Qcode2Str((*p).getQcode()) + " \"" + lf_addSp((*p).getName() + "\"", 20);
-			++counter;
-			if (0 == (counter % 5)) {
-				counter = 0;
-				li.push_back(line);
-				line.clear();
-			}
-		};
-		if (counter != 0) {
-			li.push_back(line);
-		}
-	}
-
 	auto VarPoolImpl::logVarnumbers() -> void {
-		SharedVarPtrVector v;
-		std::ranges::for_each(std::as_const(pool_), [&v](auto const& sp) -> auto {v.push_back(sp.second); });
-		lf_logVarNumbers(v, varnumbers_);
+		constexpr auto variables_per_line = 5;
+		std::string line;
+		auto variables_on_line = 0;
+		for (auto const& [qcode, var] : pool_) {
+			line += gf_Qcode2Str(qcode) + " \"" + lf_addSp(var->getName() + "\"", 20);
+			if (++variables_on_line == variables_per_line) {
+				varnumbers_.push_back(line);
+				line.clear();
+				variables_on_line = 0;
+			}
+		}
+		if (!line.empty()) {
+			varnumbers_.push_back(std::move(line));
+		}
 	}
 
 #ifdef LIST_SIOC_VARS
@@ -3464,7 +3451,7 @@ namespace nwk {
 		if (pImpl_->pool_.empty()) {
 			pImpl_->createPsxseeconVars();
 		}
-		(*pImpl_).findAndEraseInactives(vars_found_in_configfile);
+		(*pImpl_).eraseInactives(vars_found_in_configfile);
 		if ((*pImpl_).pool_.empty()) {  // in case actives were invalid lpxseecon vars
 			throw UserErrorException(1, "No variables found in your CONFIG_FILE"s);
 		}
@@ -3482,7 +3469,7 @@ namespace nwk {
 				pImpl_->internalvars_.insert(controller);
 			}
 		}
-		(*pImpl_).findAndEraseInactives(actives);
+		(*pImpl_).eraseInactives(actives);
 		(*pImpl_).createInicioPsxVars();
 	}
 
