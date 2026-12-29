@@ -1622,6 +1622,12 @@ namespace nwk {
 	}
 
 	auto IndicatorLightBigActionSwitch::check() -> void {
+		constexpr int32_t kUpperFirstBulbBrokenMask{1 << 1};
+		constexpr int32_t kUpperSecondBulbBrokenMask{1 << 2};
+		constexpr int32_t kLowerFirstBulbBrokenMask{1 << 3};
+		constexpr int32_t kLowerSecondBulbBrokenMask{1 << 4};
+		constexpr int32_t kUpperLightContactMask{1 << 7};
+		constexpr int32_t kLowerLightContactMask{1 << 8};
 		constexpr int kLowerLightBit{17};
 		constexpr int32_t kUpperPressedMask{1 << 20};
 		constexpr int32_t kLowerPressedMask{1 << 21};
@@ -1629,12 +1635,12 @@ namespace nwk {
 		const bool lamp_test = lampTestActive(v);
 		const bool normal_upper_power = !lamp_test && psxValue(volt_up_) > 0;
 		const bool normal_lower_power = !lamp_test && psxValue(volt_down_) > 0;
-		const bool upper_enabled = lamp_test || (normal_upper_power && (v & (1 << 7)) != 0);
-		const bool lower_enabled = lamp_test || (normal_lower_power && (v & (1 << 8)) != 0);
-		const auto upper_light_bits = twoBulbLightBits(upper_enabled && (v & (1 << 1)) == 0,
-			upper_enabled && (v & (1 << 2)) == 0) << kFirstTwoBulbLightBit;
-		const auto lower_light_bits = twoBulbLightBits(lower_enabled && (v & (1 << 3)) == 0,
-			lower_enabled && (v & (1 << 4)) == 0) << kLowerLightBit;
+		const bool upper_enabled = lamp_test || (normal_upper_power && (v & kUpperLightContactMask) != 0);
+		const bool lower_enabled = lamp_test || (normal_lower_power && (v & kLowerLightContactMask) != 0);
+		const auto upper_light_bits = twoBulbLightBits(upper_enabled && (v & kUpperFirstBulbBrokenMask) == 0,
+			upper_enabled && (v & kUpperSecondBulbBrokenMask) == 0) << kFirstTwoBulbLightBit;
+		const auto lower_light_bits = twoBulbLightBits(lower_enabled && (v & kLowerFirstBulbBrokenMask) == 0,
+			lower_enabled && (v & kLowerSecondBulbBrokenMask) == 0) << kLowerLightBit;
 		const bool pushed = (v & 1) != 0;
 		const auto pressed_bits = (pushed && normal_upper_power ? kUpperPressedMask : 0) |
 			(pushed && normal_lower_power ? kLowerPressedMask : 0);
