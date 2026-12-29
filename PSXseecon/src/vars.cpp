@@ -2238,27 +2238,27 @@ namespace nwk {
 	}
 
 	auto RcpDispl::check() -> void {
+		constexpr int32_t kBlankMask{ 1 << 12 };
 		constexpr int32_t kFailOrInopMask{ 0b11 << 7 };
 		constexpr int32_t kVhfActiveMask{ 0b111 };
 		constexpr int32_t kHfActiveMask{ (1 << 3) | (1 << 5) };
 		constexpr uint32_t kVhfDecimalPointMask{ 1U << 24 };
 		constexpr uint32_t kHfDecimalPointMask{ 1U << 25 };
-		const auto f{ static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))) };
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_)) || (g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & (1 << 12)) != 0) {
-			checkAct(0x0AA'AAAA);  // radio is blank
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kLightsTestMask) != 0) {
-			checkAct(0x388'8888);  // MD&T test: "888888"
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kFailOrInopMask) != 0) {
-			checkAct(0xBB'BBBB);  // panel is FAIL or INOP, show "------"
-		} else if (0 == f) { // no VHF or HF, possibly DATA std::string
-			checkAct(0x0AA'AAAA);  // let radio blank
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kVhfActiveMask) != 0) {  // VHF
-			checkAct(gf_ui2BCD6(f) + kVhfDecimalPointMask);
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & kHfActiveMask) != 0) { // HF
-			checkAct(gf_ui2BCD6b(f) + kHfDecimalPointMask);
-		} else {
-			checkAct(0x0AA'AAAA);  // radio is blank
+		const auto status = g_dbp.at(gf_qcodeIndex(indicatorlightvar_));
+		const auto frequency = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(qcode_)));
+		uint32_t display = 0xAA'AAAA;
+		if (g_dbp.at(gf_qcodeIndex(volt_)) != 0 && (status & kBlankMask) == 0) {
+			if ((status & kLightsTestMask) != 0) {
+				display = 0x388'8888;  // MD&T test: "888888"
+			} else if ((status & kFailOrInopMask) != 0) {
+				display = 0xBB'BBBB;
+			} else if (frequency != 0 && (status & kVhfActiveMask) != 0) {
+				display = gf_ui2BCD6(frequency) + kVhfDecimalPointMask;
+			} else if (frequency != 0 && (status & kHfActiveMask) != 0) {
+				display = gf_ui2BCD6b(frequency) + kHfDecimalPointMask;
+			}
 		}
+		checkAct(display);
 	}
 
 	auto RcpDispl::getType() const -> std::string {
