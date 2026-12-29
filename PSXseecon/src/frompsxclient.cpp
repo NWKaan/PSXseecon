@@ -372,7 +372,11 @@ namespace {
 
     const bool neededForMicLights = q >= Qcode::Qi106 && q <= Qcode::Qi108 &&
                                     varpool_[gf_qcodeIndex(Qcode::Qi109) + gf_qcodeNumber(q, Qcode::Qi106)];
-    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) || neededForMicLights ||
+    const bool neededForRcpDisplay = (q == Qcode::Qi92 && Qs458_) ||
+                                     (q == Qcode::Qi93 && Qs459_) ||
+                                     (q == Qcode::Qi94 && Qs460_);
+    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
+                             neededForMicLights || neededForRcpDisplay ||
                              (QiCallFr_ && ((q >= Qcode::Qi98 && q <= Qcode::Qi104) ||
                                            (q >= Qcode::Qi106 && q <= Qcode::Qi108))) ||
                              (Qi175Needed_ && q == Qcode::Qi175) ||
