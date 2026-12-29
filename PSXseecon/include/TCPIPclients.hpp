@@ -92,7 +92,7 @@ namespace nwk {
     auto receive() -> void;      // should be called when there is new data received at the socket
     auto stopSending() noexcept -> void;
     virtual auto exit() -> void = 0;
-    auto asyncError(const int32_t async_error) const -> void;
+    [[nodiscard]] auto shouldHandleEvent(int event, int error) const -> bool;
 
   protected:
     explicit ToTCPIPClient(std::string const& clientName);

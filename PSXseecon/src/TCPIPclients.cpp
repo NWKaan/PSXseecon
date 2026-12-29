@@ -173,26 +173,29 @@ namespace nwk {
 		socket_ = INVALID_SOCKET;
 	}
 
-	auto ToTCPIPClient::asyncError(const int32_t async_error) const -> void {
-		if (async_error == static_cast<int32_t>(WSAETIMEDOUT)) {
+	auto ToTCPIPClient::shouldHandleEvent(int event, int error) const -> bool {
+		switch (error) {
+		case 0:
+			return true;
+		case WSAECONNRESET:
+		case WSAECONNABORTED:
+			if (event == FD_CLOSE) {
+				g_log.line(clientName_ + " FD_CLOSE: " + gf_errornum2String(error));
+				return true;
+			}
+			return false;
+		case WSAETIMEDOUT:
 			throw UserErrorException(18, "Connection attempt to "s + clientName_ + " timed out"s);
-		}
-		if (async_error == static_cast<int32_t>(WSAECONNREFUSED)) {
+		case WSAECONNREFUSED:
 			throw UserErrorException(19, clientName_ + " not detected (connection refused)"s);
-		}
-		if (async_error == static_cast<int32_t>(WSAEADDRNOTAVAIL)) {
+		case WSAEADDRNOTAVAIL:
 			throw UserIPAddressErrorException("Can't assign requested address");
-		}
-		if (async_error == static_cast<int32_t>(WSAEADDRINUSE)) {
+		case WSAEADDRINUSE:
 			throw UserIPAddressErrorException("Address already in use");
-		}
-		if (async_error == static_cast<int32_t>(WSAEAFNOSUPPORT)) {
+		case WSAEAFNOSUPPORT:
 			throw UserIPAddressErrorException("Address family not supported");
-		}
-		if (async_error == static_cast<int32_t>(WSAECONNRESET) || async_error == static_cast<int32_t>(WSAECONNABORTED)) {
-			// other party might have disappeared, let the main loop handle this error
-		} else {
-			throw std::runtime_error(__func__ + " "s + clientName_ + " connection failure - "s + gf_errornum2String(async_error));
+		default:
+			throw std::runtime_error(clientName_ + " connection failure - "s + gf_errornum2String(error));
 		}
 	}
 

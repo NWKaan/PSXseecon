@@ -441,10 +441,9 @@ namespace nwk {
 
     auto lf_MSG_IOCP_WINSOCK(const LPARAM lParam) -> void {
       try {
-        if (const auto async_error = static_cast<int32_t>(WSAGETASYNCERROR(lParam)); 0 != async_error) {
-          (*l_toSIOCPtr).asyncError(async_error);
-        } else {
-          lf_handle_WINSOCK_IOCP_param(static_cast<int32_t>(WSAGETSELECTEVENT(lParam)));
+        const auto event = WSAGETSELECTEVENT(lParam);
+        if (l_toSIOCPtr->shouldHandleEvent(event, WSAGETASYNCERROR(lParam))) {
+          lf_handle_WINSOCK_IOCP_param(event);
         }
       } catch (const UserErrorException& e) {
         g_log.line(std::string{ e.what() } + "\n");
@@ -464,11 +463,9 @@ namespace nwk {
 
     auto lf_MSG_PSX_WINSOCK(const LPARAM lParam) -> void {
       try {
-        const auto async_error = static_cast<int32_t>(WSAGETASYNCERROR(lParam));
-        if (0 != async_error) {
-          (*l_toPSXPtr).asyncError(async_error);
-        } else {
-          lf_handle_WINSOCK_PSX_param(static_cast<int32_t>(WSAGETSELECTEVENT(lParam)));
+        const auto event = WSAGETSELECTEVENT(lParam);
+        if (l_toPSXPtr->shouldHandleEvent(event, WSAGETASYNCERROR(lParam))) {
+          lf_handle_WINSOCK_PSX_param(event);
         }
       } catch (const UserErrorException& e) {
         g_log.line(std::string{ e.what() } + "\n");
