@@ -437,6 +437,19 @@ namespace nwk {
       }
     }
 
+    auto lf_retryConnection(ToTCPIPClient& client, const UserErrorException& cause, void (*connectToServer)()) -> void {
+      client.stopSending();
+      g_log.line(std::string{cause.what()} + "\n");
+      if (l_user_closed.load(std::memory_order_relaxed)) {
+        return;
+      }
+      try {
+        connectToServer();
+      } catch (const std::exception& e) {
+        lf_systemError(e);
+      }
+    }
+
     auto lf_MSG_IOCP_WINSOCK(const LPARAM lParam) -> void {
       try {
         const auto event = WSAGETSELECTEVENT(lParam);
@@ -444,10 +457,7 @@ namespace nwk {
           lf_handle_WINSOCK_IOCP_param(event);
         }
       } catch (const UserErrorException& e) {
-        g_log.line(std::string{ e.what() } + "\n");
-        if (!l_user_closed.load(std::memory_order_relaxed)) {
-          lf_connectToSIOC();  // retry
-        }
+        lf_retryConnection(*l_toSIOCPtr, e, lf_connectToSIOC);
       } catch (const SIOC_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
         lf_decideUponExitStrategy(LksExitPossibility::E_IOCP_CLOSE);
@@ -466,10 +476,7 @@ namespace nwk {
           lf_handle_WINSOCK_PSX_param(event);
         }
       } catch (const UserErrorException& e) {
-        g_log.line(std::string{ e.what() } + "\n");
-        if (!l_user_closed.load(std::memory_order_relaxed)) {
-          lf_connectToPSX();  // retry 
-        }
+        lf_retryConnection(*l_toPSXPtr, e, lf_connectToPSX);
       } catch (const PSX_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
         lf_decideUponExitStrategy(LksExitPossibility::E_PSX_CLOSE);
