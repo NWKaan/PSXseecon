@@ -2449,7 +2449,7 @@ namespace nwk {
 
 	// The value represents hundreds of feet. When the value is 0, the hardware display should indicate "0000".
 	// In all other cases, leading zeroes should not be indicated on the display.
-	// Non - zero values should be preceded by - and +signs.
+	// Negative values have a minus sign. Positive SIOC values have no explicit plus sign.
 	// The V / S window should be blank when the V / S mode is not engaged.
 	// Mode engagement can be checked by reading the variable McpPshVs(Qh69).
 	// This is the V / S switch with the in - built light.
@@ -2463,13 +2463,15 @@ namespace nwk {
 		McpDisplayVar(q, name, 0xA'AAAA, 0x8'8888) {
 	}
 
-	auto McpVsWin::showValue(int32_t value) -> void {
-		if (value == 0) {
-			InfoVar::setValue(0xA'0000);
+	auto McpVsWin::showValue(int32_t hundreds_of_feet_per_minute) -> void {
+		constexpr int32_t kZeroVsPattern{0xA'0000};
+		constexpr int kHundredsToFeetBcdShift{8};
+		if (hundreds_of_feet_per_minute == 0) {
+			InfoVar::setValue(kZeroVsPattern);
 			return;
 		}
 		try {
-			InfoVar::setValue(gf_i2BCD3bn(value) << 8);
+			InfoVar::setValue(gf_i2BCD3bn(hundreds_of_feet_per_minute) << kHundredsToFeetBcdShift);
 		} catch (...) {
 			// Keep the existing display value if the signed conversion fails.
 		}
