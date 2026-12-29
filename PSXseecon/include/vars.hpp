@@ -156,7 +156,7 @@ namespace nwk {
 
 	private:
 		const MinMax minmax_;
-		const int32_t delta_;
+		const int32_t jitterThreshold_;
 	};
 
 	class Potentiometer270ControlVar : public ControlVar {

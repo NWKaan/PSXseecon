@@ -208,14 +208,14 @@ namespace nwk {
 		:
 		ControlVar(q, name),
 		minmax_{minmax},
-		delta_{(minmax_.max - minmax_.min) / 100} {
-		val_ = minmax_.max + delta_;
+		jitterThreshold_{(minmax_.max - minmax_.min) / 100} {
+		val_ = minmax_.max + jitterThreshold_;
 	}
 
 	auto ContinuousValueControlVar::setValue(const int32_t v) -> void {
-		const auto va{std::clamp(v, minmax_.min, minmax_.max)};
-		if (abs(va - val_) >= delta_) {  // suppress jitter
-			ControlVar::setValue(va);
+		const auto clampedValue{std::clamp(v, minmax_.min, minmax_.max)};
+		if (abs(clampedValue - val_) >= jitterThreshold_) {
+			ControlVar::setValue(clampedValue);
 		}
 	}
 
