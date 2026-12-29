@@ -1739,9 +1739,12 @@ namespace nwk {
 	auto IndicatorLightFireSwitch::check() -> void {
 		auto v = psxSourceValue();
 		if (poweredLightContact(v, 1 << 6, volt_)) {
-			constexpr int32_t kBrokenBulbsMask{ 0b1111 << 1 };
-			const auto lit_bulbs = (~v & kBrokenBulbsMask) << 10;
-			v += lit_bulbs | (lit_bulbs != 0 ? 1 << 15 : 0);
+			constexpr int kFirstBrokenBulbBit{1};
+			constexpr int kFirstSiocBulbBit{11};
+			constexpr int32_t kBrokenBulbsMask{0b1111 << kFirstBrokenBulbBit};
+			constexpr int32_t kAnyBulbLitMask{1 << 15};
+			const auto lit_bulbs = (~v & kBrokenBulbsMask) << (kFirstSiocBulbBit - kFirstBrokenBulbBit);
+			v += lit_bulbs | (lit_bulbs != 0 ? kAnyBulbLitMask : 0);
 		}
 		checkAct(v);
 	}
