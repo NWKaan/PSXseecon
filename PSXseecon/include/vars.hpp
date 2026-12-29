@@ -261,7 +261,7 @@ namespace nwk {
 
 	class InfiniteRotarySelector : public ControlVar {
 	public:
-		InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const bool direction);
+		InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const bool invertFromDefault);
 		~InfiniteRotarySelector() = default;
 
 		auto act() -> void override;
@@ -271,9 +271,8 @@ namespace nwk {
 		[[nodiscard]] auto boundedDelta() const noexcept -> int32_t;
 
 	private:
-		const int32_t max_delta_low_;
-		const int32_t max_delta_high_;
-		const bool direction_;
+		const int32_t deltaLimit_;
+		const bool invertFromDefault_;
 	};
 
 	class AutoStart1234Var final : public AlternateActionSwitch {
@@ -470,7 +469,7 @@ namespace nwk {
 
 	class CollInfiniteRotarySelector final : public InfiniteRotarySelector {
 	public:
-		CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction); // direction 1 or -1
+		CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const Qcode controlling_var, const uint32_t element_number, const bool invertFromDefault);
 		~CollInfiniteRotarySelector() = default;
 
 		auto preInitialise() -> void override;

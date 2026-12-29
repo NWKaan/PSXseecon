@@ -556,17 +556,16 @@ namespace nwk {
 
 
 
-	InfiniteRotarySelector::InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const bool direction)
+	InfiniteRotarySelector::InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const bool invertFromDefault)
 		:
 		ControlVar(q, name),
-		max_delta_low_{-range},
-		max_delta_high_{range},
-		direction_{!direction} {  // inverted because that matches my hardware best, no need to add parameters to PSXseecon.cfg  ;-)
+		deltaLimit_{deltaLimit},
+		invertFromDefault_{invertFromDefault} {
 	}
 
 	auto InfiniteRotarySelector::boundedDelta() const noexcept -> int32_t {
-		const auto delta{std::clamp(val_, max_delta_low_, max_delta_high_)};
-		return direction_ ? -delta : delta;
+		const auto delta{std::clamp(val_, -deltaLimit_, deltaLimit_)};
+		return invertFromDefault_ ? delta : -delta;
 	}
 
 	auto InfiniteRotarySelector::act() -> void {
@@ -1164,9 +1163,9 @@ namespace nwk {
 
 
 
-	CollInfiniteRotarySelector::CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction)
+	CollInfiniteRotarySelector::CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const Qcode controlling_var, const uint32_t element_number, const bool invertFromDefault)
 		:
-		InfiniteRotarySelector(q, name, range, direction),
+		InfiniteRotarySelector(q, name, deltaLimit, invertFromDefault),
 		controlling_var_{ controlling_var },
 		element_number_{ element_number } {
 	}
