@@ -20,6 +20,7 @@ namespace nwk {
 		VarPool(const VarPool& v) = delete;
 		auto operator=(const VarPool& v) -> VarPool& = delete;
 
+		auto preparePool(QcodeSet& vars_found_in_configfile) const -> void;
 		auto configurePool(QcodeSet const& vars_found_in_configfile) const -> void;
 		auto preInitAllVars() const -> void;
 		auto getInicio() const noexcept -> QcodeSet const&;

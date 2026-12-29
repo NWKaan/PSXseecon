@@ -18,7 +18,7 @@ namespace nwk {
 		VarPoolImpl() = default;
 
 		~VarPoolImpl() {
-			internalvar_defs_.clear();
+			terminals_by_controller_.clear();
 			varnumbers_.clear();
 			internalvars_.clear();
 			pool_.clear();
@@ -31,21 +31,6 @@ namespace nwk {
 		VarPoolImpl(VarPoolImpl&& v) = delete;
 		auto operator=(VarPoolImpl&& v) -> VarPoolImpl& = delete;
 
-		struct InternalVarStruct {
-			InternalVarStruct(const Qcode i, QcodeVector v)
-				:
-				internalvar_number{ i },
-				terminals{ std::move(v) } {
-			}
-			~InternalVarStruct() = default;
-			InternalVarStruct(const InternalVarStruct& v) = default;
-			auto operator=(const InternalVarStruct& v) -> InternalVarStruct& = default;
-
-			Qcode internalvar_number;
-			QcodeVector terminals;
-		};
-
-    auto createInternalVarDefs() -> void;
     auto createPsxseeconVars() -> void;
 		auto createInternalVars() -> void;
 		auto preInitAllVars() const -> void;
@@ -57,8 +42,12 @@ namespace nwk {
 		auto createInicioPsxVars() -> void;
 		auto findAndEraseInactives(QcodeSet const& activ) -> void;
 		[[nodiscard]] auto getVarPtr(Qcode q) const -> SharedVarPtr;
+		[[nodiscard]] auto isInternalQhVar(Qcode q) const -> bool {
+			return q >= Qcode::Qh0 && q < Qcode::QhSIZE && terminals_by_controller_.contains(q);
+		}
+
 		uint32_t total_vars_ = 0;
-		std::vector<InternalVarStruct> internalvar_defs_;
+		std::map<Qcode, QcodeVector> terminals_by_controller_;
 		std::list<std::string> varnumbers_;
 		QcodeSet internalvars_;
 		SharedVarPtrMap pool_;
@@ -66,7 +55,7 @@ namespace nwk {
 		QcodeSet inicio_psx_;
 
 	private:
-		auto storeVarPtr(SharedVarPtr const ptr) -> void {
+		auto storeVarPtr(SharedVarPtr const& ptr) -> void {
 			if (!ptr) {
 				throw std::runtime_error("VarPoolImpl::storeVarPtr is null"s);
 			}
@@ -74,6 +63,11 @@ namespace nwk {
 			if (const auto ret{ pool_.insert(SharedVarPtrPair(q, ptr)) }; !ret.second) {
 				throw std::runtime_error("VarPoolImpl::storeVarPtr var already exists, var "s + gf_Qcode2Str(q) + " already exists"s);
 			}
+		}
+
+		auto storeTerminal(Qcode controller, SharedVarPtr const& terminal) -> void {
+			storeVarPtr(terminal);
+			terminals_by_controller_[controller].push_back(terminal->getQcode());
 		}
 
 		auto ch_AlternateActionSwitch(const Qcode q, std::string const& name) -> void {
@@ -157,39 +151,39 @@ namespace nwk {
 		}
 
 		auto ch_CollRotSwitchTerminal(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number, const uint32_t terminal_number) -> void {
-			storeVarPtr(std::make_shared<CollRotSwitchTerminal>(q, name, controlling_var, element_number, terminal_number));
+			storeTerminal(controlling_var, std::make_shared<CollRotSwitchTerminal>(q, name, controlling_var, element_number, terminal_number));
 		}
 
 		auto ch_CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number) -> void {
-			storeVarPtr(std::make_shared<CollRotSwitchTerminal1>(q, name, controlling_var, terminal_number));
+			storeTerminal(controlling_var, std::make_shared<CollRotSwitchTerminal1>(q, name, controlling_var, terminal_number));
 		}
 
 		auto ch_CollValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeVarPtr(std::make_shared<CollValueControlVar>(q, name, minmax, controlling_var, element_number));
+			storeTerminal(controlling_var, std::make_shared<CollValueControlVar>(q, name, minmax, controlling_var, element_number));
 		}
 
 		auto ch_CollContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeVarPtr(std::make_shared<CollContinuousValueControlVar>(q, name, minmax, controlling_var, element_number));
+			storeTerminal(controlling_var, std::make_shared<CollContinuousValueControlVar>(q, name, minmax, controlling_var, element_number));
 		}
 
 		auto ch_CollPotentiometer270(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeVarPtr(std::make_shared<CollPotentiometer270ControlVar>(q, name, controlling_var, element_number));
+			storeTerminal(controlling_var, std::make_shared<CollPotentiometer270ControlVar>(q, name, controlling_var, element_number));
 		}
 
 		auto ch_CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeVarPtr(std::make_shared<CollOnOffSwitch>(q, name, controlling_var, element_number));
+			storeTerminal(controlling_var, std::make_shared<CollOnOffSwitch>(q, name, controlling_var, element_number));
 		}
 
 		auto ch_OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeVarPtr(std::make_shared<OnOffOnSwitch>(q, name, controlling_var, element_number));
+			storeTerminal(controlling_var, std::make_shared<OnOffOnSwitch>(q, name, controlling_var, element_number));
 		}
 
 		auto ch_CollMomActionSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-			storeVarPtr(std::make_shared<CollMomActionSwitch>(q, name, controlling_var, element_number));
+			storeTerminal(controlling_var, std::make_shared<CollMomActionSwitch>(q, name, controlling_var, element_number));
 		}
 
 		auto ch_CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction) -> void {
-			storeVarPtr(std::make_shared<CollInfiniteRotarySelector>(q, name, range, controlling_var, element_number, direction));
+			storeTerminal(controlling_var, std::make_shared<CollInfiniteRotarySelector>(q, name, range, controlling_var, element_number, direction));
 		}
 
 		auto ci_QiControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
@@ -1970,7 +1964,6 @@ namespace nwk {
 
 	auto VarPoolImpl::createInternalVars() -> void {
 		// Qh
-		// NOTE: do not forget to add the Qhxyz to set in Main
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh13, "EcpAdfLCp"s);
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh14, "EcpAdfRCp"s);
 
@@ -2165,237 +2158,6 @@ namespace nwk {
 		cs_Qs357Var(Qcode::Qs357, "Brakes"s, 2);
 
 		cs_QsECONCollectionVar(Qcode::Qs436, "Tla"s, 4);
-	}
-
-	auto VarPoolImpl::createInternalVarDefs() -> void {
-		// Qh
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh13,{Qcode::EcpAdfLCpOnL, Qcode::EcpAdfLCpOnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh14,{Qcode::EcpAdfRCpOnL, Qcode::EcpAdfRCpOnR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh32,{Qcode::EcpNdModeCpAp, Qcode::EcpNdModeCpVo, Qcode::EcpNdModeCpMa, Qcode::EcpNdModeCpPL} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh33,{Qcode::EcpNdRangeCp5, Qcode::EcpNdRangeCp10, Qcode::EcpNdRangeCp20, Qcode::EcpNdRangeCp40,
-									Qcode::EcpNdRangeCp80, Qcode::EcpNdRangeCp160, Qcode::EcpNdRangeCp320, Qcode::EcpNdRangeCp640} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh34,{Qcode::EcpAdfLFoOnL, Qcode::EcpAdfLFoOnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh35,{Qcode::EcpAdfRFoOnL, Qcode::EcpAdfRFoOnR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh53,{Qcode::EcpNdModeFoAp, Qcode::EcpNdModeFoVo, Qcode::EcpNdModeFoMa, Qcode::EcpNdModeFoPL} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh54,{Qcode::EcpNdRangeFo5, Qcode::EcpNdRangeFo10, Qcode::EcpNdRangeFo20, Qcode::EcpNdRangeFo40,
-									Qcode::EcpNdRangeFo80, Qcode::EcpNdRangeFo160, Qcode::EcpNdRangeFo320, Qcode::EcpNdRangeFo640} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh76,{Qcode::McpBankLimAuto, Qcode::McpBankLim5, Qcode::McpBankLim10, Qcode::McpBankLim15,
-									Qcode::McpBankLim20, Qcode::McpBankLim25} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh116,{Qcode::SrceFltDirCpL, Qcode::SrceFltDirCpC, Qcode::SrceFltDirCpR } });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh117,{Qcode::SrceNavCpFL, Qcode::SrceNavCpFR, Qcode::SrceNavCpCL, Qcode::SrceNavCpCC} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh118,{Qcode::SrceEiuCpR, Qcode::SrceEiuCpA, Qcode::SrceEiuCpC, Qcode::SrceEiuCpL} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh119,{Qcode::SrceIrsCp0, Qcode::SrceIrsCp1, Qcode::SrceIrsCp2, Qcode::SrceIrsCp3 } });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh120,{Qcode::SrceAdcCp0, Qcode::SrceAdcCp1, Qcode::SrceAdcCp2, Qcode::SrceAdcCp3} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh121,{Qcode::SrceFltDirFoL, Qcode::SrceFltDirFoC, Qcode::SrceFltDirFoR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh122,{Qcode::SrceNavFoCC, Qcode::SrceNavFoCR, Qcode::SrceNavFoFL, Qcode::SrceNavFoFR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh123,{Qcode::SrceEiuFoL, Qcode::SrceEiuFoC, Qcode::SrceEiuFoA, Qcode::SrceEiuFoR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh124,{Qcode::SrceIrsFo0, Qcode::SrceIrsFo1, Qcode::SrceIrsFo2, Qcode::SrceIrsFo3} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh125,{Qcode::SrceAdcFo0, Qcode::SrceAdcFo1, Qcode::SrceAdcFo2, Qcode::SrceAdcFo3} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh126,{Qcode::IndbCrtCpEicas, Qcode::IndbCrtCpNorm, Qcode::IndbCrtCpPfd} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh127,{Qcode::LwrCrtCpIcasPri, Qcode::LwrCrtCpNorm, Qcode::LwrCrtCpNd} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh129,{Qcode::IndbCrtFoPfd, Qcode::IndbCrtFoNorm, Qcode::IndbCrtFoEicas } });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh130,{Qcode::LwrCrtFoNd, Qcode::LwrCrtFoNorm, Qcode::LwrCrtFoIcasPri } });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh131,{Qcode::EiuEicasL, Qcode::EiuEicasA, Qcode::EiuEicasC, Qcode::EiuEicasR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh133,{Qcode::AltnFlapsRet, Qcode::AltnFlapsOff, Qcode::AltnFlapsExt} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh137,{Qcode::StbyIlsSw0, Qcode::StbyIlsSw1, Qcode::StbyIlsSw2} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh170,{Qcode::GearLeverUp, Qcode::GearLeverOff, Qcode::GearLeverDn} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh178,{Qcode::LtBeaconOnL, Qcode::LtBeaconOnR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh183,{Qcode::LtIndTestOnL, Qcode::LtIndTestOnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh184,{Qcode::HydDem10, Qcode::HydDem11, Qcode::HydDem12, Qcode::HydDem13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh185,{Qcode::HydDem2Off, Qcode::HydDem2Auto, Qcode::HydDem2On} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh186,{Qcode::HydDem3Off, Qcode::HydDem3Auto, Qcode::HydDem3On} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh187,{Qcode::HydDem4Aux, Qcode::HydDem4_1, Qcode::HydDem4Auto, Qcode::HydDem4On} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh192,{Qcode::StbyPowerOff, Qcode::StbyPowerAuto, Qcode::StbyPowerBat} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh193,{Qcode::ApuStartOff, Qcode::ApuStartOn, Qcode::ApuStartStart} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh213,{Qcode::IrsLOff, Qcode::IrsLAlign, Qcode::IrsLNav, Qcode::IrsLAtt} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh214,{Qcode::IrsCOff, Qcode::IrsCAlign, Qcode::IrsCNav, Qcode::IrsCAtt} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh215,{Qcode::IrsROff, Qcode::IrsRAlign, Qcode::IrsRNav, Qcode::IrsRAtt} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh224,{Qcode::EltL, Qcode::EltR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh229,{Qcode::NaiTogg1OnL, Qcode::NaiTogg1OnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh230,{Qcode::NaiTogg2OnL, Qcode::NaiTogg2OnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh231,{Qcode::NaiTogg3OnL, Qcode::NaiTogg3OnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh232,{Qcode::NaiTogg4OnL, Qcode::NaiTogg4OnR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh234,{Qcode::WaiToggOnL, Qcode::WaiToggOnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh235,{Qcode::WiperL0, Qcode::WiperL1, Qcode::WiperL2, Qcode::WiperL3} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh236,{Qcode::WiperR0, Qcode::WiperR1, Qcode::WiperR2, Qcode::WiperR3} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh263,{Qcode::IgnitSelStby1, Qcode::IgnitSelStbyN, Qcode::IgnitSelStby2} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh265,{Qcode::IgnitSelAuto0, Qcode::IgnitSelAut1, Qcode::IgnitSelAuto2, Qcode::IgnitSelAut3} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh275,{Qcode::FireEng1Pulled, Qcode::FireEng1Override, Qcode::FireEng1M22, Qcode::FireEng1M15, Qcode::FireEng1P15, Qcode::FireEng1P22} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh276,{Qcode::FireEng2Pulled, Qcode::FireEng2Override, Qcode::FireEng2M22, Qcode::FireEng2M15, Qcode::FireEng2P15, Qcode::FireEng2P22} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh277,{Qcode::FireEng3Pulled, Qcode::FireEng3Override, Qcode::FireEng3M22, Qcode::FireEng3M15, Qcode::FireEng3P15, Qcode::FireEng3P22} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh278,{Qcode::FireEng4Pulled, Qcode::FireEng4Override, Qcode::FireEng4M22, Qcode::FireEng4M15, Qcode::FireEng4P15, Qcode::FireEng4P22} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh279,{Qcode::FireApuPulled, Qcode::FireApuOverride, Qcode::FireApuM22, Qcode::FireApuM15, Qcode::FireApuP15, Qcode::FireApuP22} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh286,{Qcode::EmerLtL, Qcode::EmerLtR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh288,{Qcode::ObsAudioL, Qcode::ObsAudioR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh293,{Qcode::PassOxygenL, Qcode::PassOxygenR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh300,{Qcode::OutflowToggOnL, Qcode::OutflowToggOnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh301,{Qcode::CabAltContSelN, Qcode::CabAltContSelA, Qcode::CabAltContSelB} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh319,{Qcode::EquipCoolingS, Qcode::EquipCoolingN, Qcode::EquipCoolingO} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh320,{Qcode::PackSel1Off, Qcode::PackSel1Norm, Qcode::PackSel1A, Qcode::PackSel1B} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh321,{Qcode::PackSel2Off, Qcode::PackSel2Norm, Qcode::PackSel2A, Qcode::PackSel2B} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh322,{Qcode::PackSel3Off, Qcode::PackSel3Norm, Qcode::PackSel3A, Qcode::PackSel3B} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh358,{Qcode::CargoCondAirSelBOTH, Qcode::CargoCondAirSelLA, Qcode::CargoCondAirSelLF,
-									Qcode::CargoCondAirSelOFF, Qcode::CargoCondAirSelHF, Qcode::CargoCondAirSelHA} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh386,{Qcode::ThrustDiscLeft, Qcode::ThrustDiscRight} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh387,{Qcode::ThrustTOGALeft, Qcode::ThrustTOGARight} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh390,{Qcode::StabTrimCut2On, Qcode::StabTrimCut2Off} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh391,{Qcode::StabTrimCut3On, Qcode::StabTrimCut3Off} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh398,{Qcode::StabTrimCpOnL, Qcode::StabTrimCpOnR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh399,{Qcode::StabTrimCFoOnL, Qcode::StabTrimFoOnR} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh420,{Qcode::NoSmokingOff, Qcode::NoSmokingAuto, Qcode::NoSmokingOn} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh421,{Qcode::SeatbeltsOff, Qcode::SeatbeltsAuto, Qcode::SeatbeltsOn} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh422,{Qcode::EvacArmL, Qcode::EvacArmR} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh423,{Qcode::EvacHornPush, Qcode::EvacTestPress} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qh424,{Qcode::EvacSigPilot, Qcode::EvacSigFA} });
-
-		// Qs
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs4,{Qcode::P71A_01, Qcode::P71A_02, Qcode::P71A_03, Qcode::P71A_04 ,Qcode::P71A_05, Qcode::P71A_06, Qcode::P71A_07, Qcode::P71A_08, Qcode::P71A_09, Qcode::P71A_10, Qcode::P71A_11, Qcode::P71A_12, Qcode::P71A_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs5,{Qcode::P71B_01, Qcode::P71B_02, Qcode::P71B_03, Qcode::P71B_04, Qcode::P71B_05, Qcode::P71B_06, Qcode::P71B_07, Qcode::P71B_08, Qcode::P71B_09, Qcode::P71B_10, Qcode::P71B_11, Qcode::P71B_12, Qcode::P71B_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs6,{Qcode::P71C_01, Qcode::P71C_02, Qcode::P71C_03, Qcode::P71C_04, Qcode::P71C_05, Qcode::P71C_06, Qcode::P71C_07, Qcode::P71C_08, Qcode::P71C_09, Qcode::P71C_10, Qcode::P71C_11, Qcode::P71C_12, Qcode::P71C_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs7,{Qcode::P71D_01, Qcode::P71D_02, Qcode::P71D_03, Qcode::P71D_04, Qcode::P71D_05, Qcode::P71D_06, Qcode::P71D_07, Qcode::P71D_08, Qcode::P71D_09, Qcode::P71D_10, Qcode::P71D_11, Qcode::P71D_12, Qcode::P71D_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs8,{Qcode::P71E_01, Qcode::P71E_02, Qcode::P71E_03, Qcode::P71E_04, Qcode::P71E_05, Qcode::P71E_06, Qcode::P71E_07, Qcode::P71E_08, Qcode::P71E_09, Qcode::P71E_10, Qcode::P71E_11, Qcode::P71E_12, Qcode::P71E_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs9,{Qcode::P71F_01, Qcode::P71F_02, Qcode::P71F_03, Qcode::P71F_04, Qcode::P71F_05, Qcode::P71F_06, Qcode::P71F_07, Qcode::P71F_08, Qcode::P71F_09, Qcode::P71F_10, Qcode::P71F_11, Qcode::P71F_12, Qcode::P71F_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs10,{Qcode::P71G_01, Qcode::P71G_02, Qcode::P71G_03, Qcode::P71G_04, Qcode::P71G_05, Qcode::P71G_06, Qcode::P71G_07, Qcode::P71G_08, Qcode::P71G_09, Qcode::P71G_10, Qcode::P71G_11, Qcode::P71G_12, Qcode::P71G_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs11,{Qcode::P71H_01, Qcode::P71H_02, Qcode::P71H_03, Qcode::P71H_04, Qcode::P71H_05, Qcode::P71H_06, Qcode::P71H_07, Qcode::P71H_08, Qcode::P71H_09, Qcode::P71H_10, Qcode::P71H_11, Qcode::P71H_12, Qcode::P71H_13} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs12,{Qcode::P71J_01, Qcode::P71J_02, Qcode::P71J_03, Qcode::P71J_04, Qcode::P71J_05, Qcode::P71J_06, Qcode::P71J_07, Qcode::P71J_08, Qcode::P71J_09, Qcode::P71J_10, Qcode::P71J_11, Qcode::P71J_12, Qcode::P71J_13} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs13,{Qcode::P72A_14, Qcode::P72A_15, Qcode::P72A_16, Qcode::P72A_17, Qcode::P72A_18, Qcode::P72A_19, Qcode::P72A_20, Qcode::P72A_21, Qcode::P72A_22, Qcode::P72A_23, Qcode::P72A_24, Qcode::P72A_25, Qcode::P72A_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs14,{Qcode::P72B_14, Qcode::P72B_15, Qcode::P72B_16, Qcode::P72B_17, Qcode::P72B_18, Qcode::P72B_19, Qcode::P72B_20, Qcode::P72B_21, Qcode::P72B_22, Qcode::P72B_23, Qcode::P72B_24, Qcode::P72B_25, Qcode::P72B_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs15,{Qcode::P72C_14, Qcode::P72C_15, Qcode::P72C_16, Qcode::P72C_17, Qcode::P72C_18, Qcode::P72C_19, Qcode::P72C_20, Qcode::P72C_21, Qcode::P72C_22, Qcode::P72C_23, Qcode::P72C_24, Qcode::P72C_25, Qcode::P72C_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs16,{Qcode::P72D_14, Qcode::P72D_15, Qcode::P72D_16, Qcode::P72D_17, Qcode::P72D_18, Qcode::P72D_19, Qcode::P72D_20, Qcode::P72D_21, Qcode::P72D_22, Qcode::P72D_23, Qcode::P72D_24, Qcode::P72D_25, Qcode::P72D_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs17,{Qcode::P72E_14, Qcode::P72E_15, Qcode::P72E_16, Qcode::P72E_17, Qcode::P72E_18, Qcode::P72E_19, Qcode::P72E_20, Qcode::P72E_21, Qcode::P72E_22, Qcode::P72E_23, Qcode::P72E_24, Qcode::P72E_25, Qcode::P72E_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs18,{Qcode::P72F_14, Qcode::P72F_15, Qcode::P72F_16, Qcode::P72F_17, Qcode::P72F_18, Qcode::P72F_19, Qcode::P72F_20, Qcode::P72F_21, Qcode::P72F_22, Qcode::P72F_23, Qcode::P72F_24, Qcode::P72F_25, Qcode::P72F_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs19,{Qcode::P72G_14, Qcode::P72G_15, Qcode::P72G_16, Qcode::P72G_17, Qcode::P72G_18, Qcode::P72G_19, Qcode::P72G_20, Qcode::P72G_21, Qcode::P72G_22, Qcode::P72G_23, Qcode::P72G_24, Qcode::P72G_25, Qcode::P72G_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs20,{Qcode::P72H_14, Qcode::P72H_15, Qcode::P72H_16, Qcode::P72H_17, Qcode::P72H_18, Qcode::P72H_19, Qcode::P72H_20, Qcode::P72H_21, Qcode::P72H_22, Qcode::P72H_23, Qcode::P72H_24, Qcode::P72H_25, Qcode::P72H_26} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs21,{Qcode::P72J_14, Qcode::P72J_15, Qcode::P72J_16, Qcode::P72J_17, Qcode::P72J_18, Qcode::P72J_19, Qcode::P72J_20, Qcode::P72J_21, Qcode::P72J_22, Qcode::P72J_23, Qcode::P72J_24, Qcode::P72J_25, Qcode::P72J_26} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs22,{Qcode::P61C_01, Qcode::P61C_02, Qcode::P61C_03, Qcode::P61C_04, Qcode::P61C_05, Qcode::P61C_06, Qcode::P61C_07, Qcode::P61C_08, Qcode::P61C_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs23,{Qcode::P61D_01, Qcode::P61D_02, Qcode::P61D_03, Qcode::P61D_04, Qcode::P61D_05, Qcode::P61D_06, Qcode::P61D_07, Qcode::P61D_08, Qcode::P61D_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs24,{Qcode::P61E_01, Qcode::P61E_02, Qcode::P61E_03, Qcode::P61E_04, Qcode::P61E_05, Qcode::P61E_06, Qcode::P61E_07, Qcode::P61E_08, Qcode::P61E_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs25,{Qcode::P61F_01, Qcode::P61F_02, Qcode::P61F_03, Qcode::P61F_04, Qcode::P61F_05, Qcode::P61F_06, Qcode::P61F_07, Qcode::P61F_08, Qcode::P61F_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs26,{Qcode::P61G_01, Qcode::P61G_02, Qcode::P61G_03, Qcode::P61G_04, Qcode::P61G_05, Qcode::P61G_06, Qcode::P61G_07, Qcode::P61G_08, Qcode::P61G_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs27,{Qcode::P61H_01, Qcode::P61H_02, Qcode::P61H_03, Qcode::P61H_04, Qcode::P61H_05, Qcode::P61H_06, Qcode::P61H_07, Qcode::P61H_08, Qcode::P61H_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs28,{Qcode::P61J_01, Qcode::P61J_02, Qcode::P61J_03, Qcode::P61J_04, Qcode::P61J_05, Qcode::P61J_06, Qcode::P61J_07, Qcode::P61J_08, Qcode::P61J_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs29,{Qcode::P61K_01, Qcode::P61K_02, Qcode::P61K_03, Qcode::P61K_04, Qcode::P61K_05, Qcode::P61K_06, Qcode::P61K_07, Qcode::P61K_08, Qcode::P61K_09} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs30,{Qcode::P61L_01, Qcode::P61L_02, Qcode::P61L_03, Qcode::P61L_04, Qcode::P61L_05, Qcode::P61L_06, Qcode::P61L_07, Qcode::P61L_08, Qcode::P61L_09} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs31,{Qcode::P62C_10, Qcode::P62C_11, Qcode::P62C_12, Qcode::P62C_13, Qcode::P62C_14, Qcode::P62C_15, Qcode::P62C_16, Qcode::P62C_17, Qcode::P62C_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs32,{Qcode::P62D_10, Qcode::P62D_11, Qcode::P62D_12, Qcode::P62D_13, Qcode::P62D_14, Qcode::P62D_15, Qcode::P62D_16, Qcode::P62D_17, Qcode::P62D_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs33,{Qcode::P62E_10, Qcode::P62E_11, Qcode::P62E_12, Qcode::P62E_13, Qcode::P62E_14, Qcode::P62E_15, Qcode::P62E_16, Qcode::P62E_17, Qcode::P62E_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs34,{Qcode::P62F_10, Qcode::P62F_11, Qcode::P62F_12, Qcode::P62F_13, Qcode::P62F_14, Qcode::P62F_15, Qcode::P62F_16, Qcode::P62F_17, Qcode::P62F_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs35,{Qcode::P62G_10, Qcode::P62G_11, Qcode::P62G_12, Qcode::P62G_13, Qcode::P62G_14, Qcode::P62G_15, Qcode::P62G_16, Qcode::P62G_17, Qcode::P62G_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs36,{Qcode::P62H_10, Qcode::P62H_11, Qcode::P62H_12, Qcode::P62H_13, Qcode::P62H_14, Qcode::P62H_15, Qcode::P62H_16, Qcode::P62H_17, Qcode::P62H_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs37,{Qcode::P62J_10, Qcode::P62J_11, Qcode::P62J_12, Qcode::P62J_13, Qcode::P62J_14, Qcode::P62J_15, Qcode::P62J_16, Qcode::P62J_17, Qcode::P62J_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs38,{Qcode::P62K_10, Qcode::P62K_11, Qcode::P62K_12, Qcode::P62K_13, Qcode::P62K_14, Qcode::P62K_15, Qcode::P62K_16, Qcode::P62K_17, Qcode::P62K_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs39,{Qcode::P62L_10, Qcode::P62L_11, Qcode::P62L_12, Qcode::P62L_13, Qcode::P62L_14, Qcode::P62L_15, Qcode::P62L_16, Qcode::P62L_17, Qcode::P62L_18} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs40,{Qcode::P63C_19, Qcode::P63C_20, Qcode::P63C_21, Qcode::P63C_22, Qcode::P63C_23, Qcode::P63C_24, Qcode::P63C_25, Qcode::P63C_26, Qcode::P63C_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs41,{Qcode::P63D_19, Qcode::P63D_20, Qcode::P63D_21, Qcode::P63D_22, Qcode::P63D_23, Qcode::P63D_24, Qcode::P63D_25, Qcode::P63D_26, Qcode::P63D_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs42,{Qcode::P63E_19, Qcode::P63E_20, Qcode::P63E_21, Qcode::P63E_22, Qcode::P63E_23, Qcode::P63E_24, Qcode::P63E_25, Qcode::P63E_26, Qcode::P63E_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs43,{Qcode::P63F_19, Qcode::P63F_20, Qcode::P63F_21, Qcode::P63F_22, Qcode::P63F_23, Qcode::P63F_24, Qcode::P63F_25, Qcode::P63F_26, Qcode::P63F_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs44,{Qcode::P63G_19, Qcode::P63G_20, Qcode::P63G_21, Qcode::P63G_22, Qcode::P63G_23, Qcode::P63G_24, Qcode::P63G_25, Qcode::P63G_26, Qcode::P63G_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs45,{Qcode::P63H_19, Qcode::P63H_20, Qcode::P63H_21, Qcode::P63H_22, Qcode::P63H_23, Qcode::P63H_24, Qcode::P63H_25, Qcode::P63H_26, Qcode::P63H_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs46,{Qcode::P63J_19, Qcode::P63J_20, Qcode::P63J_21, Qcode::P63J_22, Qcode::P63J_23, Qcode::P63J_24, Qcode::P63J_25, Qcode::P63J_26, Qcode::P63J_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs47,{Qcode::P63K_19, Qcode::P63K_20, Qcode::P63K_21, Qcode::P63K_22, Qcode::P63K_23, Qcode::P63K_24, Qcode::P63K_25, Qcode::P63K_26, Qcode::P63K_27} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs48,{Qcode::P63L_19, Qcode::P63L_20, Qcode::P63L_21, Qcode::P63L_22, Qcode::P63L_23, Qcode::P63L_24, Qcode::P63L_25, Qcode::P63L_26, Qcode::P63L_27} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs49,{Qcode::P64C_28, Qcode::P64C_29, Qcode::P64C_30, Qcode::P64C_31, Qcode::P64C_32, Qcode::P64C_33, Qcode::P64C_34, Qcode::P64C_35, Qcode::P64C_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs50,{Qcode::P64D_28, Qcode::P64D_29, Qcode::P64D_30, Qcode::P64D_31, Qcode::P64D_32, Qcode::P64D_33, Qcode::P64D_34, Qcode::P64D_35, Qcode::P64D_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs51,{Qcode::P64E_28, Qcode::P64E_29, Qcode::P64E_30, Qcode::P64E_31, Qcode::P64E_32, Qcode::P64E_33, Qcode::P64E_34, Qcode::P64E_35, Qcode::P64E_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs52,{Qcode::P64F_28, Qcode::P64F_29, Qcode::P64F_30, Qcode::P64F_31, Qcode::P64F_32, Qcode::P64F_33, Qcode::P64F_34, Qcode::P64F_35, Qcode::P64F_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs53,{Qcode::P64G_28, Qcode::P64G_29, Qcode::P64G_30, Qcode::P64G_31, Qcode::P64G_32, Qcode::P64G_33, Qcode::P64G_34, Qcode::P64G_35, Qcode::P64G_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs54,{Qcode::P64H_28, Qcode::P64H_29, Qcode::P64H_30, Qcode::P64H_31, Qcode::P64H_32, Qcode::P64H_33, Qcode::P64H_34, Qcode::P64H_35, Qcode::P64H_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs55,{Qcode::P64J_28, Qcode::P64J_29, Qcode::P64J_30, Qcode::P64J_31, Qcode::P64J_32, Qcode::P64J_33, Qcode::P64J_34, Qcode::P64J_35, Qcode::P64J_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs56,{Qcode::P64K_28, Qcode::P64K_29, Qcode::P64K_30, Qcode::P64K_31, Qcode::P64K_32, Qcode::P64K_33, Qcode::P64K_34, Qcode::P64K_35, Qcode::P64K_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs57,{Qcode::P64L_28, Qcode::P64L_29, Qcode::P64L_30, Qcode::P64L_31, Qcode::P64L_32, Qcode::P64L_33, Qcode::P64L_34, Qcode::P64L_35, Qcode::P64L_36} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs58,{Qcode::P65A_01, Qcode::P65A_02, Qcode::P65A_03, Qcode::P65A_04, Qcode::P65A_05, Qcode::P65A_06, Qcode::P65A_07, Qcode::P65A_08, Qcode::P65A_09,
-									Qcode::P65A_10, Qcode::P65A_11, Qcode::P65A_12, Qcode::P65A_13, Qcode::P65A_14, Qcode::P65A_15, Qcode::P65A_16, Qcode::P65A_17, Qcode::P65A_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs59,{Qcode::P65B_01, Qcode::P65B_02, Qcode::P65B_03, Qcode::P65B_04, Qcode::P65B_05, Qcode::P65B_06, Qcode::P65B_07, Qcode::P65B_08, Qcode::P65B_09,
-									Qcode::P65B_10, Qcode::P65B_11, Qcode::P65B_12, Qcode::P65B_13, Qcode::P65B_14, Qcode::P65B_15, Qcode::P65B_16, Qcode::P65B_17, Qcode::P65B_18} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs60,{Qcode::P66A_19, Qcode::P66A_20, Qcode::P66A_21, Qcode::P66A_22, Qcode::P66A_23, Qcode::P66A_24, Qcode::P66A_25, Qcode::P66A_26, Qcode::P66A_27,
-									Qcode::P66A_28, Qcode::P66A_29, Qcode::P66A_30, Qcode::P66A_31, Qcode::P66A_32, Qcode::P66A_33, Qcode::P66A_34, Qcode::P66A_35, Qcode::P66A_36} });
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs61,{Qcode::P66B_19, Qcode::P66B_20, Qcode::P66B_21, Qcode::P66B_22, Qcode::P66B_23, Qcode::P66B_24, Qcode::P66B_25, Qcode::P66B_26, Qcode::P66B_27,
-									Qcode::P66B_28, Qcode::P66B_29, Qcode::P66B_30, Qcode::P66B_31, Qcode::P66B_32, Qcode::P66B_33, Qcode::P66B_34, Qcode::P66B_35, Qcode::P66B_36} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs104,{Qcode::TFRCp, Qcode::WxCp, Qcode::WxTCp, Qcode::MAPCp, Qcode::GCCp, Qcode::WxAUTO,
-									Qcode::WxLR, Qcode::WxTEST, Qcode::TFRFo,Qcode::WxFo, Qcode::WxTFo, Qcode::MAPFo, Qcode::GCFo} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs105,{Qcode::TiltCp, Qcode::GainCpMin, Qcode::GainCpM6, Qcode::GainCpM4, Qcode::GainCpM3, Qcode::GainCpM2,
-									Qcode::GainCpM1, Qcode::GainCpNeu, Qcode::GainCp2, Qcode::GainCp4, Qcode::GainCpMax,
-                  Qcode::TiltFo, Qcode::GainFoMin, Qcode::GainFoM6, Qcode::GainFoM4, Qcode::GainFoM3, Qcode::GainFoM2,
-                  Qcode::GainFoM1, Qcode::GainFoNeu, Qcode::GainFo2, Qcode::GainFo4, Qcode::GainFoMax}});
-
-    if (*g_CfgDualRCPLeft) {
-      internalvar_defs_.emplace_back(InternalVarStruct{Qcode::Qs109,{Qcode::HFSensL, Qcode::BigFreqKnobL, Qcode::SmallFreqKnobL}});
-    } else {
-      internalvar_defs_.emplace_back(InternalVarStruct{Qcode::Qs109,{Qcode::BigSmallFreqKnobL, Qcode::BigSmallFreqSwitchL}});
-    }
-    if (*g_CfgDualRCPCenter) {
-      internalvar_defs_.emplace_back(InternalVarStruct{Qcode::Qs110,{Qcode::HFSensC, Qcode::BigFreqKnobC, Qcode::SmallFreqKnobC}});
-    } else {
-      internalvar_defs_.emplace_back(InternalVarStruct{Qcode::Qs110,{Qcode::BigSmallFreqKnobC, Qcode::BigSmallFreqSwitchC}});
-    }
-    if (*g_CfgDualRCPRight) {
-      internalvar_defs_.emplace_back(InternalVarStruct{Qcode::Qs111,{Qcode::HFSensR, Qcode::BigFreqKnobR, Qcode::SmallFreqKnobR}});
-    } else {
-      internalvar_defs_.emplace_back(InternalVarStruct{Qcode::Qs111,{Qcode::BigSmallFreqKnobR, Qcode::BigSmallFreqSwitchR}});
-    }
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs113,{Qcode::AcpRotSelVHF_L_L, Qcode::AcpRotSelVHF_C_L, Qcode::AcpRotSelVHF_R_L,
-									Qcode::AcpRotSelFLT_L, Qcode::AcpRotSelCAB_L,Qcode::AcpRotSelPA_L, Qcode::AcpRotSelHF_L_L,
-									Qcode::AcpRotSelHF_R_L, Qcode::AcpRotSelSAT_L_L, Qcode::AcpRotSelSAT_R_L, Qcode::AcpRotSelSPKR_L, Qcode::AcpRotSelVolVA_L, Qcode::AcpRotSelVolAPP_L,
-									Qcode::AcpRotSelVORADF_L, Qcode::AcpRotVBR_L, Qcode::AcpRotIM_L} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs114,{Qcode::AcpRotSelVHF_L_C, Qcode::AcpRotSelVHF_C_C, Qcode::AcpRotSelVHF_R_C,
-									Qcode::AcpRotSelFLT_C, Qcode::AcpRotSelCAB_C,Qcode::AcpRotSelPA_C, Qcode::AcpRotSelHF_L_C,
-									Qcode::AcpRotSelHF_R_C, Qcode::AcpRotSelSAT_L_C, Qcode::AcpRotSelSAT_R_C, Qcode::AcpRotSelSPKR_C, Qcode::AcpRotSelVolVA_C, Qcode::AcpRotSelVolAPP_C,
-									Qcode::AcpRotSelVORADF_C, Qcode::AcpRotVBR_C, Qcode::AcpRotIM_C} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs115,{Qcode::AcpRotSelVHF_L_R, Qcode::AcpRotSelVHF_C_R, Qcode::AcpRotSelVHF_R_R,
-									Qcode::AcpRotSelFLT_R, Qcode::AcpRotSelCAB_R,Qcode::AcpRotSelPA_R, Qcode::AcpRotSelHF_L_R,
-									Qcode::AcpRotSelHF_R_R, Qcode::AcpRotSelSAT_L_R, Qcode::AcpRotSelSAT_R_R, Qcode::AcpRotSelSPKR_R, Qcode::AcpRotSelVolVA_R, Qcode::AcpRotSelVolAPP_R,
-									Qcode::AcpRotSelVORADF_R, Qcode::AcpRotVBR_R, Qcode::AcpRotIM_R} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs117,{Qcode::TcasPanOff, Qcode::TcasPanOn, Qcode::TcasPanL,
-									Qcode::TcasPanR, Qcode::TcasPanAb, Qcode::TcasPanNo, Qcode::TcasPanBe, Qcode::TcasPanStby,
-									Qcode::TcasPanXpdr, Qcode::TcasPanTA, Qcode::TcasPanRATA} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs120,{Qcode::ElevatorStick, Qcode::AileronControlW, Qcode::RudderPedals} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs357,{Qcode::ToeBrakeLeft, Qcode::ToeBrakeRight} });
-
-		internalvar_defs_.emplace_back(InternalVarStruct{ Qcode::Qs436,{Qcode::Tla1, Qcode::Tla2, Qcode::Tla3, Qcode::Tla4} });
 	}
 
 	auto VarPoolImpl::createInternalVarElements() -> void { // NOLINT
@@ -3618,7 +3380,7 @@ namespace nwk {
 		// Qcode as order
 			for (auto const& sp : pool_) {
 				const auto p{ sp.second };
-				if (const auto q{ (*p).getQcode() }; (q >= Qcode::Qh0) && (!gf_isInternalQhvar(q))) {
+				if (const auto q{ (*p).getQcode() }; q >= Qcode::Qh0 && !isInternalQhVar(q)) {
 					auto qcode{ gf_var2Qcode(q) };
 					if (qcode.empty()) {
 						qcode = (*p).getExpandedQcode();
@@ -3661,6 +3423,7 @@ namespace nwk {
 		(*pImpl_).createPsxseeconVars();
     (*pImpl_).getSIOCVarsList(m1);
 		(*pImpl_).pool_.clear();
+		(*pImpl_).terminals_by_controller_.clear();
     g_CfgDualRCPLeft.value_ = false;
     g_CfgDualRCPCenter.value_ = false;
     g_CfgDualRCPRight.value_ = false;
@@ -3692,11 +3455,16 @@ namespace nwk {
 #endif
 
 
-	auto VarPool::configurePool(QcodeSet const& vars_found_in_configfile) const -> void {
-		(*pImpl_).createPsxseeconVars();
+	auto VarPool::preparePool(QcodeSet& vars_found_in_configfile) const -> void {
+		pImpl_->createPsxseeconVars();
+		std::erase_if(vars_found_in_configfile, [this](Qcode q) { return pImpl_->isInternalQhVar(q); });
+	}
 
-		QcodeSet actives(vars_found_in_configfile);   // remove Qs117?  No not necessary, ssifile reader does not recognize Qhs varnums! Why should it?
-		(*pImpl_).findAndEraseInactives(actives);
+	auto VarPool::configurePool(QcodeSet const& vars_found_in_configfile) const -> void {
+		if (pImpl_->pool_.empty()) {
+			pImpl_->createPsxseeconVars();
+		}
+		(*pImpl_).findAndEraseInactives(vars_found_in_configfile);
 		if ((*pImpl_).pool_.empty()) {  // in case actives were invalid lpxseecon vars
 			throw UserErrorException(1, "No variables found in your CONFIG_FILE"s);
 		}
@@ -3704,21 +3472,18 @@ namespace nwk {
 		(*pImpl_).total_vars_ = static_cast<uint32_t>((*pImpl_).pool_.size());
 		(*pImpl_).logVarnumbers();
 
-    (*pImpl_).createInternalVarDefs();
-    (*pImpl_).createInternalVars();
-		for (auto const& t : (*pImpl_).internalvar_defs_) {
-			const auto ivar{ t.internalvar_number };
-			for (auto q : t.terminals) {
-				if (actives.find(q) != actives.end()) {
-					actives.insert(ivar);
-					(*pImpl_).internalvars_.insert(ivar);
-					break;
-				}
-			};
-		};
+		(*pImpl_).createInternalVars();
+		QcodeSet actives(vars_found_in_configfile);
+		for (auto const& [controller, terminals] : pImpl_->terminals_by_controller_) {
+			if (std::ranges::any_of(terminals, [&vars_found_in_configfile](Qcode terminal) {
+				return vars_found_in_configfile.contains(terminal);
+			})) {
+				actives.insert(controller);
+				pImpl_->internalvars_.insert(controller);
+			}
+		}
 		(*pImpl_).findAndEraseInactives(actives);
 		(*pImpl_).createInicioPsxVars();
-		actives.clear();
 	}
 
 	auto VarPool::getVarPtr(const Qcode q) const -> const SharedVarPtr {

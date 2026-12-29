@@ -234,28 +234,6 @@ namespace nwk {
       }
     }
 
-    const QcodeSet l_internalQhvars{
-      Qcode::Qh13,  Qcode::Qh14,  Qcode::Qh32,  Qcode::Qh33, Qcode::Qh34,  Qcode::Qh35,  Qcode::Qh53,  Qcode::Qh54,
-      Qcode::Qh76,  Qcode::Qh116, Qcode::Qh117, Qcode::Qh118, Qcode::Qh119, Qcode::Qh120, Qcode::Qh121, Qcode::Qh122,
-      Qcode::Qh123, Qcode::Qh124, Qcode::Qh125, Qcode::Qh126, Qcode::Qh127, Qcode::Qh129, Qcode::Qh130, Qcode::Qh131,
-      Qcode::Qh133, Qcode::Qh137, Qcode::Qh170, Qcode::Qh178, Qcode::Qh183, Qcode::Qh184, Qcode::Qh185, Qcode::Qh186,
-      Qcode::Qh187, Qcode::Qh192, Qcode::Qh193, Qcode::Qh386, Qcode::Qh213,
-      Qcode::Qh214, Qcode::Qh215, Qcode::Qh224, Qcode::Qh229, Qcode::Qh230, Qcode::Qh231, Qcode::Qh232, Qcode::Qh234,
-      Qcode::Qh235, Qcode::Qh236, Qcode::Qh263, Qcode::Qh265, Qcode::Qh275, Qcode::Qh276, Qcode::Qh277, Qcode::Qh278,
-      Qcode::Qh279, Qcode::Qh286, Qcode::Qh288, Qcode::Qh293, Qcode::Qh300, Qcode::Qh301, Qcode::Qh319, Qcode::Qh320,
-      Qcode::Qh321, Qcode::Qh322, Qcode::Qh358, Qcode::Qh387, Qcode::Qh390, Qcode::Qh391, Qcode::Qh398, Qcode::Qh399,
-      Qcode::Qh420, Qcode::Qh421, Qcode::Qh422, Qcode::Qh423, Qcode::Qh424
-    };
-
-    auto lf_remove_internalvars_other_then_Qs(QcodeSet& st) -> void {
-      for (auto q : l_internalQhvars) {
-        const auto it{ st.find(q) };
-        if (it != st.end()) {
-          st.erase(it);
-        }
-      };
-    }
-
     auto lf_var(const Qcode q) -> std::string {
       return "Var "s + gf_Qcode2Str(q);
     }
@@ -297,7 +275,7 @@ namespace nwk {
         ssi.collectStaticVarNumbers();
       }
       QcodeSet vars_found_in_configfile = ssi.static_vars_;
-      lf_remove_internalvars_other_then_Qs(vars_found_in_configfile);
+      l_varpoolPtr->preparePool(vars_found_in_configfile);
       if (!g_whitelist_vars.empty()) {
         lf_update_to_whitelisted_vars(vars_found_in_configfile);
         if (vars_found_in_configfile.empty()) {
@@ -705,10 +683,6 @@ namespace nwk {
 
   auto gf_sendCDUClearDelayed(const Qcode var) -> void {
     l_pendingCduClearReleases.push_back(var);
-  }
-
-  auto gf_isInternalQhvar(const Qcode var) -> bool {
-    return (l_internalQhvars.find(var) != l_internalQhvars.end());
   }
 
   namespace {
