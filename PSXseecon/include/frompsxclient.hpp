@@ -76,7 +76,8 @@ namespace nwk {
     bool Qs458_ = false;
 		bool Qs459_ = false;
 		bool Qs460_ = false;
-		bool QiCallFr_ = false;
+		std::array<bool, gf_qcodeNumber(Qcode::Qi104, Qcode::Qi98) + 1> callSourceNeeded_{};
+		std::array<bool, gf_qcodeNumber(Qcode::Qi108, Qcode::Qi106) + 1> receiverSelectionNeeded_{};
 		bool Qi175Needed_ = false;
 		bool mcpDisplayRegistered_ = false;
 		bool Tla1Virtual_ = false;

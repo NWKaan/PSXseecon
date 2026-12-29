@@ -188,9 +188,23 @@ namespace {
     Qs459_ = anyRegistered({Qcode::RcpCa, Qcode::RcpCs});
     Qs460_ = anyRegistered({Qcode::RcpRa, Qcode::RcpRs});
 
-    QiCallFr_ = anyRegisteredInRange(Qcode::CallFrVhfL_L, Qcode::CallFrHfR_R);
-    Qi175Needed_ = QiCallFr_ || anyRegisteredInRange(Qcode::Qi98, Qcode::Qi104) ||
-                   anyRegisteredInRange(Qcode::Qi106, Qcode::Qi109);
+    // Each panel's CALL codes follow the order of the sources Qi98 through Qi104.
+    constexpr std::array firstCallPerPanel{Qcode::CallFrVhfL_L, Qcode::CallFrVhfL_C, Qcode::CallFrVhfL_R};
+    callSourceNeeded_.fill(false);
+    bool anyCallLightRegistered = false;
+    for (size_t panel = 0; panel < firstCallPerPanel.size(); ++panel) {
+      const auto firstCallIndex = gf_qcodeIndex(firstCallPerPanel[panel]);
+      bool callLightRegistered = false;
+      for (size_t source = 0; source < callSourceNeeded_.size(); ++source) {
+        const bool registered = isRegistered(static_cast<Qcode>(firstCallIndex + source));
+        callSourceNeeded_[source] |= registered;
+        callLightRegistered |= registered;
+      }
+      const auto mic = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi109) + panel);
+      receiverSelectionNeeded_[panel] = callLightRegistered || isRegistered(mic);
+      anyCallLightRegistered |= callLightRegistered;
+    }
+    Qi175Needed_ = anyCallLightRegistered || anyRegisteredInRange(Qcode::Qi106, Qcode::Qi108);
     mcpDisplayRegistered_ = anyRegisteredInRange(Qcode::Qi32, Qcode::Qi35);
 
     Tla1Virtual_ = isRegistered(Qcode::Tla1Virtual);
@@ -331,16 +345,16 @@ namespace {
       }
     }
 
-    const bool neededForMicLights = q >= Qcode::Qi106 && q <= Qcode::Qi108 &&
-                                    varpool_[gf_qcodeIndex(Qcode::Qi109) + gf_qcodeNumber(q, Qcode::Qi106)];
+    const bool neededReceiverSelection = q >= Qcode::Qi106 && q <= Qcode::Qi108 &&
+                                         receiverSelectionNeeded_[gf_qcodeNumber(q, Qcode::Qi106)];
+    const bool neededCallSource = q >= Qcode::Qi98 && q <= Qcode::Qi104 &&
+                                  callSourceNeeded_[gf_qcodeNumber(q, Qcode::Qi98)];
     const bool neededForRcpDisplay = (q == Qcode::Qi92 && Qs458_) ||
                                      (q == Qcode::Qi93 && Qs459_) ||
                                      (q == Qcode::Qi94 && Qs460_);
     const bool neededForEtChrono = (q == Qcode::Qi124 && Qs126_) || (q == Qcode::Qi125 && Qs127_);
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
-                             neededForMicLights || neededForRcpDisplay || neededForEtChrono ||
-                             (QiCallFr_ && ((q >= Qcode::Qi98 && q <= Qcode::Qi104) ||
-                                           (q >= Qcode::Qi106 && q <= Qcode::Qi108))) ||
+                             neededReceiverSelection || neededCallSource || neededForRcpDisplay || neededForEtChrono ||
                              (Qi175Needed_ && q == Qcode::Qi175) ||
                              (mcpDisplayRegistered_ && (q == Qcode::Qi12 || q == Qcode::Qi36));
     if (shouldStore) {
