@@ -2181,8 +2181,7 @@ namespace nwk {
 			if (g_dbp.at(gf_qcodeIndex(chrono_state)) != 0) {
 				const auto chrono = captain ? Qcode::ChroSecsL : Qcode::ChroSecsR;
 				const auto total_minutes = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(chrono))) / 60U;
-				const auto hours = total_minutes / 60U;
-				display = gf_ui2BCD4b(hours * 100U + total_minutes) | (hours != 0 ? kDecimalPointMask : 0U);
+				display = gf_ui2BCD4b(total_minutes);
 			} else if (!(captain ? g_EtCpBlank : g_EtFoBlank)) {
 				const auto elapsed = captain ? Qcode::ElapMinsL : Qcode::ElapMinsR;
 				const auto total_minutes = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(elapsed)));
