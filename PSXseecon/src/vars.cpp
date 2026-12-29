@@ -2361,8 +2361,9 @@ namespace nwk {
 		McpDisplayVar(q, name, 0xAAA, 0x888) {
 	}
 
-	auto McpHdgWin::showValue(int32_t value) -> void {
-		InfoVar::setValue(gf_ui2BCD3(static_cast<uint32_t>(value)));
+	auto McpHdgWin::showValue(int32_t heading_degrees) -> void {
+		// The heading window shows three digits, including leading zeroes.
+		InfoVar::setValue(gf_ui2BCD3(static_cast<uint32_t>(heading_degrees)));
 	}
 
 	auto McpHdgWin::getType() const -> std::string {
