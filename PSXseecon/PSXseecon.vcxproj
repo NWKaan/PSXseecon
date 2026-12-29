@@ -207,8 +207,24 @@
   <ItemGroup>
     <None Include="assets\fonts\awnxmcduS_101.TTF" />
     <None Include="assets\fonts\awnxmcduL_101.TTF" />
+    <None Include="launcher\Launcher.cs" />
+    <None Include="launcher\Authenticode.cs" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="WriteLauncherRuntimeVersion" BeforeTargets="BuildRuntimeLauncher">
+    <Error Condition="'$(VCToolsVersion)' == ''" Text="The launcher requires the MSVC toolchain version." />
+    <WriteLinesToFile File="$(IntDir)LauncherBuild.cs"
+                      Lines="internal static class LauncherBuild { internal const string MinimumRuntimeVersion = &quot;$(VCToolsVersion)&quot;%3B }"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+  <Target Name="BuildRuntimeLauncher" AfterTargets="Build"
+          Inputs="launcher\Launcher.cs;launcher\Authenticode.cs;$(IntDir)LauncherBuild.cs;PSXseecon.ico"
+          Outputs="$(TargetDir)Start PSXseecon.exe">
+    <Exec Command="&quot;$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319\csc.exe&quot; /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Net.Http.dll /win32icon:PSXseecon.ico /out:&quot;$(TargetDir)Start PSXseecon.exe&quot; launcher\Launcher.cs launcher\Authenticode.cs &quot;$(IntDir)LauncherBuild.cs&quot;" />
+  </Target>
+  <Target Name="CleanRuntimeLauncher" AfterTargets="Clean">
+    <Delete Files="$(TargetDir)Start PSXseecon.exe;$(IntDir)LauncherBuild.cs" />
+  </Target>
   <Target Name="CopyCduFonts" AfterTargets="Build">
     <Copy SourceFiles="$(MSBuildProjectDirectory)\assets\fonts\awnxmcduS_101.TTF;$(MSBuildProjectDirectory)\assets\fonts\awnxmcduL_101.TTF" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
   </Target>

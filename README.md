@@ -5,10 +5,10 @@ PSXseecon connects Aerowinx Precision Simulator 10 (PSX) to OpenCockpits SIOC. I
 ## Build and package
 
 1. Open `PSXseecon.sln` in Visual Studio and build the **Production | x64** configuration. The project uses the dependencies listed in `vcpkg.json`.
-2. Create a ZIP file containing the resulting `PSXseecon.exe`, both font files from `PSXseecon/assets/fonts/`, the [manual](PSXseecon/docs/PSXseecon_Manual.pdf), and the [EULA](PSXseecon/docs/EULA.pdf).
-3. Place `awnxmcduS_101.TTF` and `awnxmcduL_101.TTF` in the same folder as `PSXseecon.exe` inside the ZIP. PSXseecon loads these fonts from beside the executable.
+2. Create a ZIP file containing the resulting `Start PSXseecon.exe` and `PSXseecon.exe`, both font files from `PSXseecon/assets/fonts/`, the [manual](PSXseecon/docs/PSXseecon_Manual.pdf), and the [EULA](PSXseecon/docs/EULA.pdf).
+3. Keep the two executables, `awnxmcduS_101.TTF` and `awnxmcduL_101.TTF` in the same folder inside the ZIP. PSXseecon loads the fonts from beside its executable.
 
-The ZIP is the installation package. Extract it to a folder before running `PSXseecon.exe`.
+Extract the ZIP to a folder and run `Start PSXseecon.exe`. The launcher starts PSXseecon directly if the installed Microsoft Visual C++ x64 Runtime meets the build's minimum version. Otherwise, it offers to download and install the official Microsoft package. Windows may ask for administrator permission to install the runtime.
 
 ## Configuration
 
