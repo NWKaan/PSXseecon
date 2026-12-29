@@ -2377,20 +2377,20 @@ namespace nwk {
 	}
 
 	auto SquawkIdent::check() -> void {
-		constexpr int32_t kIdentMask{ 1 << 16 };
-		if (const auto v{ static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))) }; v >= 200'000) {  // if first digit is a 1, then XPDR is OFF
-			const auto xpndr{ static_cast<int32_t>(v % 10'000U) };
-			if (*g_CfgSquawkAsInt) {
-        checkAct(xpndr);
-			} else {
-				const auto ident{ (v / 10'000U) % 10U == 1U };
-				if (0 == xpndr) {
-					checkAct(0x0000 + (ident ? kIdentMask : 0));
-				} else {
-					checkAct(gf_ui2BCD4(xpndr) + (ident ? kIdentMask : 0));
-				}
-			}
+		const auto value = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(qcode_)));
+		if (value < 200'000U) {  // Transponder OFF.
+			return;
 		}
+
+		constexpr uint32_t kSquawkDivisor{ 10'000U };
+		constexpr uint32_t kIdentMask{ 1U << 16 };
+		const auto squawk = value % kSquawkDivisor;
+		auto output = squawk;
+		if (!*g_CfgSquawkAsInt) {
+			const bool ident = (value / kSquawkDivisor) % 10U == 1U;
+			output = gf_ui2BCD4(squawk) | (ident ? kIdentMask : 0U);
+		}
+		checkAct(output);
 	}
 
 	auto SquawkIdent::getType() const -> std::string {
