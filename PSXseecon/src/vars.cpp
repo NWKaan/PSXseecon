@@ -13,6 +13,7 @@ namespace nwk {
 	using namespace std::literals;
 
 	static constexpr uint32_t kLightsTestMask{ 1U << 13 };
+	static constexpr int kFirstTwoBulbLightBit{14};
 
 	static auto psxValue(Qcode q) -> int32_t {
 		return g_dbp.at(gf_qcodeIndex(q));
@@ -1406,11 +1407,11 @@ namespace nwk {
 
 
 	auto IndicatorLightNotIntegrated::check() -> void {
-		auto v = psxValueForOwnCode();
-		if (lampTestOrPoweredContact(v, 1, volt_)) {
-			v += twoBulbLightBits((v & (1 << 1)) == 0, (v & (1 << 2)) == 0) << 14;
-		}
-		checkAct(v);
+		const auto v = psxValueForOwnCode();
+		const auto light_bits = lampTestOrPoweredContact(v, 1, volt_)
+			? twoBulbLightBits((v & (1 << 1)) == 0, (v & (1 << 2)) == 0) << kFirstTwoBulbLightBit
+			: 0;
+		checkAct(v + light_bits);
 	}
 
 
@@ -1574,9 +1575,9 @@ namespace nwk {
 		const bool contact_closed = (v & (1 << 3)) != 0;
 		const bool first_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK4a) > 0);
 		const bool second_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK6b) > 0);
-		const auto lights = twoBulbLightBits(first_enabled && (v & (1 << 1)) == 0,
-			second_enabled && (v & (1 << 2)) == 0);
-		checkAct(v + (lights << 14));
+		const auto light_bits = twoBulbLightBits(first_enabled && (v & (1 << 1)) == 0,
+			second_enabled && (v & (1 << 2)) == 0) << kFirstTwoBulbLightBit;
+		checkAct(v + light_bits);
 	}
 
 
@@ -1614,20 +1615,23 @@ namespace nwk {
 	}
 
 	auto IndicatorLightBigActionSwitch::check() -> void {
+		constexpr int kLowerLightBit{17};
+		constexpr int32_t kUpperPressedMask{1 << 20};
+		constexpr int32_t kLowerPressedMask{1 << 21};
 		const auto v = psxSourceValue();
 		const bool lamp_test = lampTestActive(v);
 		const bool normal_upper_power = !lamp_test && psxValue(volt_up_) > 0;
 		const bool normal_lower_power = !lamp_test && psxValue(volt_down_) > 0;
 		const bool upper_enabled = lamp_test || (normal_upper_power && (v & (1 << 7)) != 0);
 		const bool lower_enabled = lamp_test || (normal_lower_power && (v & (1 << 8)) != 0);
-		const auto upper_lights = twoBulbLightBits(upper_enabled && (v & (1 << 1)) == 0,
-			upper_enabled && (v & (1 << 2)) == 0);
-		const auto lower_lights = twoBulbLightBits(lower_enabled && (v & (1 << 3)) == 0,
-			lower_enabled && (v & (1 << 4)) == 0);
+		const auto upper_light_bits = twoBulbLightBits(upper_enabled && (v & (1 << 1)) == 0,
+			upper_enabled && (v & (1 << 2)) == 0) << kFirstTwoBulbLightBit;
+		const auto lower_light_bits = twoBulbLightBits(lower_enabled && (v & (1 << 3)) == 0,
+			lower_enabled && (v & (1 << 4)) == 0) << kLowerLightBit;
 		const bool pushed = (v & 1) != 0;
-		const auto pressed_bits = (pushed && normal_upper_power ? 1 << 20 : 0) |
-			(pushed && normal_lower_power ? 1 << 21 : 0);
-		checkAct(v + ((upper_lights << 14) | (lower_lights << 17) | pressed_bits));
+		const auto pressed_bits = (pushed && normal_upper_power ? kUpperPressedMask : 0) |
+			(pushed && normal_lower_power ? kLowerPressedMask : 0);
+		checkAct(v + (upper_light_bits | lower_light_bits | pressed_bits));
 	}
 
 
