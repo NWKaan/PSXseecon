@@ -86,7 +86,6 @@ namespace nwk {
                          const uint16_t port,               // IOCP_Port number
                          const unsigned int windows_msg,   // WINSOCK windows message code
                          const std::shared_ptr<FromTCPIPClient> fromTCPIPClientPtr) -> void; // pointer to a fromSIOCClient for decoding (and buffering) received values
-    auto closeConnectionWithServer() -> void;                      // disconnects if connected, safe to call
     auto sendData(std::string const& str) const -> void;
     auto retrySendPending() const -> void;
     auto receive() -> void;      // should be called when there is new data received at the socket
@@ -106,9 +105,8 @@ namespace nwk {
     std::string pending_receive_;
     std::shared_ptr<FromTCPIPClient> FromTCPIPClientPtr_{ nullptr };
     bool sending_{ false };
-    WSAData wsa_data_;
     int32_t WSAStart_error_num_{ 0 };
-    SOCKET socket_;
+    SOCKET socket_{ INVALID_SOCKET };
   };
 
 

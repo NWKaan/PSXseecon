@@ -57,20 +57,22 @@ namespace nwk {
 
 	ToTCPIPClient::ToTCPIPClient(std::string const& clientName)
 		:
-		Client(clientName),
-		wsa_data_(),
-		WSAStart_error_num_{ static_cast<int32_t>(WSAStartup(gkSocketVersion22, &wsa_data_)) },
-		socket_{ socket(AF_INET, SOCK_STREAM, IPPROTO_IP) } {
-		// do not test here for wsa errors, cannot throw exceptions from ctor; perform the test in connectToServer
+		Client(clientName) {
+		WSADATA data{};
+		WSAStart_error_num_ = WSAStartup(gkSocketVersion22, &data);
+		if (WSAStart_error_num_ == 0) {
+			socket_ = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
+		}
 	}
 
 	ToTCPIPClient::~ToTCPIPClient() {
 		if (socket_ != INVALID_SOCKET) {
 			closesocket(socket_);
-			socket_ = INVALID_SOCKET;
 		}
-		WSACleanup();
-	};
+		if (WSAStart_error_num_ == 0) {
+			WSACleanup();
+		}
+	}
 
 
 	auto ToTCPIPClient::connectToServer(HWND mainwindow, std::string const& hostaddress, const uint16_t port, const unsigned int windows_msg, const std::shared_ptr<FromTCPIPClient> fromTCPIPClientPtr) -> void {
@@ -166,11 +168,6 @@ namespace nwk {
 			consumed = end + 1;  // A decoder exception also consumes the delivered line.
 			FromTCPIPClientPtr_->decodeMessage(message);
 		}
-	}
-
-	auto ToTCPIPClient::closeConnectionWithServer() -> void {
-		closesocket(socket_);
-		socket_ = INVALID_SOCKET;
 	}
 
 	auto ToTCPIPClient::shouldHandleEvent(int event, int error) const -> bool {
