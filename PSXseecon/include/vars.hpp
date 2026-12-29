@@ -673,6 +673,7 @@ namespace nwk {
 		auto getExpandedQcode() const -> std::string override;
 
 	protected:
+		[[nodiscard]] auto psxSourceValue() const -> int32_t;
 		const Qcode expqcode_;
 	};
 

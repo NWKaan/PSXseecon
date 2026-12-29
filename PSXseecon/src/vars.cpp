@@ -1522,6 +1522,10 @@ namespace nwk {
 		return gf_var2Qcode(expqcode_);
 	}
 
+	auto ExpQscodeInfoVar::psxSourceValue() const -> int32_t {
+		return g_dbp.at(gf_qcodeIndex(expqcode_));
+	}
+
 
 
 
@@ -1547,7 +1551,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightMcpIntegrated::check() -> void {
-		const auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		const auto v = psxSourceValue();
 		const bool lamp_test = (v & kLightsTestMask) != 0;
 		const bool contact_closed = (v & (1 << 3)) != 0;
 		const bool first_enabled = lamp_test || (contact_closed && g_dbp.at(gf_qcodeIndex(Qcode::dimRelayK4a)) > 0);
@@ -1592,7 +1596,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightBigActionSwitch::check() -> void {
-		const auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		const auto v = psxSourceValue();
 		const bool lamp_test = (v & kLightsTestMask) != 0;
 		const bool normal_upper_power = !lamp_test && g_dbp.at(gf_qcodeIndex(volt_up_)) > 0;
 		const bool normal_lower_power = !lamp_test && g_dbp.at(gf_qcodeIndex(volt_down_)) > 0;
@@ -1636,7 +1640,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::check() -> void {
-		checkAct(singleBulbSwitchValue(g_dbp.at(gf_qcodeIndex(expqcode_)), volt_));
+		checkAct(singleBulbSwitchValue(psxSourceValue(), volt_));
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::getType() const -> std::string {
@@ -1667,7 +1671,7 @@ namespace nwk {
 	}
 
 	auto WhiteLightEngStartSwitch::check() -> void {
-		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		auto v = psxSourceValue();
 		if (lightContactEnabled(v, 1 << 2, volt_) && (v & (1 << 1)) == 0) {
 			v += 1 << 14;
 		}
@@ -1711,7 +1715,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFireSwitch::check() -> void {
-		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		auto v = psxSourceValue();
 		if (poweredLightContact(v, 1 << 6, volt_)) {
 			constexpr int32_t kBrokenBulbsMask{ 0b1111 << 1 };
 			const auto lit_bulbs = (~v & kBrokenBulbsMask) << 10;
@@ -1748,7 +1752,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightSquibButton::check() -> void {
-		checkAct(singleBulbSwitchValue(g_dbp.at(gf_qcodeIndex(expqcode_)), Qcode::dimRelayK2b));
+		checkAct(singleBulbSwitchValue(psxSourceValue(), Qcode::dimRelayK2b));
 	}
 
 	auto IndicatorLightSquibButton::getType() const -> std::string {
@@ -1779,7 +1783,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightELT::check() -> void {
-		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		auto v = psxSourceValue();
 		if (lightContactEnabled(v, 1 << 3, Qcode::nonDimC614)) {
 			v += 1 << 14;
 		}
@@ -1812,7 +1816,7 @@ namespace nwk {
 	}
 
 	auto EvacLight::check() -> void {
-		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		auto v = psxSourceValue();
 		if (poweredLightContact(v, 0b11 << 1, Qcode::nonDimC614)) {
 			v += 1 << 5;
 		}
@@ -2236,7 +2240,7 @@ namespace nwk {
 			checkAct(1);
 		} else {
 			// Cabin CALL forwards values from 0 to 99.
-			checkAct(g_dbp.at(gf_qcodeIndex(expqcode_)));
+			checkAct(psxSourceValue());
 		}
 	}
 
