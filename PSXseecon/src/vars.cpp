@@ -13,14 +13,24 @@ namespace nwk {
 
 	static constexpr uint32_t kLightsTestMask{ 1U << 13 };
 
+	static auto poweredLightContact(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
+		return (value & contact_mask) != 0 && g_dbp.at(gf_qcodeIndex(supply)) > 0;
+	}
+
 	static auto lightContactEnabled(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
-		return (value & kLightsTestMask) != 0 ||
-			((value & contact_mask) != 0 && g_dbp.at(gf_qcodeIndex(supply)) > 0);
+		return (value & kLightsTestMask) != 0 || poweredLightContact(value, contact_mask, supply);
 	}
 
 	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
 		const auto bulbs = (first_lit ? 1 : 0) | (second_lit ? 1 << 1 : 0);
 		return bulbs | (bulbs != 0 ? 1 << 2 : 0);
+	}
+
+	static auto singleBulbSwitchValue(int32_t value, Qcode supply) -> int32_t {
+		if (poweredLightContact(value, 1 << 2, supply) && (value & (1 << 1)) == 0) {
+			value += 1 << 3;
+		}
+		return value;
 	}
 
 	Var::Var(const Qcode var, std::string name)
@@ -1819,13 +1829,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & (1 << 2)) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & (1 << 1)) == 0) {
-				v += (1 << 3);
-			}
-		}
-		checkAct(v);
+		checkAct(singleBulbSwitchValue(g_dbp.at(gf_qcodeIndex(expqcode_)), volt_));
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::getType() const -> std::string {
@@ -1900,28 +1904,11 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFireSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & (1 << 6)) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			auto b{ false };
-			if ((v & (1 << 1)) == 0) {
-				v += (1 << 11);
-				b = true;
-			}
-			if ((v & (1 << 2)) == 0) {
-				v += (1 << 12);
-				b = true;
-			}
-			if ((v & (1 << 3)) == 0) {
-				v += (1 << 13);
-				b = true;
-			}
-			if ((v & (1 << 4)) == 0) {
-				v += (1 << 14);
-				b = true;
-			}
-			if (b) {
-				v += (1 << 15);
-			}
+		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		if (poweredLightContact(v, 1 << 6, volt_)) {
+			constexpr int32_t kBrokenBulbsMask{ 0b1111 << 1 };
+			const auto lit_bulbs = (~v & kBrokenBulbsMask) << 10;
+			v += lit_bulbs | (lit_bulbs != 0 ? 1 << 15 : 0);
 		}
 		checkAct(v);
 	}
@@ -1954,13 +1941,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightSquibButton::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & (1 << 2)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2b)) > 0) {
-			if ((v & (1 << 1)) == 0) {
-				v += (1 << 3);
-			}
-		}
-		checkAct(v);
+		checkAct(singleBulbSwitchValue(g_dbp.at(gf_qcodeIndex(expqcode_)), Qcode::dimRelayK2b));
 	}
 
 	auto IndicatorLightSquibButton::getType() const -> std::string {
@@ -2024,9 +2005,9 @@ namespace nwk {
 	}
 
 	auto EvacLight::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & (0b11 << 1)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
-			v += (1 << 5);
+		auto v = g_dbp.at(gf_qcodeIndex(expqcode_));
+		if (poweredLightContact(v, 0b11 << 1, Qcode::nonDimC614)) {
+			v += 1 << 5;
 		}
 		checkAct(v);
 	}
