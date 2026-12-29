@@ -14,6 +14,25 @@ namespace nwk {
 	using SharedVarPtrMap = std::map<Qcode, SharedVarPtr>;
 
 	namespace {
+		struct RcpModes {
+			bool left;
+			bool center;
+			bool right;
+		};
+
+		auto configuredRcpModes() -> RcpModes {
+			return {*g_CfgDualRCPLeft, *g_CfgDualRCPCenter, *g_CfgDualRCPRight};
+		}
+
+#ifdef LIST_SIOC_VARS
+		struct SiocListRow {
+			std::string sort_code;
+			std::string text;
+
+			auto operator<=>(const SiocListRow&) const = default;
+		};
+#endif
+
 		struct CircuitBreakerRow {
 			Qcode controller;
 			std::string_view name;
@@ -121,12 +140,12 @@ namespace nwk {
 		VarPoolImpl(VarPoolImpl&& v) = delete;
 		auto operator=(VarPoolImpl&& v) -> VarPoolImpl& = delete;
 
-    auto createPsxseeconVars() -> void;
-		auto createInternalVars() -> void;
+		auto createPsxseeconVars(RcpModes rcp) -> void;
+		auto createInternalVars(RcpModes rcp) -> void;
 		auto preInitAllVars() const -> void;
 		auto logVarnumbers() -> void;
 #ifdef LIST_SIOC_VARS
-		auto getSIOCVarsList(std::list<std::string>& li) const -> void;
+		auto appendSiocListRows(std::vector<SiocListRow>& rows) const -> void;
 #endif
 		auto createInicioVars() -> void;
 		auto createInicioPsxVars() -> void;
@@ -432,12 +451,12 @@ namespace nwk {
 			storeVarPtr(std::make_shared<EtChrVar>(q, name, volt, exp_qcode));
 		}
 
-		auto createInternalVarElements() -> void;
+		auto createInternalVarElements(RcpModes rcp) -> void;
 
 	};
 
-	auto VarPoolImpl::createPsxseeconVars() -> void { // NOLINT
-		createInternalVarElements();
+	auto VarPoolImpl::createPsxseeconVars(RcpModes rcp) -> void { // NOLINT
+		createInternalVarElements(rcp);
 
 		// Qh
 		ch_InfiniteRotarySelector(Qcode::Qh0, "DeltaStbyIasBug1"s, 6'000L, *g_CfgInvertDeltaStbyIasBug1);
@@ -1861,7 +1880,7 @@ namespace nwk {
 
 	}
 
-	auto VarPoolImpl::createInternalVars() -> void {
+	auto VarPoolImpl::createInternalVars(RcpModes rcp) -> void {
 		// Qh
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh13, "EcpAdfLCp"s);
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh14, "EcpAdfRCp"s);
@@ -1975,17 +1994,17 @@ namespace nwk {
 		cs_WxRdrPanelPushVar(Qcode::Qs104, "WxRdrPanelPush"s, 7);
 		cs_WxRdrPanelTurnVar(Qcode::Qs105, "WxRdrPanelTurn"s, 4);
 
-    if (*g_CfgDualRCPLeft) {
+    if (rcp.left) {
       cs_QsDeltaCollectionVar(Qcode::Qs109, "RotSelRcpL"s, 3);
     } else {
       cs_QsDeltaCollectionVar2(Qcode::Qs109, "RotSelRcpL"s);
     }
-    if (*g_CfgDualRCPCenter) {
+    if (rcp.center) {
       cs_QsDeltaCollectionVar(Qcode::Qs110, "RotSelRcpC"s, 3);
     } else {
       cs_QsDeltaCollectionVar2(Qcode::Qs110, "RotSelRcpC"s);
     }
-    if (*g_CfgDualRCPRight) {
+    if (rcp.right) {
       cs_QsDeltaCollectionVar(Qcode::Qs111, "RotSelRcpR"s, 3);
     } else {
       cs_QsDeltaCollectionVar2(Qcode::Qs111, "RotSelRcpR"s);
@@ -2004,7 +2023,7 @@ namespace nwk {
 		cs_QsECONCollectionVar(Qcode::Qs436, "Tla"s, 4);
 	}
 
-	auto VarPoolImpl::createInternalVarElements() -> void { // NOLINT
+	auto VarPoolImpl::createInternalVarElements(RcpModes rcp) -> void { // NOLINT
 		// Qh
 		ch_OnOffOnSwitch(Qcode::EcpAdfLCpOnL, "EcpAdfLCpOnL"s, Qcode::Qh13, 0);
 		ch_OnOffOnSwitch(Qcode::EcpAdfLCpOnR, "EcpAdfLCpOnR"s, Qcode::Qh13, 1);
@@ -2364,7 +2383,7 @@ namespace nwk {
 		ch_CollRotSwitchTerminal(Qcode::GainFo4, "GainFo4"s, Qcode::Qs105, 3, 8);
 		ch_CollRotSwitchTerminal(Qcode::GainFoMax, "GainFoMax"s, Qcode::Qs105, 3, 9);
 
-		if (*g_CfgDualRCPLeft) {
+		if (rcp.left) {
 			ch_CollInfiniteRotarySelector(Qcode::HFSensL, "HFSensL"s, 8, Qcode::Qs109, 0, *g_CfgInvertHfSensL);
 			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobL, "BigFreqKnobL"s, 8, Qcode::Qs109, 1, *g_CfgInvertBigFreqKnobL);
 			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobL, "SmallFreqKnobL"s, 8, Qcode::Qs109, 2, *g_CfgInvertSmallFreqKnobL);
@@ -2373,7 +2392,7 @@ namespace nwk {
 			ch_CollOnOffSwitch(Qcode::BigSmallFreqSwitchL, "BigSmallFreqSwitchL"s, Qcode::Qs109, 1);
 		}
 
-		if (*g_CfgDualRCPCenter) {
+		if (rcp.center) {
 			ch_CollInfiniteRotarySelector(Qcode::HFSensC, "HFSensC"s, 8, Qcode::Qs110, 0, *g_CfgInvertHfSensC);
 			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobC, "BigFreqKnobC"s, 8, Qcode::Qs110, 1, *g_CfgInvertBigFreqKnobC);
 			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobC, "SmallFreqKnobC"s, 8, Qcode::Qs110, 2, *g_CfgInvertSmallFreqKnobC);
@@ -2382,7 +2401,7 @@ namespace nwk {
 			ch_CollOnOffSwitch(Qcode::BigSmallFreqSwitchC, "BigSmallFreqSwitchC"s, Qcode::Qs110, 1);
 		}
 
-		if (*g_CfgDualRCPRight) {
+		if (rcp.right) {
 			ch_CollInfiniteRotarySelector(Qcode::HFSensR, "HFSensR"s, 8, Qcode::Qs111, 0, *g_CfgInvertHfSensR);
 			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobR, "BigFreqKnobR"s, 8, Qcode::Qs111, 1, *g_CfgInvertBigFreqKnobR);
 			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobR, "SmallFreqKnobR"s, 8, Qcode::Qs111, 2, *g_CfgInvertSmallFreqKnobR);
@@ -2510,37 +2529,27 @@ namespace nwk {
 	}
 
 #ifdef LIST_SIOC_VARS
-	static auto lf_Qcode3Dig(std::string const& s) -> std::string {
-		// change Qi2 => Qi002  and so on
-		std::string r;
-		const auto l{ s.length() };
-		if (l == 3) {
-			r = s.substr(0, 2) + "00" + s.substr(2, 1);
-		} else if (l == 4) {
-			r = s.substr(0, 2) + "0" + s.substr(2, 2);
-		} else {
-			r = s;
-		}
-		return r;
-	}
-
-
-
-	auto VarPoolImpl::getSIOCVarsList(std::list<std::string>& li) const -> void {
-		// Qcode as order
-			for (auto const& sp : pool_) {
-				const auto p{ sp.second };
-				if (const auto q{ (*p).getQcode() }; q >= Qcode::Qh0 && !isInternalQhVar(q)) {
-					auto qcode{ gf_var2Qcode(q) };
-					if (qcode.empty()) {
-						qcode = (*p).getExpandedQcode();
-					}
-					const bool infov{ (*p).isInfoVar() };
-					li.emplace_back(lf_addSp(lf_Qcode3Dig(qcode), 5U) + ", " + lf_addSp((*p).getName(), 20U) + ", " + lf_addSp(gf_Qcode2Str(q), 4U) + ", " +
-						lf_addSp((infov ? "" : (*p).getType()), 11U) + ", " +
-						(infov ? (*p).getType() : ""));
-				}
+	auto VarPoolImpl::appendSiocListRows(std::vector<SiocListRow>& rows) const -> void {
+		for (auto const& [q, var] : pool_) {
+			if (q < Qcode::Qh0 || isInternalQhVar(q)) {
+				continue;
 			}
+			auto qcode = gf_var2Qcode(q);
+			if (qcode.empty()) {
+				qcode = var->getExpandedQcode();
+			}
+
+			// Sort by the numeric part within each Qcode family, then by the original columns.
+			auto sort_code = qcode;
+			if (sort_code.size() >= 3 && sort_code.size() < 5) {
+				sort_code.insert(2, 5 - sort_code.size(), '0');
+			}
+			const auto type = var->getType();
+			const auto info = var->isInfoVar();
+			rows.push_back({lf_addSp(sort_code, 5U),
+				lf_addSp(qcode, 5U) + ", " + lf_addSp(var->getName(), 20U) + ", " + lf_addSp(gf_Qcode2Str(q), 4U) + ", " +
+				lf_addSp(info ? "" : type, 11U) + ", " + (info ? type : "")});
+		}
 	}
 #endif
 
@@ -2566,53 +2575,36 @@ namespace nwk {
 
 #ifdef LIST_SIOC_VARS
 	auto VarPool::generateSIOCVarsList() -> void {
-		std::list<std::string> m1;
-    g_CfgDualRCPLeft.value_ = true;
-    g_CfgDualRCPCenter.value_ = true;
-    g_CfgDualRCPRight.value_ = true;
-		(*pImpl_).createPsxseeconVars();
-    (*pImpl_).getSIOCVarsList(m1);
-		(*pImpl_).pool_.clear();
-		(*pImpl_).terminals_by_controller_.clear();
-    g_CfgDualRCPLeft.value_ = false;
-    g_CfgDualRCPCenter.value_ = false;
-    g_CfgDualRCPRight.value_ = false;
-    (*pImpl_).createPsxseeconVars();
-    (*pImpl_).createInternalVars();
-    (*pImpl_).getSIOCVarsList(m1);
-    m1.sort();
-    m1.unique();
-    const auto numvars{m1.size()};
-    for (auto& s : m1) {
-      // remove leading zeroes in Qcodes (they were only inserted there for sorting)
-      if ((s.at(2) == '0') && (s.at(3) == '0')) {
-        s.at(2) = s.at(4);
-        s.at(3) = ' ';
-        s.at(4) = ' ';
-      } else if (s.at(2) == '0') {
-        s.at(2) = s.at(3);
-        s.at(3) = s.at(4);
-        s.at(4) = ' ';
-      }
-    };
-    m1.push_front("[" + std::format("{}", numvars) + " SIOC variables for PSX, by Qcode, version " + std::string(VER_FILEVERSION_STR) + "]");
-    const auto file{std::filesystem::path("SIOC_variables_by_Qcode.txt"s)};
-    if (TxtFileWriter w; w.openFile(file)) {
-      w.writeStringList(m1);
-      g_log.line(file.string() + " written, with " + std::format("{}", numvars) + " SIOC variables.");
-    }
+		std::vector<SiocListRow> rows;
+		for (const bool dual : {true, false}) {
+			VarPoolImpl catalog;
+			catalog.createPsxseeconVars({dual, dual, dual});
+			catalog.appendSiocListRows(rows);
+		}
+		std::ranges::sort(rows);
+		rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+
+		const auto file = std::filesystem::path("SIOC_variables_by_Qcode.txt"s);
+		if (TxtFileWriter w; w.openFile(file)) {
+			w.line(std::format("[{} SIOC variables for PSX, by Qcode, version {}]", rows.size(), VER_FILEVERSION_STR));
+			for (auto const& row : rows) {
+				w.line(row.text);
+			}
+			g_log.line(std::format("{} written, with {} SIOC variables.", file.string(), rows.size()));
+		}
 	}
 #endif
 
 
 	auto VarPool::preparePool(QcodeSet& vars_found_in_configfile) const -> void {
-		pImpl_->createPsxseeconVars();
+		pImpl_->createPsxseeconVars(configuredRcpModes());
 		std::erase_if(vars_found_in_configfile, [this](Qcode q) { return pImpl_->isInternalQhVar(q); });
 	}
 
 	auto VarPool::configurePool(QcodeSet const& vars_found_in_configfile) const -> void {
+		const auto rcp = configuredRcpModes();
 		if (pImpl_->pool_.empty()) {
-			pImpl_->createPsxseeconVars();
+			pImpl_->createPsxseeconVars(rcp);
 		}
 		(*pImpl_).eraseInactives(vars_found_in_configfile);
 		if ((*pImpl_).pool_.empty()) {  // in case actives were invalid lpxseecon vars
@@ -2622,7 +2614,7 @@ namespace nwk {
 		(*pImpl_).total_vars_ = static_cast<uint32_t>((*pImpl_).pool_.size());
 		(*pImpl_).logVarnumbers();
 
-		(*pImpl_).createInternalVars();
+		pImpl_->createInternalVars(rcp);
 		QcodeSet actives(vars_found_in_configfile);
 		for (auto const& [controller, terminals] : pImpl_->terminals_by_controller_) {
 			if (std::ranges::any_of(terminals, [&vars_found_in_configfile](Qcode terminal) {
