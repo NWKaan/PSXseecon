@@ -269,6 +269,7 @@ namespace nwk {
 	// the next two functions work on updating_ protected by mutex2
 
 	auto Gui::updateScreen() -> void {
+		const std::lock_guard mut(mutex2_);
 		if (updating_.empty()) {  // caused by windows paint message window due to resizing/repositioning, and some more ...?
 			if (blanked_) {
 #ifdef TRACE_CDU
