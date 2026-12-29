@@ -1248,7 +1248,7 @@ namespace {
         } // else: the object will check against the value in g_dbp[e.qcode];
       }
     }
-    if (const auto control = leadingQiControl(e.qcode)) {
+    if (const auto control = leadingQiControl(e.qcode); control && *g_cfgQiDominance) {
       control->act();  // Re-send the SIOC control value after updating the database.
     }
   }
