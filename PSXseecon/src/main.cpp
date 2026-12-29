@@ -13,20 +13,12 @@ namespace nwk {
 
   constinit bool ControlVar::syncPhase_{ true };
 
-  inline constexpr auto gkThreadsStarveTime{ 350ms };
-
   namespace {
     constexpr uint16_t lkPSXport{ 10'747 };
 
     constinit std::atomic<bool> l_PSX_FD_WRITE{ false };
     constinit std::atomic<bool> l_SIOC_FD_WRITE{ false };
-    constinit std::atomic<bool> l_user_closed{ false };
-    constinit std::atomic<bool> l_looping{ false };
     constinit std::atomic<bool> l_reading_ssifile{ false };
-
-    constinit bool l_mainloop_started{ false };
-
-    constinit HWND l_main_window{ nullptr };
 
     const auto l_toSIOCPtr{ std::make_shared<ToSiocClient>() };
     const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>(l_toSIOCPtr) };
@@ -35,12 +27,16 @@ namespace nwk {
 
     auto l_varpoolPtr{ std::make_unique<VarPool>() };
 
-    enum class LksExitPossibility : uint32_t {
-      E_NEW_SITU, E_SIM_CLOSED, E_USER_CLOSE, E_MAIN_LOOP_EXIT, E_IOCP_CLOSE, E_PSX_CLOSE, E_PSX_EXIT, E_PSXBOOST_CLOSE, E_PSXBOOST_EXIT, E_IOCP_FIN
+    enum class ExitReason {
+      None, UserClose, SiocClose, PsxClose, PsxExit, SiocFin, SystemError, SiocListComplete
     };
-    using StringArray10 = std::array<std::string, 10>;
-    const StringArray10 lkExitPossibilityAsStr{ StringArray10{"E_NEW_SITU"s, "E_SIM_CLOSED"s, "E_USER_CLOSE"s, "E_MAIN_LOOP_EXIT"s, "E_IOCP_CLOSE"s,
-            "E_PSX_CLOSE"s, "E_PSX_EXIT"s, "E_PSXBOOST_CLOSE"s, "E_PSXBOOST_EXIT"s, "E_IOCP_FIN"s } };
+    constexpr std::array lkExitNames{
+      "", "E_USER_CLOSE", "E_IOCP_CLOSE", "E_PSX_CLOSE", "E_PSX_EXIT", "E_IOCP_FIN", "E_SYSTEM_ERROR", "E_SIOC_LIST_COMPLETE"
+    };
+    constinit std::atomic l_exitReason{ ExitReason::None };
+    enum class ExitPhase { WaitingForWorkers, Finished };
+    constinit ExitPhase l_exitPhase{ ExitPhase::WaitingForWorkers };
+    bool l_mainloop_started{ false };
 
  
     SharedVarPtrVector l_infovars; // to be checked at 5Hz
@@ -67,9 +63,20 @@ namespace nwk {
 
 
   namespace {
+    auto lf_exitRequested() noexcept -> bool {
+      return l_exitReason.load() != ExitReason::None;
+    }
+
+    auto lf_requestExit(ExitReason reason) noexcept -> void {
+      auto expected = ExitReason::None;
+      if (l_exitReason.compare_exchange_strong(expected, reason)) {
+        gf_postWindowsMessage(MSG_EXIT);
+      }
+    }
+
     auto lf_systemError(const std::exception& e) -> void {
       g_log.line(std::format("System Error: {}\n", e.what()));
-      l_looping.store(false, std::memory_order_relaxed);
+      lf_requestExit(ExitReason::SystemError);
     }
 
     auto lf_initFromClients() -> void {
@@ -83,13 +90,19 @@ namespace nwk {
       }
     }
 
-    auto lf_sync() -> void {
+    auto lf_sync() -> bool {
+      if (lf_exitRequested()) {
+        return false;
+      }
       g_log.line("Synchronising PSX with SIOC variables ..."s);
       if (auto const& registeredvars{ (*l_varpoolPtr).getInicio() }; !registeredvars.empty()) {
         (*l_toSIOCPtr).sendInicio(registeredvars);
         g_log.line(std::format("{} variables registered at SIOC server", registeredvars.size()));
       }
-      std::this_thread::sleep_for(1s);      // give some time for receival of initial values from SIOC and PSX ...
+      std::this_thread::sleep_for(1s); // allow time for initial values from SIOC and PSX
+      if (lf_exitRequested()) {
+        return false;
+      }
       // IMPORTANT
       // flush SIOC first, because while flushing from PSX we need to re-send QH values immediately, 
       // otherwise we would miss the initial hardware value from SIOC, 
@@ -99,54 +112,21 @@ namespace nwk {
       (*l_fromPSXPtr).flushBuffer();
 
       l_varpoolPtr.reset(); //  deletes managed object, is no longer needed, we are up and running ...
-      l_varpoolPtr = nullptr;
       ControlVar::syncPhase_ = false;
-    }
-
-    auto lf_decideUponExitStrategy(const LksExitPossibility e) -> void {
-      static auto first{ true };
-      if (first) {
-        g_log.line("Exiting: "s + lkExitPossibilityAsStr.at(static_cast<uint32_t>(e)));
-        first = false;  // prevent more then one call
-        if (l_looping.load(std::memory_order_relaxed)) {
-          l_looping.store(false, std::memory_order_relaxed);      // main loop will notice and stop
-          std::this_thread::sleep_for(gkThreadsStarveTime);  // give the main loop thread time to notice l_looping = false and stop
-        }
-        if (l_PSX_FD_WRITE.load(std::memory_order_relaxed) && e != LksExitPossibility::E_PSX_EXIT && e != LksExitPossibility::E_PSX_CLOSE) {
-          g_log.line("Force disconnect from PSX ..."s);
-          try {
-            (*l_toPSXPtr).exit();
-            std::this_thread::sleep_for(250ms);  // give PSX time to stop sending
-          } catch (const std::exception& ew) {
-            g_log.line("Exception while trying to exit PSX: "s + ew.what() + "\n");
-          }
-        }
-        if (l_SIOC_FD_WRITE.load(std::memory_order_relaxed) && e != LksExitPossibility::E_IOCP_FIN && e != LksExitPossibility::E_IOCP_CLOSE) {
-          g_log.line("Force disconnect from SIOC ..."s);
-          try {
-            (*l_toSIOCPtr).exit();
-            std::this_thread::sleep_for(100ms);  // give SIOC time to stop sending
-          } catch (const std::exception& ew) {
-            g_log.line("Exception while trying to exit SIOC: "s + ew.what() + "\n");
-          }
-        }
-        if (!l_PSX_FD_WRITE.load(std::memory_order_relaxed) || !l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
-          std::this_thread::sleep_for(250ms);  // give connecting proces(-es) time to stop, upon l_user_closed
-        }
-        gf_postWindowsMessage(MSG_EXIT);
-      }
+      return true;
     }
 
     auto lf_loop() -> void {
-      l_looping.store(true, std::memory_order_relaxed);
       g_log.line("processing input from PSX and SIOC started"s);
 
       // BEGIN LOOP ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-      while (l_looping.load(std::memory_order_relaxed)) {
-        static uint32_t l_hartbeat = 0;
-        ++l_hartbeat;
-        std::this_thread::sleep_for(50ms);  // 20Hz
-        const auto fiveHz{ (0 == (l_hartbeat % 4)) };
+      uint32_t heartbeat = 0;
+      while (!lf_exitRequested()) {
+        std::this_thread::sleep_for(50ms); // 20Hz
+        if (lf_exitRequested()) {
+          break;
+        }
+        const auto fiveHz{ (++heartbeat % 4) == 0 };
         (*l_fromPSXPtr).flushBuffer();
 
         // ugly trick:
@@ -179,13 +159,16 @@ namespace nwk {
       }
       // END LOOP ---------------------------------------------------------------------
       g_log.line("processing input from PSX and SIOC stopped"s);
-      lf_decideUponExitStrategy(LksExitPossibility::E_MAIN_LOOP_EXIT);
     }
 
     auto lf_mainLoop_as_Thread() noexcept -> void {
-      gf_threadStart(__func__);
+      const auto name = __func__;
+      gf_threadStart(name);
+      const auto finish = gsl::finally([name] { gf_threadFinished(name); });
       try {
-        lf_sync();
+        if (!lf_sync() || lf_exitRequested()) {
+          return;
+        }
         if (g_DemandForQi211) {
           (*l_toPSXPtr).demandFor(Qcode::Qi211);
         }
@@ -215,7 +198,6 @@ namespace nwk {
       } catch (const std::exception& e) {
         lf_systemError(e);
       }
-      gf_threadFinished(__func__);
     }
 
     const QcodeSet l_internalQhvars{
@@ -326,7 +308,7 @@ namespace nwk {
 
     auto lf_connectToPSX() -> void {
       g_gui.line("connecting to PSX ..."s);
-      if (!l_user_closed.load(std::memory_order_relaxed)) {
+      if (!lf_exitRequested()) {
         (*l_toPSXPtr).connectToServer(g_gui.getMainWindow(), *g_CfgPSXHostAddress, lkPSXport,
                                       static_cast<unsigned int>(MSG_PSX_WINSOCK), l_fromPSXPtr);
       }
@@ -334,19 +316,27 @@ namespace nwk {
 
     auto lf_connectToSIOC() -> void {
       g_gui.line("connecting to SIOC ..."s);
-      if (!l_user_closed.load(std::memory_order_relaxed)) {
+      if (!lf_exitRequested()) {
         (*l_toSIOCPtr).connectToServer(g_gui.getMainWindow(), (*g_siocparameters).hostaddress.value_,
                                        (*g_siocparameters).port.value_, static_cast<unsigned int>(MSG_IOCP_WINSOCK), l_fromSIOCPtr);
       }
     }
 
     auto lf_startUp_as_Thread() noexcept -> void {
-      gf_threadStart(__func__);
+      const auto name = __func__;
+      gf_threadStart(name);
+      const auto finish = gsl::finally([name] { gf_threadFinished(name); });
       try {
+        if (lf_exitRequested()) {
+          return;
+        }
         gf_getCfgData();
+        if (lf_exitRequested()) {
+          return;
+        }
 #ifdef LIST_SIOC_VARS
         (*l_varpoolPtr).generateSIOCVarsList();
-        lf_decideUponExitStrategy(LksExitPossibility::E_IOCP_CLOSE);
+        lf_requestExit(ExitReason::SiocListComplete);
 #else
         if (g_siocparameters = gf_determineSiocParameters(); !g_siocparameters) {
           throw std::runtime_error("g_siocparameters == null"s);
@@ -355,6 +345,9 @@ namespace nwk {
         g_log.line("\nPSX parameters"s);
         g_log.line(" PSX_HOSTADDRESS="s + *g_CfgPSXHostAddress);
         g_log.line(std::format(" PSX_port={}", lkPSXport));
+        if (lf_exitRequested()) {
+          return;
+        }
         lf_initVars();
         lf_initFromClients();
         lf_connectToSIOC();
@@ -367,11 +360,11 @@ namespace nwk {
         g_log.line(__func__);
         lf_systemError(e);
       }
-      gf_threadFinished(__func__);
     }
 
     auto lf_startMainLoopIfReady() -> void {
-      if (!l_mainloop_started && l_PSX_FD_WRITE.load(std::memory_order_relaxed) && l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
+      if (!lf_exitRequested() && !l_mainloop_started
+          && l_PSX_FD_WRITE.load(std::memory_order_relaxed) && l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
         l_mainloop_started = true;
         std::thread(lf_mainLoop_as_Thread).detach();
       }
@@ -391,7 +384,9 @@ namespace nwk {
         break;
 
       case FD_READ:    // Winsock ready for read
-        (*l_toSIOCPtr).receive();
+        if (!lf_exitRequested()) {
+          l_toSIOCPtr->receive();
+        }
         break;
 
       case FD_CLOSE:
@@ -421,7 +416,9 @@ namespace nwk {
         break;
 
       case FD_READ:    // Winsock ready for read
-        (*l_toPSXPtr).receive();
+        if (!lf_exitRequested()) {
+          l_toPSXPtr->receive();
+        }
         break;
 
       case FD_CLOSE:
@@ -440,7 +437,7 @@ namespace nwk {
     auto lf_retryConnection(ToTCPIPClient& client, const UserErrorException& cause, void (*connectToServer)()) -> void {
       client.stopSending();
       g_log.line(std::string{cause.what()} + "\n");
-      if (l_user_closed.load(std::memory_order_relaxed)) {
+      if (lf_exitRequested()) {
         return;
       }
       try {
@@ -460,10 +457,10 @@ namespace nwk {
         lf_retryConnection(*l_toSIOCPtr, e, lf_connectToSIOC);
       } catch (const SIOC_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
-        lf_decideUponExitStrategy(LksExitPossibility::E_IOCP_CLOSE);
+        lf_requestExit(ExitReason::SiocClose);
       } catch (const FinReceivedException& e) {
         UNREFERENCED_PARAMETER(e);
-        lf_decideUponExitStrategy(LksExitPossibility::E_IOCP_FIN);
+        lf_requestExit(ExitReason::SiocFin);
       } catch (const std::exception& e) {
         lf_systemError(e);
       }
@@ -479,12 +476,33 @@ namespace nwk {
         lf_retryConnection(*l_toPSXPtr, e, lf_connectToPSX);
       } catch (const PSX_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
-        lf_decideUponExitStrategy(LksExitPossibility::E_PSX_CLOSE);
+        lf_requestExit(ExitReason::PsxClose);
       } catch (const ExitPSXReceivedException& e) {
         UNREFERENCED_PARAMETER(e);
-        lf_decideUponExitStrategy(LksExitPossibility::E_PSX_EXIT);
+        lf_requestExit(ExitReason::PsxExit);
       } catch (const std::exception& e) {
         lf_systemError(e);
+      }
+    }
+
+    auto lf_sendExitMessages(ExitReason reason) -> void {
+      if (l_PSX_FD_WRITE.load(std::memory_order_relaxed) && reason != ExitReason::PsxExit && reason != ExitReason::PsxClose) {
+        g_log.line("Force disconnect from PSX ..."s);
+        try {
+          (*l_toPSXPtr).exit();
+          std::this_thread::sleep_for(250ms);  // give PSX time to stop sending
+        } catch (const std::exception& ew) {
+          g_log.line("Exception while trying to exit PSX: "s + ew.what() + "\n");
+        }
+      }
+      if (l_SIOC_FD_WRITE.load(std::memory_order_relaxed) && reason != ExitReason::SiocFin && reason != ExitReason::SiocClose) {
+        g_log.line("Force disconnect from SIOC ..."s);
+        try {
+          (*l_toSIOCPtr).exit();
+          std::this_thread::sleep_for(100ms);  // give SIOC time to stop sending
+        } catch (const std::exception& ew) {
+          g_log.line("Exception while trying to exit SIOC: "s + ew.what() + "\n");
+        }
       }
     }
 
@@ -498,15 +516,32 @@ namespace nwk {
       std::this_thread::sleep_for(500ms);
     }
 
+    auto lf_handleExit() -> void {
+      const auto reason = l_exitReason.load();
+      if (reason == ExitReason::None || l_exitPhase != ExitPhase::WaitingForWorkers) {
+        return;
+      }
+      l_exitPhase = ExitPhase::Finished;
+      g_log.line(std::format("Exiting: {}", lkExitNames.at(static_cast<size_t>(reason))));
+      if (l_mainloop_started) {
+        std::this_thread::sleep_for(350ms); // allow the detached loop to notice the stop request
+      }
+      lf_sendExitMessages(reason);
+      if (!l_PSX_FD_WRITE.load(std::memory_order_relaxed) || !l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
+        std::this_thread::sleep_for(250ms); // allow the detached startup thread to finish connecting
+      }
+      lf_MSG_EXIT();
+      gf_MSG_EXIT();
+      PostQuitMessage(0);
+    }
+
     auto CALLBACK lf_messageHandler(HWND hWnd, const UINT message, const WPARAM wParam, const LPARAM lParam) -> LRESULT {
-      l_main_window = hWnd;
       switch (message) {
       case MSG_START:
-      {
-        std::thread t(lf_startUp_as_Thread);
-        t.detach();
-      }
-      break;
+        if (!lf_exitRequested()) {
+          std::thread(lf_startUp_as_Thread).detach();
+        }
+        break;
 
       case MSG_IOCP_WINSOCK:
         lf_MSG_IOCP_WINSOCK(lParam);
@@ -517,24 +552,25 @@ namespace nwk {
         break;
 
       case WM_CLOSE:
+        if (lf_exitRequested()) {
+          break;
+        }
         if (l_reading_ssifile.load(std::memory_order_relaxed)) {
           g_gui.line("Cannot close now, wait till result of reading .ssi file ..."s);
         } else {
-          l_user_closed.store(true, std::memory_order_relaxed);
           g_log.line("");
           GuiBase::userClosedApp();
-          lf_decideUponExitStrategy(LksExitPossibility::E_USER_CLOSE);
+          lf_requestExit(ExitReason::UserClose);
         }
         break;
 
       case WM_DESTROY:
+        lf_requestExit(ExitReason::UserClose);
         PostQuitMessage(0);
         break;
 
       case MSG_EXIT:
-        lf_MSG_EXIT();
-        gf_MSG_EXIT();
-        PostQuitMessage(0);
+        lf_handleExit();
         break;
 
       case WM_PAINT:
