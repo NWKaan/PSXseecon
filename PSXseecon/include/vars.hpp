@@ -674,6 +674,7 @@ namespace nwk {
 
 	protected:
 		[[nodiscard]] auto psxSourceValue() const -> int32_t;
+		[[nodiscard]] auto decodedPsxValue() const -> int32_t;
 		const Qcode expqcode_;
 	};
 

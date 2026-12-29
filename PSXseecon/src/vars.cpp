@@ -1526,6 +1526,10 @@ namespace nwk {
 		return g_dbp.at(gf_qcodeIndex(expqcode_));
 	}
 
+	auto ExpQscodeInfoVar::decodedPsxValue() const -> int32_t {
+		return g_dbp.at(gf_qcodeIndex(qcode_));
+	}
+
 
 
 
@@ -2021,7 +2025,7 @@ namespace nwk {
 		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
 			checkAct(0xAAAA);
 			last_value_.reset();
-		} else if (const auto value = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))); last_value_ != value) {
+		} else if (const auto value = static_cast<uint32_t>(decodedPsxValue()); last_value_ != value) {
 			last_value_ = value;
 			InfoVar::setValue(gf_ui2BCD4(value));
 		}
@@ -2053,7 +2057,7 @@ namespace nwk {
 		constexpr uint32_t kVhfDecimalPointMask{ 1U << 24 };
 		constexpr uint32_t kHfDecimalPointMask{ 1U << 25 };
 		const auto status = g_dbp.at(gf_qcodeIndex(indicatorlightvar_));
-		const auto frequency = static_cast<uint32_t>(g_dbp.at(gf_qcodeIndex(qcode_)));
+		const auto frequency = static_cast<uint32_t>(decodedPsxValue());
 		uint32_t display = 0xAA'AAAA;
 		if (g_dbp.at(gf_qcodeIndex(volt_)) != 0 && (status & kBlankMask) == 0) {
 			if ((status & kLightsTestMask) != 0) {
@@ -2140,7 +2144,7 @@ namespace nwk {
 				display = 0xBBBB;  // test shows PASS in PSX, show "----"
 			} else if (g_TcasMDT) {
 				display = 0x8888;
-			} else if (const auto squawk = g_dbp.at(gf_qcodeIndex(qcode_)); squawk >= 0) {
+			} else if (const auto squawk = decodedPsxValue(); squawk >= 0) {
 				display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasNumDigits);
 			}
 		}
