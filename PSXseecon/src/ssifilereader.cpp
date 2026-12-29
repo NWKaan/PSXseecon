@@ -129,21 +129,31 @@ namespace nwk {
 	};
 
 	auto SsiFileReader::collectStaticVarNumbers() -> void {
-		// get length of file:
-		file_.seekg(static_cast<std::streamoff>(0), std::ios::end);
-		const auto length{ static_cast<uint32_t>(file_.tellg()) };
-		int32_t previousvar{99'999};
-		for (auto icur{ 0U }; icur < length; icur += k_r_grabaRecordSize) {
-			static_cast<void>(file_.seekg(static_cast<std::streamoff>(icur), std::ios::beg));
-			r_graba record;
-			static_cast<void>(file_.read(reinterpret_cast<char*>(&record), static_cast<std::streamsize>(k_r_grabaRecordSize)));
+		static_vars_.clear();
+		file_.clear();
+		if (!file_.seekg(0, std::ios::beg)) {
+			throw UserErrorException(20, "Cannot read SSI file");
+		}
+
+		QcodeSet staticVars;
+		int32_t previousvar{ 99'999 };
+		r_graba record;
+		while (file_.read(reinterpret_cast<char*>(&record), static_cast<std::streamsize>(k_r_grabaRecordSize))) {
 			if (const auto var = record.v.nvar; var < 0 && var != previousvar) {
 				previousvar = var;
-				const auto usvar{ static_cast<uint32_t>(-var) }; // static var numbers are negative!
+				const auto usvar{ static_cast<uint32_t>(-static_cast<int64_t>(var)) }; // static var numbers are negative!
 				if (usvar >= static_cast<uint32_t>(static_var_from_) && usvar <= static_cast<uint32_t>(static_var_to_)) {
-					static_vars_.insert(static_cast<Qcode>(usvar));
+					staticVars.insert(static_cast<Qcode>(usvar));
 				}
 			}
 		}
+
+		if (file_.bad() || !file_.eof()) {
+			throw UserErrorException(20, "Cannot read SSI file");
+		}
+		if (const auto bytesRead = file_.gcount(); bytesRead != 0) {
+			throw UserErrorException(20, std::format("Incomplete SSI record ({} of {} bytes)", bytesRead, k_r_grabaRecordSize));
+		}
+		static_vars_ = std::move(staticVars);
 	}
 }  
