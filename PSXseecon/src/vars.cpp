@@ -1481,10 +1481,11 @@ namespace nwk {
 
 
 
-	ExpQscodeInfo::ExpQscodeInfo(const Qcode q, std::string const& name, const Qcode expqcode)
+	ExpQscodeInfo::ExpQscodeInfo(const Qcode q, std::string const& name, const Qcode expqcode, const Type type)
 		:
 		QcodeInfo(q, name),
-		expqcode_{ expqcode } {
+		expqcode_{ expqcode },
+		type_{type} {
 	}
 
 
@@ -1496,14 +1497,8 @@ namespace nwk {
 
 
 
-	QhcodeInfo::QhcodeInfo(const Qcode q, std::string const& name, const Qcode expqcode)
-		:
-		ExpQscodeInfo(q, name, expqcode) {
-	}
-
-
-	auto QhcodeInfo::getType() const -> std::string {
-		return "Qh value (Virtual Switch position)"s;
+	auto ExpQscodeInfo::getType() const -> std::string {
+		return type_ == Type::VirtualSwitchPosition ? "Qh value (Virtual Switch position)"s : QcodeInfo::getType();
 	}
 
 

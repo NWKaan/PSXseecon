@@ -649,23 +649,19 @@ namespace nwk {
 		auto setValue(const int32_t v) -> void override;
 	};
 
-	class ExpQscodeInfo : public QcodeInfo {
+	class ExpQscodeInfo final : public QcodeInfo {
 	public:
-		ExpQscodeInfo(const Qcode q, std::string const& name, const Qcode expqcode);
+		enum class Type { QcodeValue, VirtualSwitchPosition };
+
+		ExpQscodeInfo(Qcode q, std::string const& name, Qcode expqcode, Type type);
 		~ExpQscodeInfo() = default;
 
 		auto getExpandedQcode() const -> std::string override;
-
-	protected:
-		const Qcode expqcode_;
-	};
-
-	class QhcodeInfo final : public ExpQscodeInfo {
-	public:
-		QhcodeInfo(const Qcode q, std::string const& name, const Qcode expqcode);
-		~QhcodeInfo() = default;
-
 		auto getType() const -> std::string override;
+
+	private:
+		const Qcode expqcode_;
+		const Type type_;
 	};
 
 

@@ -382,7 +382,7 @@ namespace nwk {
 		}
 
 		auto ih_QhcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<QhcodeInfo>(q, name, exp_qcode));
+			storeVarPtr(std::make_shared<ExpQscodeInfo>(q, name, exp_qcode, ExpQscodeInfo::Type::VirtualSwitchPosition));
 		}
 
 		auto ii_RCPIndicatorLights(const Qcode q, std::string const& name, const Qcode volt) -> void {
@@ -418,7 +418,7 @@ namespace nwk {
 		}
 
 		auto is_ExpQcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-			storeVarPtr(std::make_shared<ExpQscodeInfo>(q, name, exp_qcode));
+			storeVarPtr(std::make_shared<ExpQscodeInfo>(q, name, exp_qcode, ExpQscodeInfo::Type::QcodeValue));
 		}
 
 		auto is_RcpDispl(const Qcode q, std::string const& name, const Qcode exp_qcode, const Qcode indicatorlightvar, const Qcode volt) -> void {
