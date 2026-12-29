@@ -150,7 +150,7 @@ namespace nwk {
 	}
 
 	auto ControlVar::act() -> void {
-		sendToPSX(val_);
+		ControlVar::sendToPSX(val_);
 	}
 
 	auto ControlVar::setValue(const int32_t v) -> void {
