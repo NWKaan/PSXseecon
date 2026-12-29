@@ -13,6 +13,84 @@ namespace nwk {
 	using SharedVarPtrPair = std::pair<Qcode, SharedVarPtr>;
 	using SharedVarPtrMap = std::map<Qcode, SharedVarPtr>;
 
+	namespace {
+		struct CircuitBreakerRow {
+			Qcode controller;
+			std::string_view name;
+			Qcode first;
+			Qcode last;
+			uint32_t first_number;
+
+			constexpr auto size() const noexcept -> uint32_t {
+				return gf_qcodeNumber(last, first) + 1;
+			}
+		};
+
+		// Terminals within each row are consecutive in Qcode and in panel order.
+		constexpr std::array circuit_breaker_rows{
+			CircuitBreakerRow{Qcode::Qs4, "P71A", Qcode::P71A_01, Qcode::P71A_13, 1},
+			CircuitBreakerRow{Qcode::Qs5, "P71B", Qcode::P71B_01, Qcode::P71B_13, 1},
+			CircuitBreakerRow{Qcode::Qs6, "P71C", Qcode::P71C_01, Qcode::P71C_13, 1},
+			CircuitBreakerRow{Qcode::Qs7, "P71D", Qcode::P71D_01, Qcode::P71D_13, 1},
+			CircuitBreakerRow{Qcode::Qs8, "P71E", Qcode::P71E_01, Qcode::P71E_13, 1},
+			CircuitBreakerRow{Qcode::Qs9, "P71F", Qcode::P71F_01, Qcode::P71F_13, 1},
+			CircuitBreakerRow{Qcode::Qs10, "P71G", Qcode::P71G_01, Qcode::P71G_13, 1},
+			CircuitBreakerRow{Qcode::Qs11, "P71H", Qcode::P71H_01, Qcode::P71H_13, 1},
+			CircuitBreakerRow{Qcode::Qs12, "P71J", Qcode::P71J_01, Qcode::P71J_13, 1},
+			CircuitBreakerRow{Qcode::Qs13, "P72A", Qcode::P72A_14, Qcode::P72A_26, 14},
+			CircuitBreakerRow{Qcode::Qs14, "P72B", Qcode::P72B_14, Qcode::P72B_26, 14},
+			CircuitBreakerRow{Qcode::Qs15, "P72C", Qcode::P72C_14, Qcode::P72C_26, 14},
+			CircuitBreakerRow{Qcode::Qs16, "P72D", Qcode::P72D_14, Qcode::P72D_26, 14},
+			CircuitBreakerRow{Qcode::Qs17, "P72E", Qcode::P72E_14, Qcode::P72E_26, 14},
+			CircuitBreakerRow{Qcode::Qs18, "P72F", Qcode::P72F_14, Qcode::P72F_26, 14},
+			CircuitBreakerRow{Qcode::Qs19, "P72G", Qcode::P72G_14, Qcode::P72G_26, 14},
+			CircuitBreakerRow{Qcode::Qs20, "P72H", Qcode::P72H_14, Qcode::P72H_26, 14},
+			CircuitBreakerRow{Qcode::Qs21, "P72J", Qcode::P72J_14, Qcode::P72J_26, 14},
+			CircuitBreakerRow{Qcode::Qs22, "P61C", Qcode::P61C_01, Qcode::P61C_09, 1},
+			CircuitBreakerRow{Qcode::Qs23, "P61D", Qcode::P61D_01, Qcode::P61D_09, 1},
+			CircuitBreakerRow{Qcode::Qs24, "P61E", Qcode::P61E_01, Qcode::P61E_09, 1},
+			CircuitBreakerRow{Qcode::Qs25, "P61F", Qcode::P61F_01, Qcode::P61F_09, 1},
+			CircuitBreakerRow{Qcode::Qs26, "P61G", Qcode::P61G_01, Qcode::P61G_09, 1},
+			CircuitBreakerRow{Qcode::Qs27, "P61H", Qcode::P61H_01, Qcode::P61H_09, 1},
+			CircuitBreakerRow{Qcode::Qs28, "P61J", Qcode::P61J_01, Qcode::P61J_09, 1},
+			CircuitBreakerRow{Qcode::Qs29, "P61K", Qcode::P61K_01, Qcode::P61K_09, 1},
+			CircuitBreakerRow{Qcode::Qs30, "P61L", Qcode::P61L_01, Qcode::P61L_09, 1},
+			CircuitBreakerRow{Qcode::Qs31, "P62C", Qcode::P62C_10, Qcode::P62C_18, 10},
+			CircuitBreakerRow{Qcode::Qs32, "P62D", Qcode::P62D_10, Qcode::P62D_18, 10},
+			CircuitBreakerRow{Qcode::Qs33, "P62E", Qcode::P62E_10, Qcode::P62E_18, 10},
+			CircuitBreakerRow{Qcode::Qs34, "P62F", Qcode::P62F_10, Qcode::P62F_18, 10},
+			CircuitBreakerRow{Qcode::Qs35, "P62G", Qcode::P62G_10, Qcode::P62G_18, 10},
+			CircuitBreakerRow{Qcode::Qs36, "P62H", Qcode::P62H_10, Qcode::P62H_18, 10},
+			CircuitBreakerRow{Qcode::Qs37, "P62J", Qcode::P62J_10, Qcode::P62J_18, 10},
+			CircuitBreakerRow{Qcode::Qs38, "P62K", Qcode::P62K_10, Qcode::P62K_18, 10},
+			CircuitBreakerRow{Qcode::Qs39, "P62L", Qcode::P62L_10, Qcode::P62L_18, 10},
+			CircuitBreakerRow{Qcode::Qs40, "P63C", Qcode::P63C_19, Qcode::P63C_27, 19},
+			CircuitBreakerRow{Qcode::Qs41, "P63D", Qcode::P63D_19, Qcode::P63D_27, 19},
+			CircuitBreakerRow{Qcode::Qs42, "P63E", Qcode::P63E_19, Qcode::P63E_27, 19},
+			CircuitBreakerRow{Qcode::Qs43, "P63F", Qcode::P63F_19, Qcode::P63F_27, 19},
+			CircuitBreakerRow{Qcode::Qs44, "P63G", Qcode::P63G_19, Qcode::P63G_27, 19},
+			CircuitBreakerRow{Qcode::Qs45, "P63H", Qcode::P63H_19, Qcode::P63H_27, 19},
+			CircuitBreakerRow{Qcode::Qs46, "P63J", Qcode::P63J_19, Qcode::P63J_27, 19},
+			CircuitBreakerRow{Qcode::Qs47, "P63K", Qcode::P63K_19, Qcode::P63K_27, 19},
+			CircuitBreakerRow{Qcode::Qs48, "P63L", Qcode::P63L_19, Qcode::P63L_27, 19},
+			CircuitBreakerRow{Qcode::Qs49, "P64C", Qcode::P64C_28, Qcode::P64C_36, 28},
+			CircuitBreakerRow{Qcode::Qs50, "P64D", Qcode::P64D_28, Qcode::P64D_36, 28},
+			CircuitBreakerRow{Qcode::Qs51, "P64E", Qcode::P64E_28, Qcode::P64E_36, 28},
+			CircuitBreakerRow{Qcode::Qs52, "P64F", Qcode::P64F_28, Qcode::P64F_36, 28},
+			CircuitBreakerRow{Qcode::Qs53, "P64G", Qcode::P64G_28, Qcode::P64G_36, 28},
+			CircuitBreakerRow{Qcode::Qs54, "P64H", Qcode::P64H_28, Qcode::P64H_36, 28},
+			CircuitBreakerRow{Qcode::Qs55, "P64J", Qcode::P64J_28, Qcode::P64J_36, 28},
+			CircuitBreakerRow{Qcode::Qs56, "P64K", Qcode::P64K_28, Qcode::P64K_36, 28},
+			CircuitBreakerRow{Qcode::Qs57, "P64L", Qcode::P64L_28, Qcode::P64L_36, 28},
+			CircuitBreakerRow{Qcode::Qs58, "P65A", Qcode::P65A_01, Qcode::P65A_18, 1},
+			CircuitBreakerRow{Qcode::Qs59, "P65B", Qcode::P65B_01, Qcode::P65B_18, 1},
+			CircuitBreakerRow{Qcode::Qs60, "P66A", Qcode::P66A_19, Qcode::P66A_36, 19},
+			CircuitBreakerRow{Qcode::Qs61, "P66B", Qcode::P66B_19, Qcode::P66B_36, 19},
+		};
+		static_assert(circuit_breaker_rows.size() == gf_qcodeNumber(Qcode::Qs61, Qcode::Qs4) + 1);
+
+	}
+
 	class VarPoolImpl final {
 	public:
 		VarPoolImpl() = default;
@@ -2070,64 +2148,9 @@ namespace nwk {
 		ch_QhEVACSignalCmndsCollectionVar(Qcode::Qh424, "EvacLight"s);
 
 		// Qs
-		cs_QsCBLineVar(Qcode::Qs4, "P71A"s, 13);
-		cs_QsCBLineVar(Qcode::Qs5, "P71B"s, 13);
-		cs_QsCBLineVar(Qcode::Qs6, "P71C"s, 13);
-		cs_QsCBLineVar(Qcode::Qs7, "P71D"s, 13);
-		cs_QsCBLineVar(Qcode::Qs8, "P71E"s, 13);
-		cs_QsCBLineVar(Qcode::Qs9, "P71F"s, 13);
-		cs_QsCBLineVar(Qcode::Qs10, "P71G"s, 13);
-		cs_QsCBLineVar(Qcode::Qs11, "P71H"s, 13);
-		cs_QsCBLineVar(Qcode::Qs12, "P71J"s, 13);
-		cs_QsCBLineVar(Qcode::Qs13, "P72A"s, 13);
-		cs_QsCBLineVar(Qcode::Qs14, "P72B"s, 13);
-		cs_QsCBLineVar(Qcode::Qs15, "P72C"s, 13);
-		cs_QsCBLineVar(Qcode::Qs16, "P72D"s, 13);
-		cs_QsCBLineVar(Qcode::Qs17, "P72E"s, 13);
-		cs_QsCBLineVar(Qcode::Qs18, "P72F"s, 13);
-		cs_QsCBLineVar(Qcode::Qs19, "P72G"s, 13);
-		cs_QsCBLineVar(Qcode::Qs20, "P72H"s, 13);
-		cs_QsCBLineVar(Qcode::Qs21, "P72J"s, 13);
-		cs_QsCBLineVar(Qcode::Qs22, "P61C"s, 9);
-		cs_QsCBLineVar(Qcode::Qs23, "P61D"s, 9);
-		cs_QsCBLineVar(Qcode::Qs24, "P61E"s, 9);
-		cs_QsCBLineVar(Qcode::Qs25, "P61F"s, 9);
-		cs_QsCBLineVar(Qcode::Qs26, "P61G"s, 9);
-		cs_QsCBLineVar(Qcode::Qs27, "P61H"s, 9);
-		cs_QsCBLineVar(Qcode::Qs28, "P61J"s, 9);
-		cs_QsCBLineVar(Qcode::Qs29, "P61K"s, 9);
-		cs_QsCBLineVar(Qcode::Qs30, "P61L"s, 9);
-		cs_QsCBLineVar(Qcode::Qs31, "P62C"s, 9);
-		cs_QsCBLineVar(Qcode::Qs32, "P62D"s, 9);
-		cs_QsCBLineVar(Qcode::Qs33, "P62E"s, 9);
-		cs_QsCBLineVar(Qcode::Qs34, "P62F"s, 9);
-		cs_QsCBLineVar(Qcode::Qs35, "P62G"s, 9);
-		cs_QsCBLineVar(Qcode::Qs36, "P62H"s, 9);
-		cs_QsCBLineVar(Qcode::Qs37, "P62J"s, 9);
-		cs_QsCBLineVar(Qcode::Qs38, "P62K"s, 9);
-		cs_QsCBLineVar(Qcode::Qs39, "P62L"s, 9);
-		cs_QsCBLineVar(Qcode::Qs40, "P63C"s, 9);
-		cs_QsCBLineVar(Qcode::Qs41, "P63D"s, 9);
-		cs_QsCBLineVar(Qcode::Qs42, "P63E"s, 9);
-		cs_QsCBLineVar(Qcode::Qs43, "P63F"s, 9);
-		cs_QsCBLineVar(Qcode::Qs44, "P63G"s, 9);
-		cs_QsCBLineVar(Qcode::Qs45, "P63H"s, 9);
-		cs_QsCBLineVar(Qcode::Qs46, "P63J"s, 9);
-		cs_QsCBLineVar(Qcode::Qs47, "P63K"s, 9);
-		cs_QsCBLineVar(Qcode::Qs48, "P63L"s, 9);
-		cs_QsCBLineVar(Qcode::Qs49, "P64C"s, 9);
-		cs_QsCBLineVar(Qcode::Qs50, "P64D"s, 9);
-		cs_QsCBLineVar(Qcode::Qs51, "P64E"s, 9);
-		cs_QsCBLineVar(Qcode::Qs52, "P64F"s, 9);
-		cs_QsCBLineVar(Qcode::Qs53, "P64G"s, 9);
-		cs_QsCBLineVar(Qcode::Qs54, "P64H"s, 9);
-		cs_QsCBLineVar(Qcode::Qs55, "P64J"s, 9);
-		cs_QsCBLineVar(Qcode::Qs56, "P64K"s, 9);
-		cs_QsCBLineVar(Qcode::Qs57, "P64L"s, 9);
-		cs_QsCBLineVar(Qcode::Qs58, "P65A"s, 18);
-		cs_QsCBLineVar(Qcode::Qs59, "P65B"s, 18);
-		cs_QsCBLineVar(Qcode::Qs60, "P66A"s, 18);
-		cs_QsCBLineVar(Qcode::Qs61, "P66B"s, 18);
+		for (auto const& row : circuit_breaker_rows) {
+			cs_QsCBLineVar(row.controller, std::string{row.name}, row.size());
+		}
 		cs_WxRdrPanelPushVar(Qcode::Qs104, "WxRdrPanelPush"s, 7);
 		cs_WxRdrPanelTurnVar(Qcode::Qs105, "WxRdrPanelTurn"s, 4);
 
@@ -2476,693 +2499,12 @@ namespace nwk {
 		ch_CollOnOffSwitch(Qcode::EvacSigFA, "EvacSigFA"s, Qcode::Qh424, 1);
 
 		// Qs
-		ch_CollOnOffSwitch(Qcode::P71A_01, "P71A_01"s, Qcode::Qs4, 0);
-		ch_CollOnOffSwitch(Qcode::P71A_02, "P71A_02"s, Qcode::Qs4, 1);
-		ch_CollOnOffSwitch(Qcode::P71A_03, "P71A_03"s, Qcode::Qs4, 2);
-		ch_CollOnOffSwitch(Qcode::P71A_04, "P71A_04"s, Qcode::Qs4, 3);
-		ch_CollOnOffSwitch(Qcode::P71A_05, "P71A_05"s, Qcode::Qs4, 4);
-		ch_CollOnOffSwitch(Qcode::P71A_06, "P71A_06"s, Qcode::Qs4, 5);
-		ch_CollOnOffSwitch(Qcode::P71A_07, "P71A_07"s, Qcode::Qs4, 6);
-		ch_CollOnOffSwitch(Qcode::P71A_08, "P71A_08"s, Qcode::Qs4, 7);
-		ch_CollOnOffSwitch(Qcode::P71A_09, "P71A_09"s, Qcode::Qs4, 8);
-		ch_CollOnOffSwitch(Qcode::P71A_10, "P71A_10"s, Qcode::Qs4, 9);
-		ch_CollOnOffSwitch(Qcode::P71A_11, "P71A_11"s, Qcode::Qs4, 10);
-		ch_CollOnOffSwitch(Qcode::P71A_12, "P71A_12"s, Qcode::Qs4, 11);
-		ch_CollOnOffSwitch(Qcode::P71A_13, "P71A_13"s, Qcode::Qs4, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71B_01, "P71B_01"s, Qcode::Qs5, 0);
-		ch_CollOnOffSwitch(Qcode::P71B_02, "P71B_02"s, Qcode::Qs5, 1);
-		ch_CollOnOffSwitch(Qcode::P71B_03, "P71B_03"s, Qcode::Qs5, 2);
-		ch_CollOnOffSwitch(Qcode::P71B_04, "P71B_04"s, Qcode::Qs5, 3);
-		ch_CollOnOffSwitch(Qcode::P71B_05, "P71B_05"s, Qcode::Qs5, 4);
-		ch_CollOnOffSwitch(Qcode::P71B_06, "P71B_06"s, Qcode::Qs5, 5);
-		ch_CollOnOffSwitch(Qcode::P71B_07, "P71B_07"s, Qcode::Qs5, 6);
-		ch_CollOnOffSwitch(Qcode::P71B_08, "P71B_08"s, Qcode::Qs5, 7);
-		ch_CollOnOffSwitch(Qcode::P71B_09, "P71B_09"s, Qcode::Qs5, 8);
-		ch_CollOnOffSwitch(Qcode::P71B_10, "P71B_10"s, Qcode::Qs5, 9);
-		ch_CollOnOffSwitch(Qcode::P71B_11, "P71B_11"s, Qcode::Qs5, 10);
-		ch_CollOnOffSwitch(Qcode::P71B_12, "P71B_12"s, Qcode::Qs5, 11);
-		ch_CollOnOffSwitch(Qcode::P71B_13, "P71B_13"s, Qcode::Qs5, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71C_01, "P71C_01"s, Qcode::Qs6, 0);
-		ch_CollOnOffSwitch(Qcode::P71C_02, "P71C_02"s, Qcode::Qs6, 1);
-		ch_CollOnOffSwitch(Qcode::P71C_03, "P71C_03"s, Qcode::Qs6, 2);
-		ch_CollOnOffSwitch(Qcode::P71C_04, "P71C_04"s, Qcode::Qs6, 3);
-		ch_CollOnOffSwitch(Qcode::P71C_05, "P71C_05"s, Qcode::Qs6, 4);
-		ch_CollOnOffSwitch(Qcode::P71C_06, "P71C_06"s, Qcode::Qs6, 5);
-		ch_CollOnOffSwitch(Qcode::P71C_07, "P71C_07"s, Qcode::Qs6, 6);
-		ch_CollOnOffSwitch(Qcode::P71C_08, "P71C_08"s, Qcode::Qs6, 7);
-		ch_CollOnOffSwitch(Qcode::P71C_09, "P71C_09"s, Qcode::Qs6, 8);
-		ch_CollOnOffSwitch(Qcode::P71C_10, "P71C_10"s, Qcode::Qs6, 9);
-		ch_CollOnOffSwitch(Qcode::P71C_11, "P71C_11"s, Qcode::Qs6, 10);
-		ch_CollOnOffSwitch(Qcode::P71C_12, "P71C_12"s, Qcode::Qs6, 11);
-		ch_CollOnOffSwitch(Qcode::P71C_13, "P71C_13"s, Qcode::Qs6, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71D_01, "P71D_01"s, Qcode::Qs7, 0);
-		ch_CollOnOffSwitch(Qcode::P71D_02, "P71D_02"s, Qcode::Qs7, 1);
-		ch_CollOnOffSwitch(Qcode::P71D_03, "P71D_03"s, Qcode::Qs7, 2);
-		ch_CollOnOffSwitch(Qcode::P71D_04, "P71D_04"s, Qcode::Qs7, 3);
-		ch_CollOnOffSwitch(Qcode::P71D_05, "P71D_05"s, Qcode::Qs7, 4);
-		ch_CollOnOffSwitch(Qcode::P71D_06, "P71D_06"s, Qcode::Qs7, 5);
-		ch_CollOnOffSwitch(Qcode::P71D_07, "P71D_07"s, Qcode::Qs7, 6);
-		ch_CollOnOffSwitch(Qcode::P71D_08, "P71D_08"s, Qcode::Qs7, 7);
-		ch_CollOnOffSwitch(Qcode::P71D_09, "P71D_09"s, Qcode::Qs7, 8);
-		ch_CollOnOffSwitch(Qcode::P71D_10, "P71D_10"s, Qcode::Qs7, 9);
-		ch_CollOnOffSwitch(Qcode::P71D_11, "P71D_11"s, Qcode::Qs7, 10);
-		ch_CollOnOffSwitch(Qcode::P71D_12, "P71D_12"s, Qcode::Qs7, 11);
-		ch_CollOnOffSwitch(Qcode::P71D_13, "P71D_13"s, Qcode::Qs7, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71E_01, "P71E_01"s, Qcode::Qs8, 0);
-		ch_CollOnOffSwitch(Qcode::P71E_02, "P71E_02"s, Qcode::Qs8, 1);
-		ch_CollOnOffSwitch(Qcode::P71E_03, "P71E_03"s, Qcode::Qs8, 2);
-		ch_CollOnOffSwitch(Qcode::P71E_04, "P71E_04"s, Qcode::Qs8, 3);
-		ch_CollOnOffSwitch(Qcode::P71E_05, "P71E_05"s, Qcode::Qs8, 4);
-		ch_CollOnOffSwitch(Qcode::P71E_06, "P71E_06"s, Qcode::Qs8, 5);
-		ch_CollOnOffSwitch(Qcode::P71E_07, "P71E_07"s, Qcode::Qs8, 6);
-		ch_CollOnOffSwitch(Qcode::P71E_08, "P71E_08"s, Qcode::Qs8, 7);
-		ch_CollOnOffSwitch(Qcode::P71E_09, "P71E_09"s, Qcode::Qs8, 8);
-		ch_CollOnOffSwitch(Qcode::P71E_10, "P71E_10"s, Qcode::Qs8, 9);
-		ch_CollOnOffSwitch(Qcode::P71E_11, "P71E_11"s, Qcode::Qs8, 10);
-		ch_CollOnOffSwitch(Qcode::P71E_12, "P71E_12"s, Qcode::Qs8, 11);
-		ch_CollOnOffSwitch(Qcode::P71E_13, "P71E_13"s, Qcode::Qs8, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71F_01, "P71F_01"s, Qcode::Qs9, 0);
-		ch_CollOnOffSwitch(Qcode::P71F_02, "P71F_02"s, Qcode::Qs9, 1);
-		ch_CollOnOffSwitch(Qcode::P71F_03, "P71F_03"s, Qcode::Qs9, 2);
-		ch_CollOnOffSwitch(Qcode::P71F_04, "P71F_04"s, Qcode::Qs9, 3);
-		ch_CollOnOffSwitch(Qcode::P71F_05, "P71F_05"s, Qcode::Qs9, 4);
-		ch_CollOnOffSwitch(Qcode::P71F_06, "P71F_06"s, Qcode::Qs9, 5);
-		ch_CollOnOffSwitch(Qcode::P71F_07, "P71F_07"s, Qcode::Qs9, 6);
-		ch_CollOnOffSwitch(Qcode::P71F_08, "P71F_08"s, Qcode::Qs9, 7);
-		ch_CollOnOffSwitch(Qcode::P71F_09, "P71F_09"s, Qcode::Qs9, 8);
-		ch_CollOnOffSwitch(Qcode::P71F_10, "P71F_10"s, Qcode::Qs9, 9);
-		ch_CollOnOffSwitch(Qcode::P71F_11, "P71F_11"s, Qcode::Qs9, 10);
-		ch_CollOnOffSwitch(Qcode::P71F_12, "P71F_12"s, Qcode::Qs9, 11);
-		ch_CollOnOffSwitch(Qcode::P71F_13, "P71F_13"s, Qcode::Qs9, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71G_01, "P71G_01"s, Qcode::Qs10, 0);
-		ch_CollOnOffSwitch(Qcode::P71G_02, "P71G_02"s, Qcode::Qs10, 1);
-		ch_CollOnOffSwitch(Qcode::P71G_03, "P71G_03"s, Qcode::Qs10, 2);
-		ch_CollOnOffSwitch(Qcode::P71G_04, "P71G_04"s, Qcode::Qs10, 3);
-		ch_CollOnOffSwitch(Qcode::P71G_05, "P71G_05"s, Qcode::Qs10, 4);
-		ch_CollOnOffSwitch(Qcode::P71G_06, "P71G_06"s, Qcode::Qs10, 5);
-		ch_CollOnOffSwitch(Qcode::P71G_07, "P71G_07"s, Qcode::Qs10, 6);
-		ch_CollOnOffSwitch(Qcode::P71G_08, "P71G_08"s, Qcode::Qs10, 7);
-		ch_CollOnOffSwitch(Qcode::P71G_09, "P71G_09"s, Qcode::Qs10, 8);
-		ch_CollOnOffSwitch(Qcode::P71G_10, "P71G_10"s, Qcode::Qs10, 9);
-		ch_CollOnOffSwitch(Qcode::P71G_11, "P71G_11"s, Qcode::Qs10, 10);
-		ch_CollOnOffSwitch(Qcode::P71G_12, "P71G_12"s, Qcode::Qs10, 11);
-		ch_CollOnOffSwitch(Qcode::P71G_13, "P71G_13"s, Qcode::Qs10, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71H_01, "P71H_01"s, Qcode::Qs11, 0);
-		ch_CollOnOffSwitch(Qcode::P71H_02, "P71H_02"s, Qcode::Qs11, 1);
-		ch_CollOnOffSwitch(Qcode::P71H_03, "P71H_03"s, Qcode::Qs11, 2);
-		ch_CollOnOffSwitch(Qcode::P71H_04, "P71H_04"s, Qcode::Qs11, 3);
-		ch_CollOnOffSwitch(Qcode::P71H_05, "P71H_05"s, Qcode::Qs11, 4);
-		ch_CollOnOffSwitch(Qcode::P71H_06, "P71H_06"s, Qcode::Qs11, 5);
-		ch_CollOnOffSwitch(Qcode::P71H_07, "P71H_07"s, Qcode::Qs11, 6);
-		ch_CollOnOffSwitch(Qcode::P71H_08, "P71H_08"s, Qcode::Qs11, 7);
-		ch_CollOnOffSwitch(Qcode::P71H_09, "P71H_09"s, Qcode::Qs11, 8);
-		ch_CollOnOffSwitch(Qcode::P71H_10, "P71H_10"s, Qcode::Qs11, 9);
-		ch_CollOnOffSwitch(Qcode::P71H_11, "P71H_11"s, Qcode::Qs11, 10);
-		ch_CollOnOffSwitch(Qcode::P71H_12, "P71H_12"s, Qcode::Qs11, 11);
-		ch_CollOnOffSwitch(Qcode::P71H_13, "P71H_13"s, Qcode::Qs11, 12);
-
-		ch_CollOnOffSwitch(Qcode::P71J_01, "P71J_01"s, Qcode::Qs12, 0);
-		ch_CollOnOffSwitch(Qcode::P71J_02, "P71J_02"s, Qcode::Qs12, 1);
-		ch_CollOnOffSwitch(Qcode::P71J_03, "P71J_03"s, Qcode::Qs12, 2);
-		ch_CollOnOffSwitch(Qcode::P71J_04, "P71J_04"s, Qcode::Qs12, 3);
-		ch_CollOnOffSwitch(Qcode::P71J_05, "P71J_05"s, Qcode::Qs12, 4);
-		ch_CollOnOffSwitch(Qcode::P71J_06, "P71J_06"s, Qcode::Qs12, 5);
-		ch_CollOnOffSwitch(Qcode::P71J_07, "P71J_07"s, Qcode::Qs12, 6);
-		ch_CollOnOffSwitch(Qcode::P71J_08, "P71J_08"s, Qcode::Qs12, 7);
-		ch_CollOnOffSwitch(Qcode::P71J_09, "P71J_09"s, Qcode::Qs12, 8);
-		ch_CollOnOffSwitch(Qcode::P71J_10, "P71J_10"s, Qcode::Qs12, 9);
-		ch_CollOnOffSwitch(Qcode::P71J_11, "P71J_11"s, Qcode::Qs12, 10);
-		ch_CollOnOffSwitch(Qcode::P71J_12, "P71J_12"s, Qcode::Qs12, 11);
-		ch_CollOnOffSwitch(Qcode::P71J_13, "P71J_13"s, Qcode::Qs12, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72A_14, "P72A_14"s, Qcode::Qs13, 0);
-		ch_CollOnOffSwitch(Qcode::P72A_15, "P72A_15"s, Qcode::Qs13, 1);
-		ch_CollOnOffSwitch(Qcode::P72A_16, "P72A_16"s, Qcode::Qs13, 2);
-		ch_CollOnOffSwitch(Qcode::P72A_17, "P72A_17"s, Qcode::Qs13, 3);
-		ch_CollOnOffSwitch(Qcode::P72A_18, "P72A_18"s, Qcode::Qs13, 4);
-		ch_CollOnOffSwitch(Qcode::P72A_19, "P72A_19"s, Qcode::Qs13, 5);
-		ch_CollOnOffSwitch(Qcode::P72A_20, "P72A_20"s, Qcode::Qs13, 6);
-		ch_CollOnOffSwitch(Qcode::P72A_21, "P72A_21"s, Qcode::Qs13, 7);
-		ch_CollOnOffSwitch(Qcode::P72A_22, "P72A_22"s, Qcode::Qs13, 8);
-		ch_CollOnOffSwitch(Qcode::P72A_23, "P72A_23"s, Qcode::Qs13, 9);
-		ch_CollOnOffSwitch(Qcode::P72A_24, "P72A_24"s, Qcode::Qs13, 10);
-		ch_CollOnOffSwitch(Qcode::P72A_25, "P72A_25"s, Qcode::Qs13, 11);
-		ch_CollOnOffSwitch(Qcode::P72A_26, "P72A_26"s, Qcode::Qs13, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72B_14, "P72B_14"s, Qcode::Qs14, 0);
-		ch_CollOnOffSwitch(Qcode::P72B_15, "P72B_15"s, Qcode::Qs14, 1);
-		ch_CollOnOffSwitch(Qcode::P72B_16, "P72B_16"s, Qcode::Qs14, 2);
-		ch_CollOnOffSwitch(Qcode::P72B_17, "P72B_17"s, Qcode::Qs14, 3);
-		ch_CollOnOffSwitch(Qcode::P72B_18, "P72B_18"s, Qcode::Qs14, 4);
-		ch_CollOnOffSwitch(Qcode::P72B_19, "P72B_19"s, Qcode::Qs14, 5);
-		ch_CollOnOffSwitch(Qcode::P72B_20, "P72B_20"s, Qcode::Qs14, 6);
-		ch_CollOnOffSwitch(Qcode::P72B_21, "P72B_21"s, Qcode::Qs14, 7);
-		ch_CollOnOffSwitch(Qcode::P72B_22, "P72B_22"s, Qcode::Qs14, 8);
-		ch_CollOnOffSwitch(Qcode::P72B_23, "P72B_23"s, Qcode::Qs14, 9);
-		ch_CollOnOffSwitch(Qcode::P72B_24, "P72B_24"s, Qcode::Qs14, 10);
-		ch_CollOnOffSwitch(Qcode::P72B_25, "P72B_25"s, Qcode::Qs14, 11);
-		ch_CollOnOffSwitch(Qcode::P72B_26, "P72B_26"s, Qcode::Qs14, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72C_14, "P72C_14"s, Qcode::Qs15, 0);
-		ch_CollOnOffSwitch(Qcode::P72C_15, "P72C_15"s, Qcode::Qs15, 1);
-		ch_CollOnOffSwitch(Qcode::P72C_16, "P72C_16"s, Qcode::Qs15, 2);
-		ch_CollOnOffSwitch(Qcode::P72C_17, "P72C_17"s, Qcode::Qs15, 3);
-		ch_CollOnOffSwitch(Qcode::P72C_18, "P72C_18"s, Qcode::Qs15, 4);
-		ch_CollOnOffSwitch(Qcode::P72C_19, "P72C_19"s, Qcode::Qs15, 5);
-		ch_CollOnOffSwitch(Qcode::P72C_20, "P72C_20"s, Qcode::Qs15, 6);
-		ch_CollOnOffSwitch(Qcode::P72C_21, "P72C_21"s, Qcode::Qs15, 7);
-		ch_CollOnOffSwitch(Qcode::P72C_22, "P72C_22"s, Qcode::Qs15, 8);
-		ch_CollOnOffSwitch(Qcode::P72C_23, "P72C_23"s, Qcode::Qs15, 9);
-		ch_CollOnOffSwitch(Qcode::P72C_24, "P72C_24"s, Qcode::Qs15, 10);
-		ch_CollOnOffSwitch(Qcode::P72C_25, "P72C_25"s, Qcode::Qs15, 11);
-		ch_CollOnOffSwitch(Qcode::P72C_26, "P72C_26"s, Qcode::Qs15, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72D_14, "P72D_14"s, Qcode::Qs16, 0);
-		ch_CollOnOffSwitch(Qcode::P72D_15, "P72D_15"s, Qcode::Qs16, 1);
-		ch_CollOnOffSwitch(Qcode::P72D_16, "P72D_16"s, Qcode::Qs16, 2);
-		ch_CollOnOffSwitch(Qcode::P72D_17, "P72D_17"s, Qcode::Qs16, 3);
-		ch_CollOnOffSwitch(Qcode::P72D_18, "P72D_18"s, Qcode::Qs16, 4);
-		ch_CollOnOffSwitch(Qcode::P72D_19, "P72D_19"s, Qcode::Qs16, 5);
-		ch_CollOnOffSwitch(Qcode::P72D_20, "P72D_20"s, Qcode::Qs16, 6);
-		ch_CollOnOffSwitch(Qcode::P72D_21, "P72D_21"s, Qcode::Qs16, 7);
-		ch_CollOnOffSwitch(Qcode::P72D_22, "P72D_22"s, Qcode::Qs16, 8);
-		ch_CollOnOffSwitch(Qcode::P72D_23, "P72D_23"s, Qcode::Qs16, 9);
-		ch_CollOnOffSwitch(Qcode::P72D_24, "P72D_24"s, Qcode::Qs16, 10);
-		ch_CollOnOffSwitch(Qcode::P72D_25, "P72D_25"s, Qcode::Qs16, 11);
-		ch_CollOnOffSwitch(Qcode::P72D_26, "P72D_26"s, Qcode::Qs16, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72E_14, "P72E_14"s, Qcode::Qs17, 0);
-		ch_CollOnOffSwitch(Qcode::P72E_15, "P72E_15"s, Qcode::Qs17, 1);
-		ch_CollOnOffSwitch(Qcode::P72E_16, "P72E_16"s, Qcode::Qs17, 2);
-		ch_CollOnOffSwitch(Qcode::P72E_17, "P72E_17"s, Qcode::Qs17, 3);
-		ch_CollOnOffSwitch(Qcode::P72E_18, "P72E_18"s, Qcode::Qs17, 4);
-		ch_CollOnOffSwitch(Qcode::P72E_19, "P72E_19"s, Qcode::Qs17, 5);
-		ch_CollOnOffSwitch(Qcode::P72E_20, "P72E_20"s, Qcode::Qs17, 6);
-		ch_CollOnOffSwitch(Qcode::P72E_21, "P72E_21"s, Qcode::Qs17, 7);
-		ch_CollOnOffSwitch(Qcode::P72E_22, "P72E_22"s, Qcode::Qs17, 8);
-		ch_CollOnOffSwitch(Qcode::P72E_23, "P72E_23"s, Qcode::Qs17, 9);
-		ch_CollOnOffSwitch(Qcode::P72E_24, "P72E_24"s, Qcode::Qs17, 10);
-		ch_CollOnOffSwitch(Qcode::P72E_25, "P72E_25"s, Qcode::Qs17, 11);
-		ch_CollOnOffSwitch(Qcode::P72E_26, "P72E_26"s, Qcode::Qs17, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72F_14, "P72F_14"s, Qcode::Qs18, 0);
-		ch_CollOnOffSwitch(Qcode::P72F_15, "P72F_15"s, Qcode::Qs18, 1);
-		ch_CollOnOffSwitch(Qcode::P72F_16, "P72F_16"s, Qcode::Qs18, 2);
-		ch_CollOnOffSwitch(Qcode::P72F_17, "P72F_17"s, Qcode::Qs18, 3);
-		ch_CollOnOffSwitch(Qcode::P72F_18, "P72F_18"s, Qcode::Qs18, 4);
-		ch_CollOnOffSwitch(Qcode::P72F_19, "P72F_19"s, Qcode::Qs18, 5);
-		ch_CollOnOffSwitch(Qcode::P72F_20, "P72F_20"s, Qcode::Qs18, 6);
-		ch_CollOnOffSwitch(Qcode::P72F_21, "P72F_21"s, Qcode::Qs18, 7);
-		ch_CollOnOffSwitch(Qcode::P72F_22, "P72F_22"s, Qcode::Qs18, 8);
-		ch_CollOnOffSwitch(Qcode::P72F_23, "P72F_23"s, Qcode::Qs18, 9);
-		ch_CollOnOffSwitch(Qcode::P72F_24, "P72F_24"s, Qcode::Qs18, 10);
-		ch_CollOnOffSwitch(Qcode::P72F_25, "P72F_25"s, Qcode::Qs18, 11);
-		ch_CollOnOffSwitch(Qcode::P72F_26, "P72F_26"s, Qcode::Qs18, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72G_14, "P72G_14"s, Qcode::Qs19, 0);
-		ch_CollOnOffSwitch(Qcode::P72G_15, "P72G_15"s, Qcode::Qs19, 1);
-		ch_CollOnOffSwitch(Qcode::P72G_16, "P72G_16"s, Qcode::Qs19, 2);
-		ch_CollOnOffSwitch(Qcode::P72G_17, "P72G_17"s, Qcode::Qs19, 3);
-		ch_CollOnOffSwitch(Qcode::P72G_18, "P72G_18"s, Qcode::Qs19, 4);
-		ch_CollOnOffSwitch(Qcode::P72G_19, "P72G_19"s, Qcode::Qs19, 5);
-		ch_CollOnOffSwitch(Qcode::P72G_20, "P72G_20"s, Qcode::Qs19, 6);
-		ch_CollOnOffSwitch(Qcode::P72G_21, "P72G_21"s, Qcode::Qs19, 7);
-		ch_CollOnOffSwitch(Qcode::P72G_22, "P72G_22"s, Qcode::Qs19, 8);
-		ch_CollOnOffSwitch(Qcode::P72G_23, "P72G_23"s, Qcode::Qs19, 9);
-		ch_CollOnOffSwitch(Qcode::P72G_24, "P72G_24"s, Qcode::Qs19, 10);
-		ch_CollOnOffSwitch(Qcode::P72G_25, "P72G_25"s, Qcode::Qs19, 11);
-		ch_CollOnOffSwitch(Qcode::P72G_26, "P72G_26"s, Qcode::Qs19, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72H_14, "P72H_14"s, Qcode::Qs20, 0);
-		ch_CollOnOffSwitch(Qcode::P72H_15, "P72H_15"s, Qcode::Qs20, 1);
-		ch_CollOnOffSwitch(Qcode::P72H_16, "P72H_16"s, Qcode::Qs20, 2);
-		ch_CollOnOffSwitch(Qcode::P72H_17, "P72H_17"s, Qcode::Qs20, 3);
-		ch_CollOnOffSwitch(Qcode::P72H_18, "P72H_18"s, Qcode::Qs20, 4);
-		ch_CollOnOffSwitch(Qcode::P72H_19, "P72H_19"s, Qcode::Qs20, 5);
-		ch_CollOnOffSwitch(Qcode::P72H_20, "P72H_20"s, Qcode::Qs20, 6);
-		ch_CollOnOffSwitch(Qcode::P72H_21, "P72H_21"s, Qcode::Qs20, 7);
-		ch_CollOnOffSwitch(Qcode::P72H_22, "P72H_22"s, Qcode::Qs20, 8);
-		ch_CollOnOffSwitch(Qcode::P72H_23, "P72H_23"s, Qcode::Qs20, 9);
-		ch_CollOnOffSwitch(Qcode::P72H_24, "P72H_24"s, Qcode::Qs20, 10);
-		ch_CollOnOffSwitch(Qcode::P72H_25, "P72H_25"s, Qcode::Qs20, 11);
-		ch_CollOnOffSwitch(Qcode::P72H_26, "P72H_26"s, Qcode::Qs20, 12);
-
-		ch_CollOnOffSwitch(Qcode::P72J_14, "P72J_14"s, Qcode::Qs21, 0);
-		ch_CollOnOffSwitch(Qcode::P72J_15, "P72J_15"s, Qcode::Qs21, 1);
-		ch_CollOnOffSwitch(Qcode::P72J_16, "P72J_16"s, Qcode::Qs21, 2);
-		ch_CollOnOffSwitch(Qcode::P72J_17, "P72J_17"s, Qcode::Qs21, 3);
-		ch_CollOnOffSwitch(Qcode::P72J_18, "P72J_18"s, Qcode::Qs21, 4);
-		ch_CollOnOffSwitch(Qcode::P72J_19, "P72J_19"s, Qcode::Qs21, 5);
-		ch_CollOnOffSwitch(Qcode::P72J_20, "P72J_20"s, Qcode::Qs21, 6);
-		ch_CollOnOffSwitch(Qcode::P72J_21, "P72J_21"s, Qcode::Qs21, 7);
-		ch_CollOnOffSwitch(Qcode::P72J_22, "P72J_22"s, Qcode::Qs21, 8);
-		ch_CollOnOffSwitch(Qcode::P72J_23, "P72J_23"s, Qcode::Qs21, 9);
-		ch_CollOnOffSwitch(Qcode::P72J_24, "P72J_24"s, Qcode::Qs21, 10);
-		ch_CollOnOffSwitch(Qcode::P72J_25, "P72J_25"s, Qcode::Qs21, 11);
-		ch_CollOnOffSwitch(Qcode::P72J_26, "P72J_26"s, Qcode::Qs21, 12);
-
-		ch_CollOnOffSwitch(Qcode::P61C_01, "P61C_01"s, Qcode::Qs22, 0);
-		ch_CollOnOffSwitch(Qcode::P61C_02, "P61C_02"s, Qcode::Qs22, 1);
-		ch_CollOnOffSwitch(Qcode::P61C_03, "P61C_03"s, Qcode::Qs22, 2);
-		ch_CollOnOffSwitch(Qcode::P61C_04, "P61C_04"s, Qcode::Qs22, 3);
-		ch_CollOnOffSwitch(Qcode::P61C_05, "P61C_05"s, Qcode::Qs22, 4);
-		ch_CollOnOffSwitch(Qcode::P61C_06, "P61C_06"s, Qcode::Qs22, 5);
-		ch_CollOnOffSwitch(Qcode::P61C_07, "P61C_07"s, Qcode::Qs22, 6);
-		ch_CollOnOffSwitch(Qcode::P61C_08, "P61C_08"s, Qcode::Qs22, 7);
-		ch_CollOnOffSwitch(Qcode::P61C_09, "P61C_09"s, Qcode::Qs22, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61D_01, "P61D_01"s, Qcode::Qs23, 0);
-		ch_CollOnOffSwitch(Qcode::P61D_02, "P61D_02"s, Qcode::Qs23, 1);
-		ch_CollOnOffSwitch(Qcode::P61D_03, "P61D_03"s, Qcode::Qs23, 2);
-		ch_CollOnOffSwitch(Qcode::P61D_04, "P61D_04"s, Qcode::Qs23, 3);
-		ch_CollOnOffSwitch(Qcode::P61D_05, "P61D_05"s, Qcode::Qs23, 4);
-		ch_CollOnOffSwitch(Qcode::P61D_06, "P61D_06"s, Qcode::Qs23, 5);
-		ch_CollOnOffSwitch(Qcode::P61D_07, "P61D_07"s, Qcode::Qs23, 6);
-		ch_CollOnOffSwitch(Qcode::P61D_08, "P61D_08"s, Qcode::Qs23, 7);
-		ch_CollOnOffSwitch(Qcode::P61D_09, "P61D_09"s, Qcode::Qs23, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61E_01, "P61E_01"s, Qcode::Qs24, 0);
-		ch_CollOnOffSwitch(Qcode::P61E_02, "P61E_02"s, Qcode::Qs24, 1);
-		ch_CollOnOffSwitch(Qcode::P61E_03, "P61E_03"s, Qcode::Qs24, 2);
-		ch_CollOnOffSwitch(Qcode::P61E_04, "P61E_04"s, Qcode::Qs24, 3);
-		ch_CollOnOffSwitch(Qcode::P61E_05, "P61E_05"s, Qcode::Qs24, 4);
-		ch_CollOnOffSwitch(Qcode::P61E_06, "P61E_06"s, Qcode::Qs24, 5);
-		ch_CollOnOffSwitch(Qcode::P61E_07, "P61E_07"s, Qcode::Qs24, 6);
-		ch_CollOnOffSwitch(Qcode::P61E_08, "P61E_08"s, Qcode::Qs24, 7);
-		ch_CollOnOffSwitch(Qcode::P61E_09, "P61E_09"s, Qcode::Qs24, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61F_01, "P61F_01"s, Qcode::Qs25, 0);
-		ch_CollOnOffSwitch(Qcode::P61F_02, "P61F_02"s, Qcode::Qs25, 1);
-		ch_CollOnOffSwitch(Qcode::P61F_03, "P61F_03"s, Qcode::Qs25, 2);
-		ch_CollOnOffSwitch(Qcode::P61F_04, "P61F_04"s, Qcode::Qs25, 3);
-		ch_CollOnOffSwitch(Qcode::P61F_05, "P61F_05"s, Qcode::Qs25, 4);
-		ch_CollOnOffSwitch(Qcode::P61F_06, "P61F_06"s, Qcode::Qs25, 5);
-		ch_CollOnOffSwitch(Qcode::P61F_07, "P61F_07"s, Qcode::Qs25, 6);
-		ch_CollOnOffSwitch(Qcode::P61F_08, "P61F_08"s, Qcode::Qs25, 7);
-		ch_CollOnOffSwitch(Qcode::P61F_09, "P61F_09"s, Qcode::Qs25, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61G_01, "P61G_01"s, Qcode::Qs26, 0);
-		ch_CollOnOffSwitch(Qcode::P61G_02, "P61G_02"s, Qcode::Qs26, 1);
-		ch_CollOnOffSwitch(Qcode::P61G_03, "P61G_03"s, Qcode::Qs26, 2);
-		ch_CollOnOffSwitch(Qcode::P61G_04, "P61G_04"s, Qcode::Qs26, 3);
-		ch_CollOnOffSwitch(Qcode::P61G_05, "P61G_05"s, Qcode::Qs26, 4);
-		ch_CollOnOffSwitch(Qcode::P61G_06, "P61G_06"s, Qcode::Qs26, 5);
-		ch_CollOnOffSwitch(Qcode::P61G_07, "P61G_07"s, Qcode::Qs26, 6);
-		ch_CollOnOffSwitch(Qcode::P61G_08, "P61G_08"s, Qcode::Qs26, 7);
-		ch_CollOnOffSwitch(Qcode::P61G_09, "P61G_09"s, Qcode::Qs26, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61H_01, "P61H_01"s, Qcode::Qs27, 0);
-		ch_CollOnOffSwitch(Qcode::P61H_02, "P61H_02"s, Qcode::Qs27, 1);
-		ch_CollOnOffSwitch(Qcode::P61H_03, "P61H_03"s, Qcode::Qs27, 2);
-		ch_CollOnOffSwitch(Qcode::P61H_04, "P61H_04"s, Qcode::Qs27, 3);
-		ch_CollOnOffSwitch(Qcode::P61H_05, "P61H_05"s, Qcode::Qs27, 4);
-		ch_CollOnOffSwitch(Qcode::P61H_06, "P61H_06"s, Qcode::Qs27, 5);
-		ch_CollOnOffSwitch(Qcode::P61H_07, "P61H_07"s, Qcode::Qs27, 6);
-		ch_CollOnOffSwitch(Qcode::P61H_08, "P61H_08"s, Qcode::Qs27, 7);
-		ch_CollOnOffSwitch(Qcode::P61H_09, "P61H_09"s, Qcode::Qs27, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61J_01, "P61J_01"s, Qcode::Qs28, 0);
-		ch_CollOnOffSwitch(Qcode::P61J_02, "P61J_02"s, Qcode::Qs28, 1);
-		ch_CollOnOffSwitch(Qcode::P61J_03, "P61J_03"s, Qcode::Qs28, 2);
-		ch_CollOnOffSwitch(Qcode::P61J_04, "P61J_04"s, Qcode::Qs28, 3);
-		ch_CollOnOffSwitch(Qcode::P61J_05, "P61J_05"s, Qcode::Qs28, 4);
-		ch_CollOnOffSwitch(Qcode::P61J_06, "P61J_06"s, Qcode::Qs28, 5);
-		ch_CollOnOffSwitch(Qcode::P61J_07, "P61J_07"s, Qcode::Qs28, 6);
-		ch_CollOnOffSwitch(Qcode::P61J_08, "P61J_08"s, Qcode::Qs28, 7);
-		ch_CollOnOffSwitch(Qcode::P61J_09, "P61J_09"s, Qcode::Qs28, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61K_01, "P61K_01"s, Qcode::Qs29, 0);
-		ch_CollOnOffSwitch(Qcode::P61K_02, "P61K_02"s, Qcode::Qs29, 1);
-		ch_CollOnOffSwitch(Qcode::P61K_03, "P61K_03"s, Qcode::Qs29, 2);
-		ch_CollOnOffSwitch(Qcode::P61K_04, "P61K_04"s, Qcode::Qs29, 3);
-		ch_CollOnOffSwitch(Qcode::P61K_05, "P61K_05"s, Qcode::Qs29, 4);
-		ch_CollOnOffSwitch(Qcode::P61K_06, "P61K_06"s, Qcode::Qs29, 5);
-		ch_CollOnOffSwitch(Qcode::P61K_07, "P61K_07"s, Qcode::Qs29, 6);
-		ch_CollOnOffSwitch(Qcode::P61K_08, "P61K_08"s, Qcode::Qs29, 7);
-		ch_CollOnOffSwitch(Qcode::P61K_09, "P61K_09"s, Qcode::Qs29, 8);
-
-		ch_CollOnOffSwitch(Qcode::P61L_01, "P61L_01"s, Qcode::Qs30, 0);
-		ch_CollOnOffSwitch(Qcode::P61L_02, "P61L_02"s, Qcode::Qs30, 1);
-		ch_CollOnOffSwitch(Qcode::P61L_03, "P61L_03"s, Qcode::Qs30, 2);
-		ch_CollOnOffSwitch(Qcode::P61L_04, "P61L_04"s, Qcode::Qs30, 3);
-		ch_CollOnOffSwitch(Qcode::P61L_05, "P61L_05"s, Qcode::Qs30, 4);
-		ch_CollOnOffSwitch(Qcode::P61L_06, "P61L_06"s, Qcode::Qs30, 5);
-		ch_CollOnOffSwitch(Qcode::P61L_07, "P61L_07"s, Qcode::Qs30, 6);
-		ch_CollOnOffSwitch(Qcode::P61L_08, "P61L_08"s, Qcode::Qs30, 7);
-		ch_CollOnOffSwitch(Qcode::P61L_09, "P61L_09"s, Qcode::Qs30, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62C_10, "P62C_10"s, Qcode::Qs31, 0);
-		ch_CollOnOffSwitch(Qcode::P62C_11, "P62C_11"s, Qcode::Qs31, 1);
-		ch_CollOnOffSwitch(Qcode::P62C_12, "P62C_12"s, Qcode::Qs31, 2);
-		ch_CollOnOffSwitch(Qcode::P62C_13, "P62C_13"s, Qcode::Qs31, 3);
-		ch_CollOnOffSwitch(Qcode::P62C_14, "P62C_14"s, Qcode::Qs31, 4);
-		ch_CollOnOffSwitch(Qcode::P62C_15, "P62C_15"s, Qcode::Qs31, 5);
-		ch_CollOnOffSwitch(Qcode::P62C_16, "P62C_16"s, Qcode::Qs31, 6);
-		ch_CollOnOffSwitch(Qcode::P62C_17, "P62C_17"s, Qcode::Qs31, 7);
-		ch_CollOnOffSwitch(Qcode::P62C_18, "P62C_18"s, Qcode::Qs31, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62D_10, "P62D_10"s, Qcode::Qs32, 0);
-		ch_CollOnOffSwitch(Qcode::P62D_11, "P62D_11"s, Qcode::Qs32, 1);
-		ch_CollOnOffSwitch(Qcode::P62D_12, "P62D_12"s, Qcode::Qs32, 2);
-		ch_CollOnOffSwitch(Qcode::P62D_13, "P62D_13"s, Qcode::Qs32, 3);
-		ch_CollOnOffSwitch(Qcode::P62D_14, "P62D_14"s, Qcode::Qs32, 4);
-		ch_CollOnOffSwitch(Qcode::P62D_15, "P62D_15"s, Qcode::Qs32, 5);
-		ch_CollOnOffSwitch(Qcode::P62D_16, "P62D_16"s, Qcode::Qs32, 6);
-		ch_CollOnOffSwitch(Qcode::P62D_17, "P62D_17"s, Qcode::Qs32, 7);
-		ch_CollOnOffSwitch(Qcode::P62D_18, "P62D_18"s, Qcode::Qs32, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62E_10, "P62E_10"s, Qcode::Qs33, 0);
-		ch_CollOnOffSwitch(Qcode::P62E_11, "P62E_11"s, Qcode::Qs33, 1);
-		ch_CollOnOffSwitch(Qcode::P62E_12, "P62E_12"s, Qcode::Qs33, 2);
-		ch_CollOnOffSwitch(Qcode::P62E_13, "P62E_13"s, Qcode::Qs33, 3);
-		ch_CollOnOffSwitch(Qcode::P62E_14, "P62E_14"s, Qcode::Qs33, 4);
-		ch_CollOnOffSwitch(Qcode::P62E_15, "P62E_15"s, Qcode::Qs33, 5);
-		ch_CollOnOffSwitch(Qcode::P62E_16, "P62E_16"s, Qcode::Qs33, 6);
-		ch_CollOnOffSwitch(Qcode::P62E_17, "P62E_17"s, Qcode::Qs33, 7);
-		ch_CollOnOffSwitch(Qcode::P62E_18, "P62E_18"s, Qcode::Qs33, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62F_10, "P62F_10"s, Qcode::Qs34, 0);
-		ch_CollOnOffSwitch(Qcode::P62F_11, "P62F_11"s, Qcode::Qs34, 1);
-		ch_CollOnOffSwitch(Qcode::P62F_12, "P62F_12"s, Qcode::Qs34, 2);
-		ch_CollOnOffSwitch(Qcode::P62F_13, "P62F_13"s, Qcode::Qs34, 3);
-		ch_CollOnOffSwitch(Qcode::P62F_14, "P62F_14"s, Qcode::Qs34, 4);
-		ch_CollOnOffSwitch(Qcode::P62F_15, "P62F_15"s, Qcode::Qs34, 5);
-		ch_CollOnOffSwitch(Qcode::P62F_16, "P62F_16"s, Qcode::Qs34, 6);
-		ch_CollOnOffSwitch(Qcode::P62F_17, "P62F_17"s, Qcode::Qs34, 7);
-		ch_CollOnOffSwitch(Qcode::P62F_18, "P62F_18"s, Qcode::Qs34, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62G_10, "P62G_10"s, Qcode::Qs35, 0);
-		ch_CollOnOffSwitch(Qcode::P62G_11, "P62G_11"s, Qcode::Qs35, 1);
-		ch_CollOnOffSwitch(Qcode::P62G_12, "P62G_12"s, Qcode::Qs35, 2);
-		ch_CollOnOffSwitch(Qcode::P62G_13, "P62G_13"s, Qcode::Qs35, 3);
-		ch_CollOnOffSwitch(Qcode::P62G_14, "P62G_14"s, Qcode::Qs35, 4);
-		ch_CollOnOffSwitch(Qcode::P62G_15, "P62G_15"s, Qcode::Qs35, 5);
-		ch_CollOnOffSwitch(Qcode::P62G_16, "P62G_16"s, Qcode::Qs35, 6);
-		ch_CollOnOffSwitch(Qcode::P62G_17, "P62G_17"s, Qcode::Qs35, 7);
-		ch_CollOnOffSwitch(Qcode::P62G_18, "P62G_18"s, Qcode::Qs35, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62H_10, "P62H_10"s, Qcode::Qs36, 0);
-		ch_CollOnOffSwitch(Qcode::P62H_11, "P62H_11"s, Qcode::Qs36, 1);
-		ch_CollOnOffSwitch(Qcode::P62H_12, "P62H_12"s, Qcode::Qs36, 2);
-		ch_CollOnOffSwitch(Qcode::P62H_13, "P62H_13"s, Qcode::Qs36, 3);
-		ch_CollOnOffSwitch(Qcode::P62H_14, "P62H_14"s, Qcode::Qs36, 4);
-		ch_CollOnOffSwitch(Qcode::P62H_15, "P62H_15"s, Qcode::Qs36, 5);
-		ch_CollOnOffSwitch(Qcode::P62H_16, "P62H_16"s, Qcode::Qs36, 6);
-		ch_CollOnOffSwitch(Qcode::P62H_17, "P62H_17"s, Qcode::Qs36, 7);
-		ch_CollOnOffSwitch(Qcode::P62H_18, "P62H_18"s, Qcode::Qs36, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62J_10, "P62J_10"s, Qcode::Qs37, 0);
-		ch_CollOnOffSwitch(Qcode::P62J_11, "P62J_11"s, Qcode::Qs37, 1);
-		ch_CollOnOffSwitch(Qcode::P62J_12, "P62J_12"s, Qcode::Qs37, 2);
-		ch_CollOnOffSwitch(Qcode::P62J_13, "P62J_13"s, Qcode::Qs37, 3);
-		ch_CollOnOffSwitch(Qcode::P62J_14, "P62J_14"s, Qcode::Qs37, 4);
-		ch_CollOnOffSwitch(Qcode::P62J_15, "P62J_15"s, Qcode::Qs37, 5);
-		ch_CollOnOffSwitch(Qcode::P62J_16, "P62J_16"s, Qcode::Qs37, 6);
-		ch_CollOnOffSwitch(Qcode::P62J_17, "P62J_17"s, Qcode::Qs37, 7);
-		ch_CollOnOffSwitch(Qcode::P62J_18, "P62J_18"s, Qcode::Qs37, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62K_10, "P62K_10"s, Qcode::Qs38, 0);
-		ch_CollOnOffSwitch(Qcode::P62K_11, "P62K_11"s, Qcode::Qs38, 1);
-		ch_CollOnOffSwitch(Qcode::P62K_12, "P62K_12"s, Qcode::Qs38, 2);
-		ch_CollOnOffSwitch(Qcode::P62K_13, "P62K_13"s, Qcode::Qs38, 3);
-		ch_CollOnOffSwitch(Qcode::P62K_14, "P62K_14"s, Qcode::Qs38, 4);
-		ch_CollOnOffSwitch(Qcode::P62K_15, "P62K_15"s, Qcode::Qs38, 5);
-		ch_CollOnOffSwitch(Qcode::P62K_16, "P62K_16"s, Qcode::Qs38, 6);
-		ch_CollOnOffSwitch(Qcode::P62K_17, "P62K_17"s, Qcode::Qs38, 7);
-		ch_CollOnOffSwitch(Qcode::P62K_18, "P62K_18"s, Qcode::Qs38, 8);
-
-		ch_CollOnOffSwitch(Qcode::P62L_10, "P62L_10"s, Qcode::Qs39, 0);
-		ch_CollOnOffSwitch(Qcode::P62L_11, "P62L_11"s, Qcode::Qs39, 1);
-		ch_CollOnOffSwitch(Qcode::P62L_12, "P62L_12"s, Qcode::Qs39, 2);
-		ch_CollOnOffSwitch(Qcode::P62L_13, "P62L_13"s, Qcode::Qs39, 3);
-		ch_CollOnOffSwitch(Qcode::P62L_14, "P62L_14"s, Qcode::Qs39, 4);
-		ch_CollOnOffSwitch(Qcode::P62L_15, "P62L_15"s, Qcode::Qs39, 5);
-		ch_CollOnOffSwitch(Qcode::P62L_16, "P62L_16"s, Qcode::Qs39, 6);
-		ch_CollOnOffSwitch(Qcode::P62L_17, "P62L_17"s, Qcode::Qs39, 7);
-		ch_CollOnOffSwitch(Qcode::P62L_18, "P62L_18"s, Qcode::Qs39, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63C_19, "P63C_19"s, Qcode::Qs40, 0);
-		ch_CollOnOffSwitch(Qcode::P63C_20, "P63C_20"s, Qcode::Qs40, 1);
-		ch_CollOnOffSwitch(Qcode::P63C_21, "P63C_21"s, Qcode::Qs40, 2);
-		ch_CollOnOffSwitch(Qcode::P63C_22, "P63C_22"s, Qcode::Qs40, 3);
-		ch_CollOnOffSwitch(Qcode::P63C_23, "P63C_23"s, Qcode::Qs40, 4);
-		ch_CollOnOffSwitch(Qcode::P63C_24, "P63C_24"s, Qcode::Qs40, 5);
-		ch_CollOnOffSwitch(Qcode::P63C_25, "P63C_25"s, Qcode::Qs40, 6);
-		ch_CollOnOffSwitch(Qcode::P63C_26, "P63C_26"s, Qcode::Qs40, 7);
-		ch_CollOnOffSwitch(Qcode::P63C_27, "P63C_27"s, Qcode::Qs40, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63D_19, "P63D_19"s, Qcode::Qs41, 0);
-		ch_CollOnOffSwitch(Qcode::P63D_20, "P63D_20"s, Qcode::Qs41, 1);
-		ch_CollOnOffSwitch(Qcode::P63D_21, "P63D_21"s, Qcode::Qs41, 2);
-		ch_CollOnOffSwitch(Qcode::P63D_22, "P63D_22"s, Qcode::Qs41, 3);
-		ch_CollOnOffSwitch(Qcode::P63D_23, "P63D_23"s, Qcode::Qs41, 4);
-		ch_CollOnOffSwitch(Qcode::P63D_24, "P63D_24"s, Qcode::Qs41, 5);
-		ch_CollOnOffSwitch(Qcode::P63D_25, "P63D_25"s, Qcode::Qs41, 6);
-		ch_CollOnOffSwitch(Qcode::P63D_26, "P63D_26"s, Qcode::Qs41, 7);
-		ch_CollOnOffSwitch(Qcode::P63D_27, "P63D_27"s, Qcode::Qs41, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63E_19, "P63E_19"s, Qcode::Qs42, 0);
-		ch_CollOnOffSwitch(Qcode::P63E_20, "P63E_20"s, Qcode::Qs42, 1);
-		ch_CollOnOffSwitch(Qcode::P63E_21, "P63E_21"s, Qcode::Qs42, 2);
-		ch_CollOnOffSwitch(Qcode::P63E_22, "P63E_22"s, Qcode::Qs42, 3);
-		ch_CollOnOffSwitch(Qcode::P63E_23, "P63E_23"s, Qcode::Qs42, 4);
-		ch_CollOnOffSwitch(Qcode::P63E_24, "P63E_24"s, Qcode::Qs42, 5);
-		ch_CollOnOffSwitch(Qcode::P63E_25, "P63E_25"s, Qcode::Qs42, 6);
-		ch_CollOnOffSwitch(Qcode::P63E_26, "P63E_26"s, Qcode::Qs42, 7);
-		ch_CollOnOffSwitch(Qcode::P63E_27, "P63E_27"s, Qcode::Qs42, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63F_19, "P63F_19"s, Qcode::Qs43, 0);
-		ch_CollOnOffSwitch(Qcode::P63F_20, "P63F_20"s, Qcode::Qs43, 1);
-		ch_CollOnOffSwitch(Qcode::P63F_21, "P63F_21"s, Qcode::Qs43, 2);
-		ch_CollOnOffSwitch(Qcode::P63F_22, "P63F_22"s, Qcode::Qs43, 3);
-		ch_CollOnOffSwitch(Qcode::P63F_23, "P63F_23"s, Qcode::Qs43, 4);
-		ch_CollOnOffSwitch(Qcode::P63F_24, "P63F_24"s, Qcode::Qs43, 5);
-		ch_CollOnOffSwitch(Qcode::P63F_25, "P63F_25"s, Qcode::Qs43, 6);
-		ch_CollOnOffSwitch(Qcode::P63F_26, "P63F_26"s, Qcode::Qs43, 7);
-		ch_CollOnOffSwitch(Qcode::P63F_27, "P63F_27"s, Qcode::Qs43, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63G_19, "P63G_19"s, Qcode::Qs44, 0);
-		ch_CollOnOffSwitch(Qcode::P63G_20, "P63G_20"s, Qcode::Qs44, 1);
-		ch_CollOnOffSwitch(Qcode::P63G_21, "P63G_21"s, Qcode::Qs44, 2);
-		ch_CollOnOffSwitch(Qcode::P63G_22, "P63G_22"s, Qcode::Qs44, 3);
-		ch_CollOnOffSwitch(Qcode::P63G_23, "P63G_23"s, Qcode::Qs44, 4);
-		ch_CollOnOffSwitch(Qcode::P63G_24, "P63G_24"s, Qcode::Qs44, 5);
-		ch_CollOnOffSwitch(Qcode::P63G_25, "P63G_25"s, Qcode::Qs44, 6);
-		ch_CollOnOffSwitch(Qcode::P63G_26, "P63G_26"s, Qcode::Qs44, 7);
-		ch_CollOnOffSwitch(Qcode::P63G_27, "P63G_27"s, Qcode::Qs44, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63H_19, "P63H_19"s, Qcode::Qs45, 0);
-		ch_CollOnOffSwitch(Qcode::P63H_20, "P63H_20"s, Qcode::Qs45, 1);
-		ch_CollOnOffSwitch(Qcode::P63H_21, "P63H_21"s, Qcode::Qs45, 2);
-		ch_CollOnOffSwitch(Qcode::P63H_22, "P63H_22"s, Qcode::Qs45, 3);
-		ch_CollOnOffSwitch(Qcode::P63H_23, "P63H_23"s, Qcode::Qs45, 4);
-		ch_CollOnOffSwitch(Qcode::P63H_24, "P63H_24"s, Qcode::Qs45, 5);
-		ch_CollOnOffSwitch(Qcode::P63H_25, "P63H_25"s, Qcode::Qs45, 6);
-		ch_CollOnOffSwitch(Qcode::P63H_26, "P63H_26"s, Qcode::Qs45, 7);
-		ch_CollOnOffSwitch(Qcode::P63H_27, "P63H_27"s, Qcode::Qs45, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63J_19, "P63J_19"s, Qcode::Qs46, 0);
-		ch_CollOnOffSwitch(Qcode::P63J_20, "P63J_20"s, Qcode::Qs46, 1);
-		ch_CollOnOffSwitch(Qcode::P63J_21, "P63J_21"s, Qcode::Qs46, 2);
-		ch_CollOnOffSwitch(Qcode::P63J_22, "P63J_22"s, Qcode::Qs46, 3);
-		ch_CollOnOffSwitch(Qcode::P63J_23, "P63J_23"s, Qcode::Qs46, 4);
-		ch_CollOnOffSwitch(Qcode::P63J_24, "P63J_24"s, Qcode::Qs46, 5);
-		ch_CollOnOffSwitch(Qcode::P63J_25, "P63J_25"s, Qcode::Qs46, 6);
-		ch_CollOnOffSwitch(Qcode::P63J_26, "P63J_26"s, Qcode::Qs46, 7);
-		ch_CollOnOffSwitch(Qcode::P63J_27, "P63J_27"s, Qcode::Qs46, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63K_19, "P63K_19"s, Qcode::Qs47, 0);
-		ch_CollOnOffSwitch(Qcode::P63K_20, "P63K_20"s, Qcode::Qs47, 1);
-		ch_CollOnOffSwitch(Qcode::P63K_21, "P63K_21"s, Qcode::Qs47, 2);
-		ch_CollOnOffSwitch(Qcode::P63K_22, "P63K_22"s, Qcode::Qs47, 3);
-		ch_CollOnOffSwitch(Qcode::P63K_23, "P63K_23"s, Qcode::Qs47, 4);
-		ch_CollOnOffSwitch(Qcode::P63K_24, "P63K_24"s, Qcode::Qs47, 5);
-		ch_CollOnOffSwitch(Qcode::P63K_25, "P63K_25"s, Qcode::Qs47, 6);
-		ch_CollOnOffSwitch(Qcode::P63K_26, "P63K_26"s, Qcode::Qs47, 7);
-		ch_CollOnOffSwitch(Qcode::P63K_27, "P63K_27"s, Qcode::Qs47, 8);
-
-		ch_CollOnOffSwitch(Qcode::P63L_19, "P63L_19"s, Qcode::Qs48, 0);
-		ch_CollOnOffSwitch(Qcode::P63L_20, "P63L_20"s, Qcode::Qs48, 1);
-		ch_CollOnOffSwitch(Qcode::P63L_21, "P63L_21"s, Qcode::Qs48, 2);
-		ch_CollOnOffSwitch(Qcode::P63L_22, "P63L_22"s, Qcode::Qs48, 3);
-		ch_CollOnOffSwitch(Qcode::P63L_23, "P63L_23"s, Qcode::Qs48, 4);
-		ch_CollOnOffSwitch(Qcode::P63L_24, "P63L_24"s, Qcode::Qs48, 5);
-		ch_CollOnOffSwitch(Qcode::P63L_25, "P63L_25"s, Qcode::Qs48, 6);
-		ch_CollOnOffSwitch(Qcode::P63L_26, "P63L_26"s, Qcode::Qs48, 7);
-		ch_CollOnOffSwitch(Qcode::P63L_27, "P63L_27"s, Qcode::Qs48, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64C_28, "P64C_28"s, Qcode::Qs49, 0);
-		ch_CollOnOffSwitch(Qcode::P64C_29, "P64C_29"s, Qcode::Qs49, 1);
-		ch_CollOnOffSwitch(Qcode::P64C_30, "P64C_30"s, Qcode::Qs49, 2);
-		ch_CollOnOffSwitch(Qcode::P64C_31, "P64C_31"s, Qcode::Qs49, 3);
-		ch_CollOnOffSwitch(Qcode::P64C_32, "P64C_32"s, Qcode::Qs49, 4);
-		ch_CollOnOffSwitch(Qcode::P64C_33, "P64C_33"s, Qcode::Qs49, 5);
-		ch_CollOnOffSwitch(Qcode::P64C_34, "P64C_34"s, Qcode::Qs49, 6);
-		ch_CollOnOffSwitch(Qcode::P64C_35, "P64C_35"s, Qcode::Qs49, 7);
-		ch_CollOnOffSwitch(Qcode::P64C_36, "P64C_36"s, Qcode::Qs49, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64D_28, "P64D_28"s, Qcode::Qs50, 0);
-		ch_CollOnOffSwitch(Qcode::P64D_29, "P64D_29"s, Qcode::Qs50, 1);
-		ch_CollOnOffSwitch(Qcode::P64D_30, "P64D_30"s, Qcode::Qs50, 2);
-		ch_CollOnOffSwitch(Qcode::P64D_31, "P64D_31"s, Qcode::Qs50, 3);
-		ch_CollOnOffSwitch(Qcode::P64D_32, "P64D_32"s, Qcode::Qs50, 4);
-		ch_CollOnOffSwitch(Qcode::P64D_33, "P64D_33"s, Qcode::Qs50, 5);
-		ch_CollOnOffSwitch(Qcode::P64D_34, "P64D_34"s, Qcode::Qs50, 6);
-		ch_CollOnOffSwitch(Qcode::P64D_35, "P64D_35"s, Qcode::Qs50, 7);
-		ch_CollOnOffSwitch(Qcode::P64D_36, "P64D_36"s, Qcode::Qs50, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64E_28, "P64E_28"s, Qcode::Qs51, 0);
-		ch_CollOnOffSwitch(Qcode::P64E_29, "P64E_29"s, Qcode::Qs51, 1);
-		ch_CollOnOffSwitch(Qcode::P64E_30, "P64E_30"s, Qcode::Qs51, 2);
-		ch_CollOnOffSwitch(Qcode::P64E_31, "P64E_31"s, Qcode::Qs51, 3);
-		ch_CollOnOffSwitch(Qcode::P64E_32, "P64E_32"s, Qcode::Qs51, 4);
-		ch_CollOnOffSwitch(Qcode::P64E_33, "P64E_33"s, Qcode::Qs51, 5);
-		ch_CollOnOffSwitch(Qcode::P64E_34, "P64E_34"s, Qcode::Qs51, 6);
-		ch_CollOnOffSwitch(Qcode::P64E_35, "P64E_35"s, Qcode::Qs51, 7);
-		ch_CollOnOffSwitch(Qcode::P64E_36, "P64E_36"s, Qcode::Qs51, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64F_28, "P64F_28"s, Qcode::Qs52, 0);
-		ch_CollOnOffSwitch(Qcode::P64F_29, "P64F_29"s, Qcode::Qs52, 1);
-		ch_CollOnOffSwitch(Qcode::P64F_30, "P64F_30"s, Qcode::Qs52, 2);
-		ch_CollOnOffSwitch(Qcode::P64F_31, "P64F_31"s, Qcode::Qs52, 3);
-		ch_CollOnOffSwitch(Qcode::P64F_32, "P64F_32"s, Qcode::Qs52, 4);
-		ch_CollOnOffSwitch(Qcode::P64F_33, "P64F_33"s, Qcode::Qs52, 5);
-		ch_CollOnOffSwitch(Qcode::P64F_34, "P64F_34"s, Qcode::Qs52, 6);
-		ch_CollOnOffSwitch(Qcode::P64F_35, "P64F_35"s, Qcode::Qs52, 7);
-		ch_CollOnOffSwitch(Qcode::P64F_36, "P64F_36"s, Qcode::Qs52, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64G_28, "P64G_28"s, Qcode::Qs53, 0);
-		ch_CollOnOffSwitch(Qcode::P64G_29, "P64G_29"s, Qcode::Qs53, 1);
-		ch_CollOnOffSwitch(Qcode::P64G_30, "P64G_30"s, Qcode::Qs53, 2);
-		ch_CollOnOffSwitch(Qcode::P64G_31, "P64G_31"s, Qcode::Qs53, 3);
-		ch_CollOnOffSwitch(Qcode::P64G_32, "P64G_32"s, Qcode::Qs53, 4);
-		ch_CollOnOffSwitch(Qcode::P64G_33, "P64G_33"s, Qcode::Qs53, 5);
-		ch_CollOnOffSwitch(Qcode::P64G_34, "P64G_34"s, Qcode::Qs53, 6);
-		ch_CollOnOffSwitch(Qcode::P64G_35, "P64G_35"s, Qcode::Qs53, 7);
-		ch_CollOnOffSwitch(Qcode::P64G_36, "P64G_36"s, Qcode::Qs53, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64H_28, "P64H_28"s, Qcode::Qs54, 0);
-		ch_CollOnOffSwitch(Qcode::P64H_29, "P64H_29"s, Qcode::Qs54, 1);
-		ch_CollOnOffSwitch(Qcode::P64H_30, "P64H_30"s, Qcode::Qs54, 2);
-		ch_CollOnOffSwitch(Qcode::P64H_31, "P64H_31"s, Qcode::Qs54, 3);
-		ch_CollOnOffSwitch(Qcode::P64H_32, "P64H_32"s, Qcode::Qs54, 4);
-		ch_CollOnOffSwitch(Qcode::P64H_33, "P64H_33"s, Qcode::Qs54, 5);
-		ch_CollOnOffSwitch(Qcode::P64H_34, "P64H_34"s, Qcode::Qs54, 6);
-		ch_CollOnOffSwitch(Qcode::P64H_35, "P64H_35"s, Qcode::Qs54, 7);
-		ch_CollOnOffSwitch(Qcode::P64H_36, "P64H_36"s, Qcode::Qs54, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64J_28, "P64J_28"s, Qcode::Qs55, 0);
-		ch_CollOnOffSwitch(Qcode::P64J_29, "P64J_29"s, Qcode::Qs55, 1);
-		ch_CollOnOffSwitch(Qcode::P64J_30, "P64J_30"s, Qcode::Qs55, 2);
-		ch_CollOnOffSwitch(Qcode::P64J_31, "P64J_31"s, Qcode::Qs55, 3);
-		ch_CollOnOffSwitch(Qcode::P64J_32, "P64J_32"s, Qcode::Qs55, 4);
-		ch_CollOnOffSwitch(Qcode::P64J_33, "P64J_33"s, Qcode::Qs55, 5);
-		ch_CollOnOffSwitch(Qcode::P64J_34, "P64J_34"s, Qcode::Qs55, 6);
-		ch_CollOnOffSwitch(Qcode::P64J_35, "P64J_35"s, Qcode::Qs55, 7);
-		ch_CollOnOffSwitch(Qcode::P64J_36, "P64J_36"s, Qcode::Qs55, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64K_28, "P64K_28"s, Qcode::Qs56, 0);
-		ch_CollOnOffSwitch(Qcode::P64K_29, "P64K_29"s, Qcode::Qs56, 1);
-		ch_CollOnOffSwitch(Qcode::P64K_30, "P64K_30"s, Qcode::Qs56, 2);
-		ch_CollOnOffSwitch(Qcode::P64K_31, "P64K_31"s, Qcode::Qs56, 3);
-		ch_CollOnOffSwitch(Qcode::P64K_32, "P64K_32"s, Qcode::Qs56, 4);
-		ch_CollOnOffSwitch(Qcode::P64K_33, "P64K_33"s, Qcode::Qs56, 5);
-		ch_CollOnOffSwitch(Qcode::P64K_34, "P64K_34"s, Qcode::Qs56, 6);
-		ch_CollOnOffSwitch(Qcode::P64K_35, "P64K_35"s, Qcode::Qs56, 7);
-		ch_CollOnOffSwitch(Qcode::P64K_36, "P64K_36"s, Qcode::Qs56, 8);
-
-		ch_CollOnOffSwitch(Qcode::P64L_28, "P64L_28"s, Qcode::Qs57, 0);
-		ch_CollOnOffSwitch(Qcode::P64L_29, "P64L_29"s, Qcode::Qs57, 1);
-		ch_CollOnOffSwitch(Qcode::P64L_30, "P64L_30"s, Qcode::Qs57, 2);
-		ch_CollOnOffSwitch(Qcode::P64L_31, "P64L_31"s, Qcode::Qs57, 3);
-		ch_CollOnOffSwitch(Qcode::P64L_32, "P64L_32"s, Qcode::Qs57, 4);
-		ch_CollOnOffSwitch(Qcode::P64L_33, "P64L_33"s, Qcode::Qs57, 5);
-		ch_CollOnOffSwitch(Qcode::P64L_34, "P64L_34"s, Qcode::Qs57, 6);
-		ch_CollOnOffSwitch(Qcode::P64L_35, "P64L_35"s, Qcode::Qs57, 7);
-		ch_CollOnOffSwitch(Qcode::P64L_36, "P64L_36"s, Qcode::Qs57, 8);
-
-		ch_CollOnOffSwitch(Qcode::P65A_01, "P65A_01"s, Qcode::Qs58, 0);
-		ch_CollOnOffSwitch(Qcode::P65A_02, "P65A_02"s, Qcode::Qs58, 1);
-		ch_CollOnOffSwitch(Qcode::P65A_03, "P65A_03"s, Qcode::Qs58, 2);
-		ch_CollOnOffSwitch(Qcode::P65A_04, "P65A_04"s, Qcode::Qs58, 3);
-		ch_CollOnOffSwitch(Qcode::P65A_05, "P65A_05"s, Qcode::Qs58, 4);
-		ch_CollOnOffSwitch(Qcode::P65A_06, "P65A_06"s, Qcode::Qs58, 5);
-		ch_CollOnOffSwitch(Qcode::P65A_07, "P65A_07"s, Qcode::Qs58, 6);
-		ch_CollOnOffSwitch(Qcode::P65A_08, "P65A_08"s, Qcode::Qs58, 7);
-		ch_CollOnOffSwitch(Qcode::P65A_09, "P65A_09"s, Qcode::Qs58, 8);
-		ch_CollOnOffSwitch(Qcode::P65A_10, "P65A_10"s, Qcode::Qs58, 9);
-		ch_CollOnOffSwitch(Qcode::P65A_11, "P65A_11"s, Qcode::Qs58, 10);
-		ch_CollOnOffSwitch(Qcode::P65A_12, "P65A_12"s, Qcode::Qs58, 11);
-		ch_CollOnOffSwitch(Qcode::P65A_13, "P65A_13"s, Qcode::Qs58, 12);
-		ch_CollOnOffSwitch(Qcode::P65A_14, "P65A_14"s, Qcode::Qs58, 13);
-		ch_CollOnOffSwitch(Qcode::P65A_15, "P65A_15"s, Qcode::Qs58, 14);
-		ch_CollOnOffSwitch(Qcode::P65A_16, "P65A_16"s, Qcode::Qs58, 15);
-		ch_CollOnOffSwitch(Qcode::P65A_17, "P65A_17"s, Qcode::Qs58, 16);
-		ch_CollOnOffSwitch(Qcode::P65A_18, "P65A_18"s, Qcode::Qs58, 17);
-
-		ch_CollOnOffSwitch(Qcode::P65B_01, "P65B_01"s, Qcode::Qs59, 0);
-		ch_CollOnOffSwitch(Qcode::P65B_02, "P65B_02"s, Qcode::Qs59, 1);
-		ch_CollOnOffSwitch(Qcode::P65B_03, "P65B_03"s, Qcode::Qs59, 2);
-		ch_CollOnOffSwitch(Qcode::P65B_04, "P65B_04"s, Qcode::Qs59, 3);
-		ch_CollOnOffSwitch(Qcode::P65B_05, "P65B_05"s, Qcode::Qs59, 4);
-		ch_CollOnOffSwitch(Qcode::P65B_06, "P65B_06"s, Qcode::Qs59, 5);
-		ch_CollOnOffSwitch(Qcode::P65B_07, "P65B_07"s, Qcode::Qs59, 6);
-		ch_CollOnOffSwitch(Qcode::P65B_08, "P65B_08"s, Qcode::Qs59, 7);
-		ch_CollOnOffSwitch(Qcode::P65B_09, "P65B_09"s, Qcode::Qs59, 8);
-		ch_CollOnOffSwitch(Qcode::P65B_10, "P65B_10"s, Qcode::Qs59, 9);
-		ch_CollOnOffSwitch(Qcode::P65B_11, "P65B_11"s, Qcode::Qs59, 10);
-		ch_CollOnOffSwitch(Qcode::P65B_12, "P65B_12"s, Qcode::Qs59, 11);
-		ch_CollOnOffSwitch(Qcode::P65B_13, "P65B_13"s, Qcode::Qs59, 12);
-		ch_CollOnOffSwitch(Qcode::P65B_14, "P65B_14"s, Qcode::Qs59, 13);
-		ch_CollOnOffSwitch(Qcode::P65B_15, "P65B_15"s, Qcode::Qs59, 14);
-		ch_CollOnOffSwitch(Qcode::P65B_16, "P65B_16"s, Qcode::Qs59, 15);
-		ch_CollOnOffSwitch(Qcode::P65B_17, "P65B_17"s, Qcode::Qs59, 16);
-		ch_CollOnOffSwitch(Qcode::P65B_18, "P65B_18"s, Qcode::Qs59, 17);
-
-		ch_CollOnOffSwitch(Qcode::P66A_19, "P66A_19"s, Qcode::Qs60, 0);
-		ch_CollOnOffSwitch(Qcode::P66A_20, "P66A_20"s, Qcode::Qs60, 1);
-		ch_CollOnOffSwitch(Qcode::P66A_21, "P66A_21"s, Qcode::Qs60, 2);
-		ch_CollOnOffSwitch(Qcode::P66A_22, "P66A_22"s, Qcode::Qs60, 3);
-		ch_CollOnOffSwitch(Qcode::P66A_23, "P66A_23"s, Qcode::Qs60, 4);
-		ch_CollOnOffSwitch(Qcode::P66A_24, "P66A_24"s, Qcode::Qs60, 5);
-		ch_CollOnOffSwitch(Qcode::P66A_25, "P66A_25"s, Qcode::Qs60, 6);
-		ch_CollOnOffSwitch(Qcode::P66A_26, "P66A_26"s, Qcode::Qs60, 7);
-		ch_CollOnOffSwitch(Qcode::P66A_27, "P66A_27"s, Qcode::Qs60, 8);
-		ch_CollOnOffSwitch(Qcode::P66A_28, "P66A_28"s, Qcode::Qs60, 9);
-		ch_CollOnOffSwitch(Qcode::P66A_29, "P66A_29"s, Qcode::Qs60, 10);
-		ch_CollOnOffSwitch(Qcode::P66A_30, "P66A_30"s, Qcode::Qs60, 11);
-		ch_CollOnOffSwitch(Qcode::P66A_31, "P66A_31"s, Qcode::Qs60, 12);
-		ch_CollOnOffSwitch(Qcode::P66A_32, "P66A_32"s, Qcode::Qs60, 13);
-		ch_CollOnOffSwitch(Qcode::P66A_33, "P66A_33"s, Qcode::Qs60, 14);
-		ch_CollOnOffSwitch(Qcode::P66A_34, "P66A_34"s, Qcode::Qs60, 15);
-		ch_CollOnOffSwitch(Qcode::P66A_35, "P66A_35"s, Qcode::Qs60, 16);
-		ch_CollOnOffSwitch(Qcode::P66A_36, "P66A_36"s, Qcode::Qs60, 17);
-
-		ch_CollOnOffSwitch(Qcode::P66B_19, "P66B_19"s, Qcode::Qs61, 0);
-		ch_CollOnOffSwitch(Qcode::P66B_20, "P66B_20"s, Qcode::Qs61, 1);
-		ch_CollOnOffSwitch(Qcode::P66B_21, "P66B_21"s, Qcode::Qs61, 2);
-		ch_CollOnOffSwitch(Qcode::P66B_22, "P66B_22"s, Qcode::Qs61, 3);
-		ch_CollOnOffSwitch(Qcode::P66B_23, "P66B_23"s, Qcode::Qs61, 4);
-		ch_CollOnOffSwitch(Qcode::P66B_24, "P66B_24"s, Qcode::Qs61, 5);
-		ch_CollOnOffSwitch(Qcode::P66B_25, "P66B_25"s, Qcode::Qs61, 6);
-		ch_CollOnOffSwitch(Qcode::P66B_26, "P66B_26"s, Qcode::Qs61, 7);
-		ch_CollOnOffSwitch(Qcode::P66B_27, "P66B_27"s, Qcode::Qs61, 8);
-		ch_CollOnOffSwitch(Qcode::P66B_28, "P66B_28"s, Qcode::Qs61, 9);
-		ch_CollOnOffSwitch(Qcode::P66B_29, "P66B_29"s, Qcode::Qs61, 10);
-		ch_CollOnOffSwitch(Qcode::P66B_30, "P66B_30"s, Qcode::Qs61, 11);
-		ch_CollOnOffSwitch(Qcode::P66B_31, "P66B_31"s, Qcode::Qs61, 12);
-		ch_CollOnOffSwitch(Qcode::P66B_32, "P66B_32"s, Qcode::Qs61, 13);
-		ch_CollOnOffSwitch(Qcode::P66B_33, "P66B_33"s, Qcode::Qs61, 14);
-		ch_CollOnOffSwitch(Qcode::P66B_34, "P66B_34"s, Qcode::Qs61, 15);
-		ch_CollOnOffSwitch(Qcode::P66B_35, "P66B_35"s, Qcode::Qs61, 16);
-		ch_CollOnOffSwitch(Qcode::P66B_36, "P66B_36"s, Qcode::Qs61, 17);
+		for (auto const& row : circuit_breaker_rows) {
+			for (uint32_t position = 0; position < row.size(); ++position) {
+				const auto q = static_cast<Qcode>(gf_qcodeIndex(row.first) + position);
+				ch_CollOnOffSwitch(q, std::format("{}_{:02}", row.name, row.first_number + position), row.controller, position);
+			}
+		}
 
 		ch_CollRotSwitchTerminal(Qcode::TFRCp, "TFRCp"s, Qcode::Qs104, 0, 0);
 		ch_CollRotSwitchTerminal(Qcode::WxCp, "WxCp"s, Qcode::Qs104, 0, 1);
