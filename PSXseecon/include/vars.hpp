@@ -579,7 +579,6 @@ namespace nwk {
 	protected:
 		InfoVar(const Qcode q, std::string const& name);
 		auto checkAct(const int32_t panelVal) -> void;
-		auto sendToSioc() -> void;   // and thereby to your home cockpit
 		const static RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
 		const static std::shared_ptr<Client> tosiocptr_;
 	};
@@ -637,7 +636,6 @@ namespace nwk {
 		QcodeInfo(const Qcode q, std::string const& name);
 		~QcodeInfo() = default;
 
-		auto setValue(const int32_t v) -> void override;
 		auto check() -> void override;
 		auto needsCheck() const noexcept -> bool override;
 		auto getType() const -> std::string override;

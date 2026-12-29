@@ -1283,7 +1283,7 @@ namespace nwk {
 
 	auto InfoVar::setValue(const int32_t v) -> void {
 		val_ = v;
-		sendToSioc();
+		tosiocptr_->writeToBuffer(QcodeValueData{qcode_, val_});
 	}
 
 	auto InfoVar::act() -> void {
@@ -1291,13 +1291,8 @@ namespace nwk {
 
 	auto InfoVar::checkAct(const int32_t panelVal) -> void {
 		if (val_ != panelVal) {
-			val_ = panelVal;
-			sendToSioc();
+			InfoVar::setValue(panelVal);
 		}
-	}
-
-	auto InfoVar::sendToSioc() -> void {
-		(*tosiocptr_).writeToBuffer(QcodeValueData(qcode_, val_));
 	}
 
 	auto InfoVar::isInfoVar() const noexcept -> bool {
@@ -1454,11 +1449,6 @@ namespace nwk {
 		InfoVar(q, name) {
 	}
 
-	auto QcodeInfo::setValue(const int32_t v) -> void {
-		val_ = v;
-		sendToSioc();
-	}
-
 	auto QcodeInfo::check() -> void {
 		// no check, value is set directly via setvalue in FromPsxClient flushelement
 	}
@@ -1484,8 +1474,7 @@ namespace nwk {
 	auto StbyCompass::setValue(const int32_t v) -> void {
 		// v = 0..3600 for 360 degrees
 		if (abs(v - val_) > 5) {  // reduce the amount of traffic to SIOC
-			val_ = v;
-			sendToSioc();
+			InfoVar::setValue(v);
 		}
 	}
 
