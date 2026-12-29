@@ -129,7 +129,6 @@ namespace nwk {
 		~VarPoolImpl() {
 			terminals_by_controller_.clear();
 			varnumbers_.clear();
-			internalvars_.clear();
 			pool_.clear();
 			inicio_.clear();
 			inicio_psx_.clear();
@@ -158,7 +157,6 @@ namespace nwk {
 		uint32_t total_vars_ = 0;
 		std::map<Qcode, QcodeVector> terminals_by_controller_;
 		std::list<std::string> varnumbers_;
-		QcodeSet internalvars_;
 		SharedVarPtrMap pool_;
 		QcodeSet inicio_;
 		QcodeSet inicio_psx_;
@@ -2573,6 +2571,8 @@ namespace nwk {
 		pImpl_(std::make_unique<VarPoolImpl>()) {
 	}
 
+	VarPool::~VarPool() = default;
+
 #ifdef LIST_SIOC_VARS
 	auto VarPool::generateSIOCVarsList() -> void {
 		std::vector<SiocListRow> rows;
@@ -2621,7 +2621,6 @@ namespace nwk {
 				return vars_found_in_configfile.contains(terminal);
 			})) {
 				actives.insert(controller);
-				pImpl_->internalvars_.insert(controller);
 			}
 		}
 		(*pImpl_).eraseInactives(actives);
@@ -2642,10 +2641,6 @@ namespace nwk {
 
 	auto VarPool::getNumberOfVars() const noexcept -> uint32_t {
 		return (*pImpl_).total_vars_;
-	}
-
-	auto VarPool::getInternalvarsAdded()const noexcept -> QcodeSet const& {
-		return (*pImpl_).internalvars_;
 	}
 
 	auto VarPool::preInitAllVars() const -> void {

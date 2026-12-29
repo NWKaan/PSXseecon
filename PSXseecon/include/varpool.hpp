@@ -16,7 +16,7 @@ namespace nwk {
 	class VarPool final {
 	public:
 		VarPool();
-		~VarPool() = default;
+		~VarPool();
 		VarPool(const VarPool& v) = delete;
 		auto operator=(const VarPool& v) -> VarPool& = delete;
 
@@ -25,7 +25,6 @@ namespace nwk {
 		auto preInitAllVars() const -> void;
 		auto getInicio() const noexcept -> QcodeSet const&;
 		auto getInicioPsx() const noexcept -> QcodeSet const&;
-    auto getInternalvarsAdded() const noexcept ->QcodeSet const&;
 		auto getVarPtr(const Qcode q) const -> const SharedVarPtr;
 		auto getNumberOfVars() const noexcept -> uint32_t;
 		auto getVarNumbersForLog() const noexcept -> const std::list<std::string>&;
@@ -35,6 +34,6 @@ namespace nwk {
 #endif
 
 	private:
-		const std::shared_ptr<VarPoolImpl> pImpl_;
+		const std::unique_ptr<VarPoolImpl> pImpl_;
 	};
 }
