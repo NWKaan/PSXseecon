@@ -2041,6 +2041,25 @@ namespace nwk {
 
 
 
+	struct AcpPanelSources {
+		int32_t power_mask;
+		Qcode receiver_selection;
+		Qcode mic_supply;
+
+		auto powered() const -> bool {
+			return (g_dbp.at(gf_qcodeIndex(Qcode::Qi175)) & power_mask) != 0;
+		}
+	};
+
+	static auto acpPanelSources(LCR panel) -> const AcpPanelSources& {
+		static constexpr std::array sources{
+			AcpPanelSources{ 1 << 0, Qcode::Qi106, Qcode::dimRelayK2a },  // left
+			AcpPanelSources{ 1 << 2, Qcode::Qi107, Qcode::dimRelayK8b },  // center
+			AcpPanelSources{ 1 << 1, Qcode::Qi108, Qcode::dimRelayK2b }   // right
+		};
+		return sources.at(static_cast<size_t>(panel));
+	}
+
 	//  ACP MIC 
 
 	//  Code : For Qi indices, refer to Variables.txt.
@@ -2071,28 +2090,16 @@ namespace nwk {
 		lcr_{ lcr } {
 	}
 
-  auto AcpMICLights::check() -> void {
-    auto power{false};
-    auto lt{false};
-    if (LCR::left == lcr_) {
-      power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2a)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi109)) & kLightsTestMask) != 0;
-    } else if (LCR::center == lcr_) {
-      power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK8b)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi110)) & kLightsTestMask) != 0;
-    } else {  // right
-      power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2b)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi111)) & kLightsTestMask) != 0;
-    }
-    if (lt) {
-      constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
-      checkAct(kAllLightsMask);
-    } else if (!power) {   // no power
-      checkAct(0);
-    } else {
-      checkAct(g_dbp.at(static_cast<uint32_t>(qcode_)));
-    }
-  }
+	auto AcpMICLights::check() -> void {
+		const auto value = g_dbp.at(gf_qcodeIndex(qcode_));
+		if ((value & kLightsTestMask) != 0) {
+			constexpr int32_t kAllLightsMask{ (1 << 10) - 1 };
+			checkAct(kAllLightsMask);
+		} else {
+			const bool powered = g_dbp.at(gf_qcodeIndex(acpPanelSources(lcr_).mic_supply)) > 0;
+			checkAct(powered ? value : 0);
+		}
+	}
 
 	auto AcpMICLights::getType() const -> std::string {
     return "-1: ALL OFF, 0: VHF L, 1: VHF L, 2: VHF L, 3: FLT, 4: CAB, 5: PA, 6: HF L, 7: HF R, 8: SAT L, 9: SAT R"s;
@@ -2156,22 +2163,14 @@ namespace nwk {
 	}
 
 	auto ACPgreenLEDs::check() -> void {
-		auto power{ false };
-		if (LCR::left == lcr_) {
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 1) != 0;
-		} else if (LCR::right == lcr_) {
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 1)) != 0;
-		} else {  // center
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 2)) != 0;
-		}
-		const int32_t v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if (!power) {   // no power
+		const auto value = g_dbp.at(gf_qcodeIndex(qcode_));
+		if (!acpPanelSources(lcr_).powered()) {
 			checkAct(0);
-		} else if ((v & kLightsTestMask) != 0) { // lights test
+		} else if ((value & kLightsTestMask) != 0) {
 			constexpr int32_t kAllLightsMask{ (1 << 13) - 1 };
 			checkAct(kAllLightsMask);
 		} else {
-			checkAct(v);
+			checkAct(value);
 		}
 	}
 
@@ -2447,27 +2446,16 @@ namespace nwk {
 		ExpQscodeInfoVar(q, name, expqcode),
 		lcr_{ lcr } {
 	}
-  auto CallFrLight::check() -> void {
-    auto power{false};
-    auto lt{false};
-    if (LCR::left == lcr_) {
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 1) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi106)) & kLightsTestMask) != 0;
-    } else if (LCR::center == lcr_) {  // center
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 2)) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi107)) & kLightsTestMask) != 0;
-    } else {
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & (1 << 1)) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi108)) & kLightsTestMask) != 0;
-    }
-    if (lt) {
-      checkAct(1);
-    } else if (!power) {
-      checkAct(0);
-    } else {
-      checkAct(g_dbp.at(static_cast<uint32_t>(expqcode_)));  // Feb 7, 2017: CallFrCabin values are between 0 and 99, others just 0 or 1
-    }
-  }
+
+	auto CallFrLight::check() -> void {
+		const auto& panel = acpPanelSources(lcr_);
+		if ((g_dbp.at(gf_qcodeIndex(panel.receiver_selection)) & kLightsTestMask) != 0) {
+			checkAct(1);
+		} else {
+			// Cabin CALL forwards values from 0 to 99.
+			checkAct(panel.powered() ? g_dbp.at(gf_qcodeIndex(expqcode_)) : 0);
+		}
+	}
 
 	auto CallFrLight::getType() const -> std::string {
 		std::string res;
