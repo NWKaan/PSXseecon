@@ -23,7 +23,7 @@ namespace nwk {
 
 	auto Client::writeToBuffer(QcodeValueData e) -> void {
 		const std::lock_guard lck(mutex_);
-		queue_.push(e);
+		queue_.push_back(e);
 	}
 
 	auto Client::hasBufferedUpdates() -> bool {
@@ -31,12 +31,17 @@ namespace nwk {
 		return !queue_.empty();
 	}
 
+	auto Client::hasBufferedUpdate(Qcode q) -> bool {
+		const std::lock_guard lck(mutex_);
+		return std::ranges::find(queue_, q, &QcodeValueData::qcode) != queue_.end();
+	}
+
 	auto Client::flushBuffer() -> void {
 		const std::lock_guard lck(mutex_);
 		if (!queue_.empty()) {
 			while (!queue_.empty()) {
 				flushElement(queue_.front());
-				queue_.pop();
+				queue_.pop_front();
 			}
 			endOfFlush(); 
 		}

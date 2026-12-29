@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <stop_token>
 
 //
@@ -36,6 +37,7 @@ namespace nwk {
     auto writeToBuffer(const Qcode q) -> void;
     auto writeToBuffer(QcodeValueData e) -> void;
     [[nodiscard]] auto hasBufferedUpdates() -> bool;
+    [[nodiscard]] auto hasBufferedUpdate(Qcode q) -> bool;
     auto flushBuffer() -> void;  // empty the buffer by calling flushElement (of the subclass) for each Value.
 
   protected:
@@ -50,7 +52,7 @@ namespace nwk {
     const std::string kRecv = "   < ";
 
   private:
-    std::queue<QcodeValueData> queue_;
+    std::deque<QcodeValueData> queue_;
     std::mutex mutex_;
   };
 

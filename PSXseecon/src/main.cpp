@@ -144,6 +144,14 @@ namespace nwk {
         g_log.line(std::format("Initial synchronisation deadline reached (SIOC registration sent: {}, SIOC updates buffered: {}, PSX updates buffered: {})",
             siocRegistrationSent, l_fromSIOCPtr->hasBufferedUpdates(), l_fromPSXPtr->hasBufferedUpdates()));
       }
+      if (l_varpoolPtr->getInicio().contains(Qcode::Qh134) && !l_fromSIOCPtr->hasBufferedUpdate(Qcode::Qh134)) {
+        g_log.line("Initial synchronisation: no value received for SIOC 1134 (Autobr)");
+      }
+      const auto& psxVars = l_varpoolPtr->getInicioPsx();
+      if ((psxVars.contains(Qcode::Qh134) || psxVars.contains(Qcode::AutobrVirtual))
+          && !l_fromPSXPtr->hasBufferedUpdate(Qcode::Qh134)) {
+        g_log.line("Initial synchronisation: no value received for PSX Qh134 (Autobr)");
+      }
       // IMPORTANT
       // flush SIOC first, because while flushing from PSX we need to re-send QH values immediately, 
       // otherwise we would miss the initial hardware value from SIOC, 
