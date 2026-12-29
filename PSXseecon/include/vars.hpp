@@ -375,6 +375,7 @@ namespace nwk {
 		auto operator=(CollectionVar && v) -> CollectionVar& = delete;
 
 		auto preInitialise() -> void override;
+		virtual auto registerElement(uint32_t) -> void {}
 		virtual auto setElementValue(const uint32_t element_number, const int32_t value) -> void;
 		auto getType() const -> std::string override;
 
@@ -432,7 +433,11 @@ namespace nwk {
 		QsCBLineVar(QsCBLineVar && v) = delete;
 		auto operator=(QsCBLineVar && v) -> QsCBLineVar& = delete;
 
+		auto registerElement(uint32_t element_number) -> void override;
 		auto act() -> void override;
+
+	private:
+		std::vector<bool> registered_elements_;
 	};
 
 	class QsDeltaCollectionVar final : public CollectionVar {

@@ -710,14 +710,21 @@ namespace nwk {
 
 	QsCBLineVar::QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements)
 		:
-		CollectionVar(q, name, num_elements) {
+		CollectionVar(q, name, num_elements),
+		registered_elements_(num_elements, false) {
 	}
 
+	auto QsCBLineVar::registerElement(uint32_t element_number) -> void {
+		registered_elements_.at(element_number) = true;
+	}
 
 	auto QsCBLineVar::act() -> void {
 		auto panel{ g_str[static_cast<uint32_t>(qcode_)] };
 		for (auto i{ 0U }; i < num_elements_; ++i) {
 			const char p{ panel.at(i) };
+			if (!registered_elements_[i]) {
+				continue;
+			}
 			const auto c{ elements_.at(i) };
 			if (p == 'x' || p == 'R') {
 				// do nothing
@@ -1095,6 +1102,7 @@ namespace nwk {
 		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
 			ControlVar::controllingObjectError(controlling_var_);
 		}
+		collection_object_->registerElement(element_number_);
 	}
 
 	auto CollRotSwitchTerminal::act() -> void {
