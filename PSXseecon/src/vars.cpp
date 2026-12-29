@@ -2267,6 +2267,23 @@ namespace nwk {
 
 
 
+	static constexpr auto formatSquawkDigits(uint32_t squawk, int32_t entered_digits) noexcept -> uint32_t {
+		constexpr std::array trailing_blanks{ 0U, gkBcdBlankDigit, 0xAAU, 0xAAAU };
+		if (squawk == 0) {
+			return entered_digits >= 1 && entered_digits <= 3 ? trailing_blanks[4 - entered_digits] : 0U;
+		}
+
+		size_t blank_digits = 0;
+		if (squawk < 10) {
+			blank_digits = 3;
+		} else if (squawk < 100) {
+			blank_digits = 2;
+		} else if (squawk < 1000) {
+			blank_digits = 1;
+		}
+		return (gf_ui2BCD4(squawk) << (4 * blank_digits)) | trailing_blanks[blank_digits];
+	}
+
 	// Transponder panel - indications
 
 	//  Code : Qs118
@@ -2309,39 +2326,17 @@ namespace nwk {
  
 
 	auto SquawkDispl::check() -> void {
-		if (g_dbp.at(static_cast<uint32_t>(Qcode::gDivAislePnlT951)) == 0 || g_TcasBlank) {  // Xpndr LCD power off, or Transponder Blank
-			checkAct(0x0'AAAA);
-		} else if (g_TcasPass) {
-			checkAct(0x0'BBBB);  // test shows PASS in PSX, show "----"
-		} else if (g_TcasMDT) {
-			checkAct(0x0'8888);
-		} else {
-			auto sq{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-			if (sq < 0) {
-				checkAct(0x0'AAAA);
-			} else if (0 == sq) {
-				if (1 == g_TcasNumDigits) {
-					checkAct(0x0AAA);
-				} else if (2 == g_TcasNumDigits) {
-					checkAct(0x00AA);
-				} else if (3 == g_TcasNumDigits) {
-					checkAct(0x000A);
-				} else {
-					checkAct(0);
-				}
-			} else {
-				const auto sqU = static_cast<uint32_t>(sq);
-				if (sqU < 10U) {
-					checkAct(sqU * 0x1000U + 0x0AAAU);
-				} else if (sqU < 100U) {
-					checkAct(gf_ui2BCD2(sqU) * 0x100U + 0x00AAU);
-				} else if (sqU < 1000U) {
-					checkAct(gf_ui2BCD3(sqU) * 0x10U + gkBcdBlankDigit);
-				} else {
-					checkAct(gf_ui2BCD4(sqU));
-				}
+		uint32_t display = 0xAAAA;
+		if (g_dbp.at(gf_qcodeIndex(Qcode::gDivAislePnlT951)) != 0 && !g_TcasBlank) {
+			if (g_TcasPass) {
+				display = 0xBBBB;  // test shows PASS in PSX, show "----"
+			} else if (g_TcasMDT) {
+				display = 0x8888;
+			} else if (const auto squawk = g_dbp.at(gf_qcodeIndex(qcode_)); squawk >= 0) {
+				display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasNumDigits);
 			}
 		}
+		checkAct(display);
 	}
 
 	auto SquawkDispl::getType() const -> std::string {
