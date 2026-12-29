@@ -2450,11 +2450,13 @@ namespace nwk {
 
 	auto CallFrLight::check() -> void {
 		const auto& panel = acpPanelSources(lcr_);
-		if ((g_dbp.at(gf_qcodeIndex(panel.receiver_selection)) & kLightsTestMask) != 0) {
+		if (!panel.powered()) {
+			checkAct(0);
+		} else if ((g_dbp.at(gf_qcodeIndex(panel.receiver_selection)) & kLightsTestMask) != 0) {
 			checkAct(1);
 		} else {
 			// Cabin CALL forwards values from 0 to 99.
-			checkAct(panel.powered() ? g_dbp.at(gf_qcodeIndex(expqcode_)) : 0);
+			checkAct(g_dbp.at(gf_qcodeIndex(expqcode_)));
 		}
 	}
 
