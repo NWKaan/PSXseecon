@@ -7,6 +7,7 @@
 //
 #include "stdafx.hpp"
 #include <stdexcept>
+#include <thread>
 
 namespace nwk {
   using namespace::std::literals;
@@ -36,7 +37,10 @@ namespace nwk {
     constinit std::atomic l_exitReason{ ExitReason::None };
     enum class ExitPhase { WaitingForWorkers, Finished };
     constinit ExitPhase l_exitPhase{ ExitPhase::WaitingForWorkers };
-    bool l_mainloop_started{ false };
+    constinit std::atomic<bool> l_startupFinished{ false };
+    constinit std::atomic<bool> l_mainLoopFinished{ false };
+    std::jthread l_startupThread;
+    std::jthread l_mainLoopThread;
 
  
     SharedVarPtrVector l_infovars; // to be checked at 5Hz
@@ -74,6 +78,22 @@ namespace nwk {
       }
     }
 
+    auto lf_workerFinished(std::string_view name, std::atomic<bool>& finished) noexcept -> void {
+      gf_threadFinished(name);
+      finished.store(true);
+      gf_postWindowsMessage(MSG_EXIT);
+    }
+
+    auto lf_waitForStop(std::stop_token stop, std::chrono::milliseconds delay) -> bool {
+      static std::mutex mutex;
+      static std::condition_variable_any wake;
+      if (!lf_exitRequested()) {
+        std::unique_lock lock(mutex);
+        wake.wait_for(lock, stop, delay, [] { return false; });
+      }
+      return lf_exitRequested() || stop.stop_requested();
+    }
+
     auto lf_systemError(const std::exception& e) -> void {
       g_log.line(std::format("System Error: {}\n", e.what()));
       lf_requestExit(ExitReason::SystemError);
@@ -90,8 +110,8 @@ namespace nwk {
       }
     }
 
-    auto lf_sync() -> bool {
-      if (lf_exitRequested()) {
+    auto lf_sync(std::stop_token stop) -> bool {
+      if (lf_exitRequested() || stop.stop_requested()) {
         return false;
       }
       g_log.line("Synchronising PSX with SIOC variables ..."s);
@@ -99,8 +119,7 @@ namespace nwk {
         (*l_toSIOCPtr).sendInicio(registeredvars);
         g_log.line(std::format("{} variables registered at SIOC server", registeredvars.size()));
       }
-      std::this_thread::sleep_for(1s); // allow time for initial values from SIOC and PSX
-      if (lf_exitRequested()) {
+      if (lf_waitForStop(stop, 1s)) { // allow time for initial values from SIOC and PSX
         return false;
       }
       // IMPORTANT
@@ -116,16 +135,12 @@ namespace nwk {
       return true;
     }
 
-    auto lf_loop() -> void {
+    auto lf_loop(std::stop_token stop) -> void {
       g_log.line("processing input from PSX and SIOC started"s);
 
       // BEGIN LOOP ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
       uint32_t heartbeat = 0;
-      while (!lf_exitRequested()) {
-        std::this_thread::sleep_for(50ms); // 20Hz
-        if (lf_exitRequested()) {
-          break;
-        }
+      while (!lf_waitForStop(stop, 50ms)) { // 20Hz
         const auto fiveHz{ (++heartbeat % 4) == 0 };
         (*l_fromPSXPtr).flushBuffer();
 
@@ -161,12 +176,12 @@ namespace nwk {
       g_log.line("processing input from PSX and SIOC stopped"s);
     }
 
-    auto lf_mainLoop_as_Thread() noexcept -> void {
+    auto lf_mainLoop_as_Thread(std::stop_token stop) noexcept -> void {
       const auto name = __func__;
       gf_threadStart(name);
-      const auto finish = gsl::finally([name] { gf_threadFinished(name); });
+      const auto finish = gsl::finally([name] { lf_workerFinished(name, l_mainLoopFinished); });
       try {
-        if (!lf_sync() || lf_exitRequested()) {
+        if (!lf_sync(stop) || lf_exitRequested()) {
           return;
         }
         if (g_DemandForQi211) {
@@ -194,7 +209,7 @@ namespace nwk {
         if (g_CfgCduScreen) {
           g_gui.setCdu(true);
         }
-        lf_loop();
+        lf_loop(stop);
       } catch (const std::exception& e) {
         lf_systemError(e);
       }
@@ -325,7 +340,7 @@ namespace nwk {
     auto lf_startUp_as_Thread() noexcept -> void {
       const auto name = __func__;
       gf_threadStart(name);
-      const auto finish = gsl::finally([name] { gf_threadFinished(name); });
+      const auto finish = gsl::finally([name] { lf_workerFinished(name, l_startupFinished); });
       try {
         if (lf_exitRequested()) {
           return;
@@ -363,10 +378,9 @@ namespace nwk {
     }
 
     auto lf_startMainLoopIfReady() -> void {
-      if (!lf_exitRequested() && !l_mainloop_started
+      if (!lf_exitRequested() && !l_mainLoopThread.joinable()
           && l_PSX_FD_WRITE.load(std::memory_order_relaxed) && l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
-        l_mainloop_started = true;
-        std::thread(lf_mainLoop_as_Thread).detach();
+        l_mainLoopThread = std::jthread(lf_mainLoop_as_Thread);
       }
     }
 
@@ -485,6 +499,15 @@ namespace nwk {
       }
     }
 
+    auto lf_joinWorkers() -> void {
+      if (l_startupThread.joinable()) {
+        l_startupThread.join();
+      }
+      if (l_mainLoopThread.joinable()) {
+        l_mainLoopThread.join();
+      }
+    }
+
     auto lf_sendExitMessages(ExitReason reason) -> void {
       if (l_PSX_FD_WRITE.load(std::memory_order_relaxed) && reason != ExitReason::PsxExit && reason != ExitReason::PsxClose) {
         g_log.line("Force disconnect from PSX ..."s);
@@ -521,15 +544,16 @@ namespace nwk {
       if (reason == ExitReason::None || l_exitPhase != ExitPhase::WaitingForWorkers) {
         return;
       }
+      l_startupThread.request_stop();
+      l_mainLoopThread.request_stop();
+      if ((l_startupThread.joinable() && !l_startupFinished.load())
+          || (l_mainLoopThread.joinable() && !l_mainLoopFinished.load())) {
+        return; // worker completion posts MSG_EXIT again
+      }
+      lf_joinWorkers();
       l_exitPhase = ExitPhase::Finished;
       g_log.line(std::format("Exiting: {}", lkExitNames.at(static_cast<size_t>(reason))));
-      if (l_mainloop_started) {
-        std::this_thread::sleep_for(350ms); // allow the detached loop to notice the stop request
-      }
       lf_sendExitMessages(reason);
-      if (!l_PSX_FD_WRITE.load(std::memory_order_relaxed) || !l_SIOC_FD_WRITE.load(std::memory_order_relaxed)) {
-        std::this_thread::sleep_for(250ms); // allow the detached startup thread to finish connecting
-      }
       lf_MSG_EXIT();
       gf_MSG_EXIT();
       PostQuitMessage(0);
@@ -538,8 +562,12 @@ namespace nwk {
     auto CALLBACK lf_messageHandler(HWND hWnd, const UINT message, const WPARAM wParam, const LPARAM lParam) -> LRESULT {
       switch (message) {
       case MSG_START:
-        if (!lf_exitRequested()) {
-          std::thread(lf_startUp_as_Thread).detach();
+        if (!lf_exitRequested() && !l_startupThread.joinable()) {
+          try {
+            l_startupThread = std::jthread(lf_startUp_as_Thread);
+          } catch (const std::exception& e) {
+            lf_systemError(e);
+          }
         }
         break;
 
@@ -678,6 +706,10 @@ namespace nwk {
 
     gf_initReadCfg();
     const auto result = gf_winMain(hInstance, lf_messageHandler);
+    // The window can also be destroyed without going through MSG_EXIT.
+    l_startupThread.request_stop();
+    l_mainLoopThread.request_stop();
+    lf_joinWorkers();
     fonts.reset();
     g_log.line(gf_UTCDateTime());
     g_log.closeFile();
