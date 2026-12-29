@@ -699,42 +699,30 @@ namespace nwk {
 			// Keep the SIOC values until PSX supplies a complete row.
 			return;
 		}
-		for (auto i{ 0U }; i < num_elements_; ++i) {
-			const char p{ panel.at(i) };
-			if (!registered_elements_[i]) {
+		for (auto position{ 0U }; position < num_elements_; ++position) {
+			if (!registered_elements_[position]) {
 				continue;
 			}
-			const auto c{ elements_.at(i) };
-			if (p == 'x' || p == 'R') {
-				// do nothing
-			} else if (p == 'n') {
-				if (1 == c) {
-					panel.at(i) = 'N';
-				}
-			} else if (p == 'N') {
-				if (0 == c) {
-					panel.at(i) = 'n';
-				}
-			} else if (p == 'y') {
-				if (1 == c) {
-					panel.at(i) = 'Y';
-				}
-			} else if (p == 'Y') {
-				if (0 == c) {
-					panel.at(i) = 'y';
-				}
-			} else if (p == 'b') {
-				if (1 == c) {
-					panel.at(i) = 'B';
-				}
-			} else {
-				if (p == 'B') {
-					if (0 == c) {
-						panel.at(i) = 'b';
-					}
-				}
+			const auto value = elements_.at(position);
+			if (value != 0 && value != 1) {
+				continue;
 			}
-		};
+			auto& state = panel.at(position);
+			switch (state) {
+			case 'n':
+			case 'N':
+				state = value == 0 ? 'n' : 'N';
+				break;
+			case 'y':
+			case 'Y':
+				state = value == 0 ? 'y' : 'Y';
+				break;
+			case 'b':
+			case 'B':
+				state = value == 0 ? 'b' : 'B';
+				break;
+			}
+		}
 		sendToPSX();
 	}
 
