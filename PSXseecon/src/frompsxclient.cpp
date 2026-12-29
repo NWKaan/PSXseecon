@@ -171,8 +171,8 @@ namespace {
     Qs125_ = anyRegistered({Qcode::TimeClockR, Qcode::TimeClockR2, Qcode::TimeClockR3});
     Qs126_ = isRegistered(Qcode::ElapMinsL);
     Qs127_ = isRegistered(Qcode::ElapMinsR);
-    Qs128_ = isRegistered(Qcode::ChroSecsL);
-    Qs129_ = isRegistered(Qcode::ChroSecsR);
+    Qs128_ = Qs126_ || isRegistered(Qcode::ChroSecsL);
+    Qs129_ = Qs127_ || isRegistered(Qcode::ChroSecsR);
 
     Qs321_ = anyRegistered({Qcode::pitchErrAdd, Qcode::bankErrAdd, Qcode::gyroRpm});
 
@@ -375,8 +375,9 @@ namespace {
     const bool neededForRcpDisplay = (q == Qcode::Qi92 && Qs458_) ||
                                      (q == Qcode::Qi93 && Qs459_) ||
                                      (q == Qcode::Qi94 && Qs460_);
+    const bool neededForEtChrono = (q == Qcode::Qi124 && Qs126_) || (q == Qcode::Qi125 && Qs127_);
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
-                             neededForMicLights || neededForRcpDisplay ||
+                             neededForMicLights || neededForRcpDisplay || neededForEtChrono ||
                              (QiCallFr_ && ((q >= Qcode::Qi98 && q <= Qcode::Qi104) ||
                                            (q >= Qcode::Qi106 && q <= Qcode::Qi108))) ||
                              (Qi175Needed_ && q == Qcode::Qi175) ||
