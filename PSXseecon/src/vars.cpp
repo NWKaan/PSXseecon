@@ -26,7 +26,7 @@ namespace nwk {
 		return (value & contact_mask) != 0 && psxValue(supply) > 0;
 	}
 
-	static auto lightContactEnabled(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
+	static auto lampTestOrPoweredContact(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
 		return lampTestActive(value) || poweredLightContact(value, contact_mask, supply);
 	}
 
@@ -36,8 +36,11 @@ namespace nwk {
 	}
 
 	static auto singleBulbSwitchValue(int32_t value, Qcode supply) -> int32_t {
-		if (poweredLightContact(value, 1 << 2, supply) && (value & (1 << 1)) == 0) {
-			value += 1 << 3;
+		constexpr int32_t kBrokenBulbMask{1 << 1};
+		constexpr int32_t kLightContactMask{1 << 2};
+		constexpr int32_t kLitBulbMask{1 << 3};
+		if (poweredLightContact(value, kLightContactMask, supply) && (value & kBrokenBulbMask) == 0) {
+			value += kLitBulbMask;
 		}
 		return value;
 	}
@@ -1401,7 +1404,7 @@ namespace nwk {
 
 	auto IndicatorLightNotIntegrated::check() -> void {
 		auto v = psxValueForOwnCode();
-		if (lightContactEnabled(v, 1, volt_)) {
+		if (lampTestOrPoweredContact(v, 1, volt_)) {
 			v += twoBulbLightBits((v & (1 << 1)) == 0, (v & (1 << 2)) == 0) << 14;
 		}
 		checkAct(v);
@@ -1684,7 +1687,7 @@ namespace nwk {
 
 	auto WhiteLightEngStartSwitch::check() -> void {
 		auto v = psxSourceValue();
-		if (lightContactEnabled(v, 1 << 2, volt_) && (v & (1 << 1)) == 0) {
+		if (lampTestOrPoweredContact(v, 1 << 2, volt_) && (v & (1 << 1)) == 0) {
 			v += 1 << 14;
 		}
 		checkAct(v);
@@ -1796,7 +1799,7 @@ namespace nwk {
 
 	auto IndicatorLightELT::check() -> void {
 		auto v = psxSourceValue();
-		if (lightContactEnabled(v, 1 << 3, Qcode::nonDimC614)) {
+		if (lampTestOrPoweredContact(v, 1 << 3, Qcode::nonDimC614)) {
 			v += 1 << 14;
 		}
 		checkAct(v);
