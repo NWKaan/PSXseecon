@@ -317,7 +317,7 @@ namespace nwk {
 
 	auto Gui::upgrade2() -> void {
 		const std::lock_guard mut(mutex2_);
-		updating_ = updates_;
+		updating_.swap(updates_);
 		updates_.clear();
 	}
 
