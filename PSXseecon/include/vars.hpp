@@ -359,7 +359,7 @@ namespace nwk {
 		auto act() -> void override;
 
 	private:
-		static auto sw2Str(const int32_t i) -> std::string;
+		static auto modePattern(int32_t mode) -> std::string_view;
 	};
 
 	class WxRdrPanelTurnVar final : public CollectionVar {

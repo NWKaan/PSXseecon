@@ -800,57 +800,20 @@ namespace nwk {
 
 
 	auto WxRdrPanelPushVar::act() -> void {
-		// for the definition of the elements, see Qs104 in varpool.cpp 
-		auto s{WxRdrPanelPushVar::sw2Str(elements_.at(0))};
-		if (1 == elements_.at(1)) {
-			s += 'g';
-		} else {
-			s += 'G';
-		}
-		if (1 == elements_.at(2)) {
-			s += 'a';
-		} else {
-			s += 'A';
-		}
-		if (1 == elements_.at(3)) {
-			s += 'r';
-		} else {
-			s += 'R';
-		}
-		if (1 == elements_.at(4)) {
-			s += 'e';
-		} else {
-			s += 'E';
-		}
-		s += WxRdrPanelPushVar::sw2Str(elements_.at(5));
-		if (1 == elements_.at(6)) {
-			s += 'g';
-		} else {
-			s += 'G';
-		}
-		g_str[static_cast<uint32_t>(qcode_)] = s;
+		const auto buttonState = [this](std::size_t position, char released, char pressed) {
+			return elements_.at(position) == 1 ? pressed : released;
+		};
+		g_str[static_cast<uint32_t>(qcode_)] = std::format("{}{}{}{}{}{}{}",
+			modePattern(elements_.at(0)), buttonState(1, 'G', 'g'), buttonState(2, 'A', 'a'),
+			buttonState(3, 'R', 'r'), buttonState(4, 'E', 'e'),
+			modePattern(elements_.at(5)), buttonState(6, 'G', 'g'));
 		sendToPSX();
 	}
 
-	auto WxRdrPanelPushVar::sw2Str(const int32_t i) -> std::string {
-		std::string s;
-		switch (i) {
-		case 0:
-			s = "fWTM"s;
-			break;
-		case 1:
-			s = "FwTM"s;
-			break;
-		case 2:
-			s = "FWtM"s;
-			break;
-		case 3:
-			s = "FWTm"s;
-			break;
-		default:
-			break;
-		}
-		return s;
+	auto WxRdrPanelPushVar::modePattern(const int32_t mode) -> std::string_view {
+		constexpr std::array patterns{"fWTM"sv, "FwTM"sv, "FWtM"sv, "FWTm"sv};
+		const auto index = static_cast<std::size_t>(mode);
+		return index < patterns.size() ? patterns[index] : std::string_view{};
 	}
 
 
@@ -884,8 +847,13 @@ namespace nwk {
 
 
 	auto WxRdrPanelTurnVar::act() -> void {
-		const auto s{std::format("{};{};{};{}", elements_.at(0), elements_.at(1) - 6, elements_.at(2), elements_.at(3) - 6)};
-		g_str[static_cast<uint32_t>(qcode_)] = s;
+		constexpr int32_t kNeutralGainIndex{6};
+		const auto captainTilt = elements_.at(0);
+		const auto captainGain = elements_.at(1) - kNeutralGainIndex;
+		const auto firstOfficerTilt = elements_.at(2);
+		const auto firstOfficerGain = elements_.at(3) - kNeutralGainIndex;
+		g_str[static_cast<uint32_t>(qcode_)] = std::format("{};{};{};{}",
+			captainTilt, captainGain, firstOfficerTilt, firstOfficerGain);
 		sendToPSX();
 	}
 
