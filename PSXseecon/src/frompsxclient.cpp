@@ -783,17 +783,17 @@ namespace {
     constexpr char kDisplayBlank{'B'};
     constexpr char kDisplayPass{'P'};
     constexpr char kTransponderFail{'E'};
-    g_TcasMDT = s.at(kMdtStatusOffset) == kMdtActive;
+    g_TcasMdtActive = s.at(kMdtStatusOffset) == kMdtActive;
     const auto displayStatus = s.at(kDisplayStatusOffset);
-    g_TcasBlank = displayStatus == kDisplayBlank;
-    g_TcasPass = displayStatus == kDisplayPass;
-    g_XpdrFail = displayStatus == kTransponderFail;
+    g_TcasDisplayBlank = displayStatus == kDisplayBlank;
+    g_TcasDisplayPass = displayStatus == kDisplayPass;
+    g_TcasTransponderFailReported = displayStatus == kTransponderFail;
 
     constexpr size_t kDisplayedSquawkOffset{4};
     constexpr size_t kDisplayedSquawkWidth{4};
     const auto displayedSquawkField = std::string_view{s}.substr(kDisplayedSquawkOffset, kDisplayedSquawkWidth);
     const auto enteredDigits = displayedSquawkField.substr(0, displayedSquawkField.find('_'));
-    g_TcasNumDigits = static_cast<int32_t>(enteredDigits.size());
+    g_TcasEnteredDigitCount = static_cast<int32_t>(enteredDigits.size());
     const auto squawk = enteredDigits.empty() ? -1 : str2int32(enteredDigits);
     writeToBuffer({Qcode::SquawkDispl, squawk});
   }

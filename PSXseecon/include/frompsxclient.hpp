@@ -103,11 +103,11 @@ namespace nwk {
   inline std::array<int32_t, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> g_dbp;
   inline std::array<std::string, static_cast<uint32_t>(Qcode::QsSIZE)> g_str;
 
-  inline constinit bool g_TcasMDT{ false };
-  inline constinit bool g_TcasBlank{ false };
-  inline constinit bool g_TcasPass{ false };
-  inline constinit bool g_XpdrFail{ false };
-  inline constinit int32_t g_TcasNumDigits{ 0 };
+  inline constinit bool g_TcasMdtActive{ false };
+  inline constinit bool g_TcasDisplayBlank{ false };
+  inline constinit bool g_TcasDisplayPass{ false };
+  inline constinit bool g_TcasTransponderFailReported{ false };
+  inline constinit int32_t g_TcasEnteredDigitCount{ 0 };
   inline constinit bool g_EtCpBlank{ true };
   inline constinit bool g_EtFoBlank{ true };
   inline constinit bool g_gearUp{ false };

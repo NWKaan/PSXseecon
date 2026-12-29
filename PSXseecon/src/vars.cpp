@@ -2200,18 +2200,18 @@ namespace nwk {
 		constexpr uint32_t kBlankPattern{0xAAAA};
 		constexpr uint32_t kPassPattern{0xBBBB};  // "----"
 		constexpr uint32_t kMdtTestPattern{0x8888};
-		if (psxValue(Qcode::gDivAislePnlT951) == 0 || g_TcasBlank) {
+		if (psxValue(Qcode::gDivAislePnlT951) == 0 || g_TcasDisplayBlank) {
 			checkAct(kBlankPattern);
 			return;
 		}
 
 		uint32_t display = kBlankPattern;
-		if (g_TcasPass) {
+		if (g_TcasDisplayPass) {
 			display = kPassPattern;
-		} else if (g_TcasMDT) {
+		} else if (g_TcasMdtActive) {
 			display = kMdtTestPattern;
 		} else if (const auto squawk = psxValueForOwnCode(); squawk >= 0) {
-			display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasNumDigits);
+			display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasEnteredDigitCount);
 		}
 		checkAct(display);
 	}
@@ -2226,7 +2226,7 @@ namespace nwk {
   }
 
   auto XpdrFail::check() -> void {
-    const bool fail_light_on = g_TcasMDT || g_XpdrFail;
+    const bool fail_light_on = g_TcasMdtActive || g_TcasTransponderFailReported;
     checkAct(fail_light_on ? 1 : 0);
   }
 
