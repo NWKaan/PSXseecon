@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Development|x64">
+      <Configuration>Development</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Production|x64">
+      <Configuration>Production</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{6EF894A1-F39F-4E02-9C68-2D3D5ECAD600}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgAutoBootstrap>false</VcpkgAutoBootstrap>
+    <VcpkgTriplet>x64-windows</VcpkgTriplet>
+    <VcpkgManifestRoot>$(MSBuildProjectDirectory)\..\</VcpkgManifestRoot>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(VcpkgEnabled)' != 'true' and Exists('$(VcpkgManifestRoot)vcpkg_installed\$(VcpkgTriplet)\include\gsl\gsl')">
+    <ExternalIncludePath>$(ExternalIncludePath);$(VcpkgManifestRoot)vcpkg_installed\$(VcpkgTriplet)\include</ExternalIncludePath>
+  </PropertyGroup>
+  <PropertyGroup>
+    <Force-Enable-Microsoft-googletest-v140-windesktop-msvcstl-static-rt-dyn>true</Force-Enable-Microsoft-googletest-v140-windesktop-msvcstl-static-rt-dyn>
+    <GoogleTestTargets>$(MSBuildProjectDirectory)\packages\Microsoft.googletest.v140.windesktop.msvcstl.static.rt-dyn.1.8.1.7\build\native\Microsoft.googletest.v140.windesktop.msvcstl.static.rt-dyn.targets</GoogleTestTargets>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(MSBuildProjectDirectory)\..\PSXseecon\include;$(MSBuildProjectDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <WarningLevel>Level4</WarningLevel>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>stdafx.hpp</PrecompiledHeaderFile>
+      <DebugInformationFormat>OldStyle</DebugInformationFormat>
+      <EnableModules>false</EnableModules>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions Condition="'$(Configuration)'=='Production'">PRODUCTION;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>ws2_32.lib;version.lib;psapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <OptimizeReferences>true</OptimizeReferences>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="bcd_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="cfgpar_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="cdu_line_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="cdu_screen_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="cdu_switch_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="display_test_fixture.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="frompsxclient_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="inifilereaders_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="mcp_display_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="rcp_am_mode_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="rcp_display_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="rcp_frequency_routing_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="rcp_indicator_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="rcp_integration_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="rcp_status_routing_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="readcfg_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="siocclients_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="siocparameters_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="ssi_file_reader_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="support_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="tcpipclients_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="topsxclient_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="txtfileio_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\PSXseecon\src\BCDfies.cpp" />
+    <ClCompile Include="..\PSXseecon\src\CfgPar.cpp" />
+    <ClCompile Include="..\PSXseecon\src\exceptions.cpp" />
+    <ClCompile Include="..\PSXseecon\src\frompsxclient.cpp" />
+    <ClCompile Include="..\PSXseecon\src\gui.cpp" />
+    <ClCompile Include="..\PSXseecon\src\gui_cdu.cpp" />
+    <ClCompile Include="..\PSXseecon\src\inifilereaders.cpp" />
+    <ClCompile Include="..\PSXseecon\src\rcp_display.cpp" />
+    <ClCompile Include="..\PSXseecon\src\winapi.cpp" />
+    <ClCompile Include="..\PSXseecon\src\readcfg.cpp" />
+    <ClCompile Include="..\PSXseecon\src\siocclients.cpp" />
+    <ClCompile Include="..\PSXseecon\src\siocparameters.cpp" />
+    <ClCompile Include="..\PSXseecon\src\ssifilereader.cpp" />
+    <ClCompile Include="..\PSXseecon\src\support.cpp" />
+    <ClCompile Include="..\PSXseecon\src\TCPIPclients.cpp" />
+    <ClCompile Include="..\PSXseecon\src\topsxclient.cpp" />
+    <ClCompile Include="..\PSXseecon\src\txtfileio.cpp" />
+    <ClCompile Include="..\PSXseecon\src\varpool.cpp" />
+    <ClCompile Include="..\PSXseecon\src\vars.cpp" />
+    <ClCompile Include="..\PSXseecon\src\stdafx.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClInclude Include="config_test_fixture.hpp" />
+    <ClInclude Include="display_test_fixture.hpp" />
+    <ClInclude Include="stdafx.hpp" />
+    <ClInclude Include="tcp_loopback_fixture.hpp" />
+    <None Include="check_mcp_hdg_live.py" />
+    <None Include="packages.config" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+    <Import Project="$(GoogleTestTargets)" Condition="Exists('$(GoogleTestTargets)')" />
+  </ImportGroup>
+  <Target Name="EnsureGoogleTestPackageRestored" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(GoogleTestTargets)')" Text="Restore the solution NuGet packages before building PSXseecon.Tests." />
+  </Target>
+</Project>
