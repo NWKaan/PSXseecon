@@ -15,7 +15,6 @@
 
 namespace nwk {
 
-	auto gf_setPSXTfcExternal(const bool on) -> void;
 	auto gf_sendCDUClearDelayed(const Qcode var) -> void;
 
 	inline TxtFileWriter g_log;

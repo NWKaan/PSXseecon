@@ -464,10 +464,6 @@ namespace nwk {
 		return static_cast<uint32_t>(qcode) - static_cast<uint32_t>(base);
 	}
 
-	[[nodiscard]] constexpr auto gf_isQsQcode(const Qcode qcode) noexcept -> bool {
-		return qcode < Qcode::Qh0;
-	}
-
 	struct WeatherZone {
 		std::string_view prefix;
 		Qcode first;

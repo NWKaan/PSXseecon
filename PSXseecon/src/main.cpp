@@ -680,11 +680,6 @@ namespace nwk {
     }
   }  // namespace unnamed
 
-
-  auto gf_setPSXTfcExternal(const bool on) -> void {
-    (*l_toPSXPtr).writeToBuffer(QcodeValueData(Qcode::Qi201, on ? 1 : 0));  // set TfcMode external or not
-  }
-
   auto gf_sendCDUClearDelayed(const Qcode var) -> void {
     l_pendingCduClearReleases.push_back(var);
   }

@@ -258,14 +258,6 @@ namespace nwk {
 		auto getType() const -> std::string override;
 	};
 
-	class GuaMonToggleType2 final : public AlternateActionSwitch {
-	public:
-		GuaMonToggleType2(const Qcode q, std::string const& name);
-		~GuaMonToggleType2() = default;
-
-		auto act() -> void override;
-	};
-
 	class InfiniteRotarySelector : public ControlVar {
 	public:
 		InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const bool invertFromDefault);

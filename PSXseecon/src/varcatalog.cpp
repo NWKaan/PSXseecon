@@ -119,7 +119,6 @@ namespace nwk {
 		auto ch_AlternateActionSwitch(const Qcode q, std::string const& name) -> void;
 		auto ch_MomentaryActionSwitch(const Qcode q, std::string const& name) -> void;
 		auto ch_AutoStart1234Var(const Qcode q, std::string const& name) -> void;
-		auto ch_GuaMonToggleType2(const Qcode q, std::string const& name) -> void;
 		auto ch_GuaOnOffOnVar(const Qcode q, std::string const& name) -> void;
 		auto ch_ValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void;
 		auto ch_ContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void;
@@ -148,7 +147,6 @@ namespace nwk {
 		auto ch_CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction) -> void;
 		auto ci_QiControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
 		auto ci_QiValueControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode, const MinMax minmax) -> void;
-		auto ci_QiMomentaryActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
 		auto ci_QiAlternateActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
 		auto ci_QiDeltaControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
 		auto cs_QsECONCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
@@ -202,10 +200,6 @@ namespace nwk {
 
 	auto VarPool::CatalogBuilder::ch_AutoStart1234Var(const Qcode q, std::string const& name) -> void {
 		pool_.storeVarPtr(std::make_unique<AutoStart1234Var>(q, name));
-	}
-
-	auto VarPool::CatalogBuilder::ch_GuaMonToggleType2(const Qcode q, std::string const& name) -> void {
-		pool_.storeVarPtr(std::make_unique<GuaMonToggleType2>(q, name));
 	}
 
 	auto VarPool::CatalogBuilder::ch_GuaOnOffOnVar(const Qcode q, std::string const& name) -> void {
@@ -318,10 +312,6 @@ namespace nwk {
 
 	auto VarPool::CatalogBuilder::ci_QiValueControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode, const MinMax minmax) -> void {
 		pool_.storeVarPtr(std::make_unique<QiValueControlVar>(q, name, exp_qcode, minmax));
-	}
-
-	auto VarPool::CatalogBuilder::ci_QiMomentaryActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		pool_.storeVarPtr(std::make_unique<QiMomentaryActionSwitch>(q, name, exp_qcode));
 	}
 
 	auto VarPool::CatalogBuilder::ci_QiAlternateActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {

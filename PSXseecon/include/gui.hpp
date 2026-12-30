@@ -46,7 +46,6 @@ namespace nwk {
 
 		auto setPSXStatus(const bool connected) noexcept -> void;
 		auto setPSXVersion(std::string const& version) -> void;
-		auto setSimVersion(std::string const& s) -> void;
 
 		static constexpr int32_t kRowHeight{ 28 };
 		static constexpr int32_t kMaxXY{ 30'000 };
@@ -62,8 +61,6 @@ namespace nwk {
 		const int32_t x3, x2, x4, x5, x12, x23, x34, x45;
 
 		[[nodiscard]] auto initInstance(const HINSTANCE hInstance, WCHAR const* szTitle) -> bool;
-		auto restoreWindow() noexcept -> void;
-		auto alwaysStayOnTop(const bool yes) noexcept -> void;
 		auto saveWindowPos() -> void;
 		auto redrawWindow() noexcept -> void;
 		auto getMainWindow() const noexcept -> HWND;
@@ -74,23 +71,7 @@ namespace nwk {
 		auto error(std::string_view message) -> void;
 		auto line(std::string_view message) -> void;
 		auto clearMessage() -> void;
-		auto secondBeat() -> void;
 		static auto userClosedApp() -> void;
-		[[nodiscard]] inline auto greenOrYellow(const bool b) -> COLORREF {
-			return b ? kColGreen : kColYellow;
-		};
-		[[nodiscard]] inline auto greenOrRed(const bool b) -> COLORREF {
-			return b ? kColGreen : kColRed;
-		};
-		[[nodiscard]] inline auto blackOrYellow(const bool b) -> COLORREF {
-			return b ? kColBlack : kColYellow;
-		};
-		[[nodiscard]] inline auto blackOrRed(const bool b) -> COLORREF {
-			return b ? kColBlack : kColRed;
-		}
-		[[nodiscard]] inline auto yellowkOrRed(const bool b) -> COLORREF {
-			return b ? kColYellow : kColRed;
-		};
 
 	private:
 		// Construct the screen strings before allocating GDI handles.
@@ -110,7 +91,6 @@ namespace nwk {
 		auto myTextOut(const int32_t x, const int32_t y, std::string const& s, COLORREF color) const -> void;
 		auto myTextOut(const int32_t x, const int32_t y, std::string const& s, const bool black = true) const -> void;  // otherwise gray
 		using TwoPoints = std::array<POINT, 2>;
-		auto fullWidthLine(const int32_t y) noexcept -> TwoPoints;
 
 		const RECT r_header_, r_config_, r_data_, r_msgs_, r_middle_border_left_block_, r_middle_border_right_block_;
 		const HBRUSH kWhiteBrush_, kRedBrush_, kBlueBrush_, kBlackBrush_, kGrayBrush_, kGreenBrush_, kYellowBrush_;

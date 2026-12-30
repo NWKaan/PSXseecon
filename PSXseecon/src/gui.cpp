@@ -104,25 +104,6 @@ namespace nwk {
 		return b;
 	}
 
-	auto Gui::restoreWindow() noexcept -> void {
-		if (main_window_) {
-			ShowWindow(main_window_, SW_RESTORE);
-		}
-	}
-
-	auto Gui::alwaysStayOnTop(const bool yes) noexcept -> void {
-		// change the Z order of the window.
-		::SetWindowPos(
-			main_window_,        // handle to window
-			yes ? HWND_TOPMOST : HWND_NOTOPMOST,   // placement-order handle
-			0,      // horizontal position
-			0,       // vertical position
-			0,	   // width
-			0,  // height
-			SWP_NOMOVE | SWP_NOSIZE // window-positioning options
-		);
-	}
-
 	auto Gui::paintWindow(HDC hdc) -> void {
 		const static std::string kHostaddressStr{ "hostaddress:"s };
 
@@ -223,10 +204,6 @@ namespace nwk {
 		UpdateWindow(main_window_);
 	}
 
-	auto Gui::fullWidthLine(const int32_t y) noexcept -> Gui::TwoPoints {
-		return TwoPoints{ POINT{0, y}, POINT{kWindowWidth, y} };
-	}
-
 	auto Gui::myTextOut(const int32_t x, const int32_t y, std::string const& s, const bool black) const -> void {
 		myTextOut(x, y, s, black ? kColBlack : kColGray);
 	}
@@ -281,15 +258,6 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::secondBeat() -> void {
-		++seconds_;
-		if (secondOfLastMessage_ > 0) {
-			if (seconds_ - secondOfLastMessage_ >= 25) {
-				clearMessage();
-			}
-		}
-	}
-
 	auto Gui::clearMessage() -> void {
 		line("");
 	}
@@ -326,11 +294,6 @@ namespace nwk {
 		redrawWindow();
 	}
 
-	auto Gui::setSimVersion(std::string const& s) -> void {
-		Sim_version_ = s;
-		redrawWindow();
-	}
-
 	auto Gui::setPSXStatus(const bool connected) noexcept -> void {
 		PSX_status_ = connected;
 		redrawWindow();
@@ -340,7 +303,4 @@ namespace nwk {
 		myTextOut(x, y, "port:"s);
 	}
 
-	auto lf_CoordinateNotFound(std::string const& what, int32_t def) {
-		return what + std::format(" not found, default {} is taken.", def);
-	}
 }

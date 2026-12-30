@@ -40,11 +40,6 @@ namespace nwk {
     std::runtime_error("PSX main server closed the connection"s) {
   }
 
-  PSXBOOST_FD_CLOSE_Exception::PSXBOOST_FD_CLOSE_Exception() 
-    :
-    std::runtime_error("PSX boost server closed the connection"s) {
-  }
-
   FinReceivedException::FinReceivedException() 
     :
     std::runtime_error("Fin received from SIOC server"s) {
@@ -53,11 +48,6 @@ namespace nwk {
   ExitPSXReceivedException::ExitPSXReceivedException() 
     :
     std::runtime_error("Exit received from PSX server"s) {
-  }
-
-  ExitPSXBoostReceivedException::ExitPSXBoostReceivedException() 
-    :
-    std::runtime_error("Exit received from PSX Boost server"s) {
   }
 
 #pragma warning(pop)

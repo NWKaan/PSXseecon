@@ -538,46 +538,6 @@ namespace nwk {
 		return "-1..68"s;
 	}
 
-
-
-
-
-	GuaMonToggleType2::GuaMonToggleType2(const Qcode q, std::string const& name)
-		:
-		AlternateActionSwitch(q, name) {
-	}
-
-
-	auto GuaMonToggleType2::act() -> void {
-		if (1 == val_) {
-			sendToPSX(2);
-		} else {
-			sendToPSX(1);  // plus closed guard
-		}
-	}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 	InfiniteRotarySelector::InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const bool invertFromDefault)
 		:
 		ControlVar(q, name),
