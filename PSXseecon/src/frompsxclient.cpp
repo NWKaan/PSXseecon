@@ -8,6 +8,7 @@
 //
 #include "stdafx.hpp"
 #include "rcp_display.hpp"
+#include "qs_fields.hpp"
 
 namespace nwk {
   using namespace std::literals;
@@ -50,26 +51,6 @@ namespace {
     map(Qcode::Qh413, Qcode::CallPanelVirtual);
     return targets;
   }();
-
-  auto splitQsFields(std::string_view payload) -> std::vector<std::string_view> {
-    constexpr std::string_view whitespace{" \t"};
-    std::vector<std::string_view> fields;
-    // Match getline: keep empty fields between separators, but not after the last separator.
-    while (!payload.empty()) {
-      const auto separator = payload.find(';');
-      auto field = payload.substr(0, separator);
-      field.remove_prefix((std::min)(field.find_first_not_of(whitespace), field.size()));
-      if (const auto last = field.find_last_not_of(whitespace); last != std::string_view::npos) {
-        field.remove_suffix(field.size() - last - 1);
-      }
-      fields.push_back(field);
-      if (separator == std::string_view::npos) {
-        break;
-      }
-      payload.remove_prefix(separator + 1);
-    }
-    return fields;
-  }
 
 } // unnamed space
 
@@ -403,17 +384,17 @@ namespace {
       switch (q) {
       case Qcode::Qs106:
         if (Qs106_) {
-          FromPSXClient::decodeQs106_108(s, LCR::left, Qcode::L_ActVHFL);
+          decodeQs106_108(q, s);
         }
         break;
       case Qcode::Qs107:
         if (Qs107_) {
-          FromPSXClient::decodeQs106_108(s, LCR::center, Qcode::C_ActVHFL);
+          decodeQs106_108(q, s);
         }
         break;
       case Qcode::Qs108:
         if (Qs108_) {
-          FromPSXClient::decodeQs106_108(s, LCR::right, Qcode::R_ActVHFL);
+          decodeQs106_108(q, s);
         }
         break;
       case Qcode::Qs112:
@@ -707,14 +688,9 @@ namespace {
   //  ... or ...
   //  ... the HF R light is contact closed and amR is not zero
 
-  auto FromPSXClient::decodeQs106_108(std::string const& s, LCR panel, Qcode firstOutputCode) -> void {
-    constexpr size_t kHfLeftAmField{12};
-    constexpr size_t kHfRightAmField{13};
-    const auto fields = splitQsFields(s);
-    const auto panelIndex = static_cast<size_t>(panel);
-    const rcp::HfAmModes amModes{ fields.at(kHfLeftAmField) != "0", fields.at(kHfRightAmField) != "0" };
-    g_RcpHfAmModes.at(panelIndex).store(amModes, std::memory_order_relaxed);
-    auto outputIndex = gf_qcodeIndex(firstOutputCode);
+  auto FromPSXClient::decodeQs106_108(Qcode code, std::string_view payload) -> void {
+    const auto fields = splitQsFields(payload);
+    auto outputIndex = gf_qcodeIndex(g_RcpHfAmModes.applyMemory(code, fields));
     for (const auto field : fields) {
       writeToBuffer({static_cast<Qcode>(outputIndex), str2int32(field)});
       ++outputIndex;

@@ -7,10 +7,15 @@
 // www.lekseecon.nl
 //
 
+#include <array>
+#include <atomic>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace nwk {
+  enum class Qcode : std::uint32_t;
+
   constexpr auto mdtLampTestActive(std::int32_t status) noexcept -> bool {
     constexpr std::uint32_t kMdtLampTestMask{ 1U << 13 };
     return (status & kMdtLampTestMask) != 0;
@@ -24,6 +29,15 @@ namespace nwk {
     struct HfAmModes {
       bool left{};
       bool right{};
+    };
+
+    class HfAmState {
+    public:
+      auto applyMemory(Qcode code, std::span<const std::string_view> fields) -> Qcode;
+      [[nodiscard]] auto forIndicator(Qcode code) const -> HfAmModes;
+
+    private:
+      std::array<std::atomic<HfAmModes>, 3> modes_{};
     };
 
     auto formatIndicators(std::int32_t status, bool powered, HfAmModes amModes) noexcept -> std::int32_t;

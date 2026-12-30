@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <span>
 
 //
@@ -39,7 +38,7 @@ namespace nwk {
 		auto decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void;
 		auto decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void;
 		auto decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void;
-		auto decodeQs106_108(std::string const& s, LCR panel, Qcode firstOutputCode) -> void;
+		auto decodeQs106_108(Qcode code, std::string_view payload) -> void;
 		auto decodeQs118(std::string const& s) -> void;
 		auto decodeQs120(std::string const& s) -> void;
 		auto decodeQs121(std::string const& s) -> void;
@@ -111,7 +110,6 @@ namespace nwk {
   inline constinit bool g_EtCpBlank{ true };
   inline constinit bool g_EtFoBlank{ true };
   inline constinit bool g_gearUp{ false };
-  // The receiver publishes both HF modes together for each LCR panel.
-  inline constinit std::array<std::atomic<rcp::HfAmModes>, 3> g_RcpHfAmModes{};
+  inline constinit rcp::HfAmState g_RcpHfAmModes{};
 
 }  // namespace nwk

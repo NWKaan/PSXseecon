@@ -9,6 +9,25 @@
 #include "rcp_display.hpp"
 
 namespace nwk::rcp {
+  auto HfAmState::applyMemory(const Qcode code, std::span<const std::string_view> fields) -> Qcode {
+    constexpr std::size_t kHfLeftAmField{ 12 };
+    constexpr std::size_t kHfRightAmField{ 13 };
+    constexpr std::array kFirstOutputCodes{ Qcode::L_ActVHFL, Qcode::C_ActVHFL, Qcode::R_ActVHFL };
+    const auto panel = gf_qcodeNumber(code, Qcode::Qs106);
+    const auto firstOutput = kFirstOutputCodes.at(panel);
+    if (fields.size() <= kHfRightAmField) {
+      throw std::out_of_range{ "Missing AM fields in RCP memory" };
+    }
+    const HfAmModes amModes{ str2int32(fields[kHfLeftAmField]) != 0, str2int32(fields[kHfRightAmField]) != 0 };
+    modes_.at(panel).store(amModes, std::memory_order_relaxed);
+    return firstOutput;
+  }
+
+  auto HfAmState::forIndicator(const Qcode code) const -> HfAmModes {
+    const auto panel = gf_qcodeNumber(code, Qcode::Qi92);
+    return modes_.at(panel).load(std::memory_order_relaxed);
+  }
+
   auto formatIndicators(const std::int32_t status, const bool powered, const HfAmModes amModes) noexcept -> std::int32_t {
     constexpr std::int32_t kVhfHfOtlLampTestMask{ 0b11'1111 << 14 };  // SIOC bits 14–19
     if (mdtLampTestActive(status)) {

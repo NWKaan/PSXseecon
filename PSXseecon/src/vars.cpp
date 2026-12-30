@@ -1353,12 +1353,8 @@ namespace nwk {
 	}
 
 	auto RCPIndicatorLights::check() -> void {
-		static_assert(gf_qcodeNumber(Qcode::Qi92, Qcode::Qi92) == static_cast<uint32_t>(LCR::left));
-		static_assert(gf_qcodeNumber(Qcode::Qi93, Qcode::Qi92) == static_cast<uint32_t>(LCR::center));
-		static_assert(gf_qcodeNumber(Qcode::Qi94, Qcode::Qi92) == static_cast<uint32_t>(LCR::right));
 		const auto status = psxValueForOwnCode();
-		const auto panelIndex = gf_qcodeNumber(qcode_, Qcode::Qi92);
-		const auto amModes = g_RcpHfAmModes.at(panelIndex).load(std::memory_order_relaxed);
+		const auto amModes = g_RcpHfAmModes.forIndicator(qcode_);
 		checkAct(rcp::formatIndicators(status, psxValue(volt_) > 0, amModes));
 	}
 
