@@ -38,6 +38,20 @@ namespace nwk {
         VarsTest::TearDown();
       }
 
+      void startSingleControl(Qcode control, Qcode controller) {
+        ASSERT_NO_FATAL_FAILURE(startUpdates({ control }));
+        const QcodeSet expectedSioc{ control };
+        const QcodeSet expectedPsx{ control, controller };
+        EXPECT_EQ(pool().getInicio(), expectedSioc);
+        EXPECT_EQ(pool().getInicioPsx(), expectedPsx);
+      }
+
+      void expectUnregisteredControl(Qcode control) {
+        EXPECT_EQ(pool().getVarPtr(control), nullptr);
+        EXPECT_THROW(updateControls({ { control, 1 } }), std::runtime_error);
+        EXPECT_TRUE(takePsxOutput().empty());
+      }
+
       void updateControls(std::initializer_list<Output> changes) {
         std::string message = "Arn.Resp:";
         for (const auto& [code, value] : changes) {
@@ -388,6 +402,91 @@ namespace nwk {
       flushPsxDeltas();
 
       EXPECT_EQ(finishPsxWire(), "Qs109=0;2;0\r\nQs109=0;0;-3\r\nQs110=0;-4;0\r\nQs109=8;0;0\r\nQs109=0;0;1\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, SendsOnlyTheRegisteredMomentaryContactOnQh386) {
+      ASSERT_NO_FATAL_FAILURE(startSingleControl(Qcode::ThrustDiscRight, Qcode::Qh386));
+      expectUnregisteredControl(Qcode::ThrustDiscLeft);
+      const auto restoreSync = gsl::finally([previous = ControlVar::syncPhase_] { ControlVar::syncPhase_ = previous; });
+      ControlVar::syncPhase_ = true;
+
+      updateControls({ { Qcode::ThrustDiscRight, 1 } });
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      ControlVar::syncPhase_ = false;
+      updateControls({ { Qcode::ThrustDiscRight, 1 }, { Qcode::ThrustDiscRight, 2 }, { Qcode::ThrustDiscRight, 0 } });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qh386=2\r\nQh386=2\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, SendsOneRegisteredEvacSignalAndPreservesPsxStatusOnQh424) {
+      ASSERT_NO_FATAL_FAILURE(startSingleControl(Qcode::EvacSigFA, Qcode::Qh424));
+      expectUnregisteredControl(Qcode::EvacSigPilot);
+      const auto restoreDominance = gsl::finally([previous = *g_cfgDominance] { g_cfgDominance.value_ = previous; });
+      g_cfgDominance.value_ = false;
+
+      receive({ "Qh424=4\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+      updateControls({ { Qcode::EvacSigFA, 1 } });
+      flushPsxUpdates();
+
+      receive({ "Qh424=10\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+      updateControls({ { Qcode::EvacSigFA, 0 } });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qh424=12\r\nQh424=2\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, ChangesOnlyTheRegisteredCircuitBreakerInQs4) {
+      ASSERT_NO_FATAL_FAILURE(startSingleControl(Qcode::P71A_03, Qcode::Qs4));
+      expectUnregisteredControl(Qcode::P71A_01);
+
+      updateControls({ { Qcode::P71A_03, 1 } });
+      EXPECT_TRUE(takePsxOutput().empty());
+      receive({ "Qs4=NYb\r\n" });
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qs4=NYbNyBnnnnnnn\r\n" });
+      flushPsxUpdates();
+      updateControls({ { Qcode::P71A_03, 0 } });
+      flushPsxUpdates();
+      receive({ "Qs4=nYBNybnnnnnnn\r\n" });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qs4=NYBNyBnnnnnnn\r\nQs4=NYbNyBnnnnnnn\r\nQs4=nYbNybnnnnnnn\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, RoutesOnlyTheRegisteredTcasPositionToQs117) {
+      ASSERT_NO_FATAL_FAILURE(startSingleControl(Qcode::TcasPanTA, Qcode::Qs117));
+      expectUnregisteredControl(Qcode::TcasPanRATA);
+      expectUnregisteredControl(Qcode::TcasPanR);
+
+      updateControls({ { Qcode::TcasPanTA, 0 }, { Qcode::TcasPanTA, 1 }, { Qcode::TcasPanTA, 0 } });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qs117=0;0;0;2\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, MergesOneRegisteredSiocAxisWithBothPsxAxesOnQs120) {
+      ASSERT_NO_FATAL_FAILURE(startSingleControl(Qcode::AileronControlW, Qcode::Qs120));
+      expectUnregisteredControl(Qcode::ElevatorStick);
+      expectUnregisteredControl(Qcode::RudderPedals);
+
+      updateControls({ { Qcode::AileronControlW, -240 } });
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qs120=37;180;-82\r\n" });
+      flushPsxUpdates();
+      updateControls({ { Qcode::AileronControlW, 315 } });
+      flushPsxUpdates();
+      receive({ "Qs120=-75;0;48\r\n" });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qs120=37;-240;-82\r\nQs120=37;315;-82\r\nQs120=-75;315;48\r\nexit\r\n");
     }
   }
 }
