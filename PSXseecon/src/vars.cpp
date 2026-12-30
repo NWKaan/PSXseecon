@@ -6,21 +6,17 @@ FturnS//
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "rcp_display.hpp"
 #include <algorithm>
 #include <iterator>
 
 namespace nwk {
 	using namespace std::literals;
 
-	static constexpr uint32_t kMdtLampTestMask{ 1U << 13 };
 	static constexpr int kFirstTwoBulbLightBit{14};
 
 	static auto psxValue(Qcode q) -> int32_t {
 		return g_dbp.at(gf_qcodeIndex(q));
-	}
-
-	static constexpr auto mdtLampTestActive(int32_t status) noexcept -> bool {
-		return (status & kMdtLampTestMask) != 0;
 	}
 
 	static auto lightContactClosedAndPowered(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
@@ -1350,10 +1346,6 @@ namespace nwk {
 	//  ... or ...
 	//  ... the HF R light is contact closed and amR is not zero
 
-	static constexpr int32_t kRcpVhfContactMask{0b111};
-	static constexpr int32_t kRcpHfLeftContactMask{1 << 3};
-	static constexpr int32_t kRcpHfRightContactMask{1 << 5};
-
 	RCPIndicatorLights::RCPIndicatorLights(const Qcode q, std::string const& name, const Qcode volt)
 		:
 		InfoVar(q, name),
@@ -1370,15 +1362,15 @@ namespace nwk {
 			v += kVhfHfOtlLampTestMask;
 		} else if (psxValue(volt_) > 0) {
 			constexpr int32_t kAmLampMask{1 << 20};
-			constexpr int32_t kVhfAndHfLeftContactMask{kRcpVhfContactMask | kRcpHfLeftContactMask};
-			constexpr int32_t kHfRightAndOtlContactMask{kRcpHfRightContactMask | (1 << 6)};
+			constexpr int32_t kVhfAndHfLeftContactMask{rcp::kVhfContactMask | rcp::kHfLeftContactMask};
+			constexpr int32_t kHfRightAndOtlContactMask{rcp::kHfRightContactMask | (1 << 6)};
 			constexpr int kVhfAndHfLeftShift{14};
 			constexpr int kHfRightAndOtlShift{13};
 			// Input bit 4 has no lamp output, so bits 5 and 6 shift one place less.
 			const auto vhf_and_hf_left = (v & kVhfAndHfLeftContactMask) << kVhfAndHfLeftShift;
 			const auto hf_right_and_otl = (v & kHfRightAndOtlContactMask) << kHfRightAndOtlShift;
-			const bool hf_left_contact_closed = (v & kRcpHfLeftContactMask) != 0;
-			const bool hf_right_contact_closed = (v & kRcpHfRightContactMask) != 0;
+			const bool hf_left_contact_closed = (v & rcp::kHfLeftContactMask) != 0;
+			const bool hf_right_contact_closed = (v & rcp::kHfRightContactMask) != 0;
 			v += vhf_and_hf_left | hf_right_and_otl;
 			const auto panel_index = gf_qcodeNumber(qcode_, Qcode::Qi92);
 			if ((hf_left_contact_closed && g_RcpHfLeftAmActive.at(panel_index)) ||
@@ -2123,35 +2115,9 @@ namespace nwk {
 	}
 
 	auto RcpDispl::check() -> void {
-		constexpr int32_t kLcdBlankStatusMask{ 1 << 12 };
-		constexpr int32_t kLcdFailStatusMask{ 1 << 7 };
-		constexpr int32_t kLcdInopStatusMask{ 1 << 8 };
-		constexpr int32_t kHfContactMask{ kRcpHfLeftContactMask | kRcpHfRightContactMask };
-		constexpr uint32_t kVhfDecimalPointMask{ 1U << 24 };
-		constexpr uint32_t kHfDecimalPointMask{ 1U << 25 };
-		constexpr uint32_t kBlankPattern{0xAA'AAAA};
-		constexpr uint32_t kMdtTestPattern{0x388'8888};  // "888888"
-		constexpr uint32_t kFailOrInopPattern{0xBB'BBBB};
 		const auto status = psxValue(indicatorlightvar_);
-		const auto frequency_khz = static_cast<uint32_t>(psxValueForOwnCode());
-		if (psxValue(volt_) == 0 || (status & kLcdBlankStatusMask) != 0) {
-			checkAct(kBlankPattern);
-			return;
-		}
-
-		uint32_t display = kBlankPattern;
-		if (mdtLampTestActive(status)) {
-			display = kMdtTestPattern;
-		} else if ((status & (kLcdFailStatusMask | kLcdInopStatusMask)) != 0) {
-			display = kFailOrInopPattern;
-		} else if (frequency_khz != 0 && (status & kRcpVhfContactMask) != 0) {
-			const auto vhf_bcd = gf_ui2BCD6(frequency_khz);
-			display = vhf_bcd + kVhfDecimalPointMask;
-		} else if (frequency_khz != 0 && (status & kHfContactMask) != 0) {
-			const auto hf_bcd = gf_ui2BCD6b(frequency_khz);
-			display = hf_bcd + kHfDecimalPointMask;
-		}
-		checkAct(display);
+		const auto frequencyKhz = static_cast<uint32_t>(psxValueForOwnCode());
+		checkAct(rcp::formatFrequency(frequencyKhz, status, psxValue(volt_) != 0));
 	}
 
 	auto RcpDispl::getType() const -> std::string {

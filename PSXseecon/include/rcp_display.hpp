@@ -1,0 +1,27 @@
+#pragma once
+
+// Nico Kaan
+// The Netherlands
+// copyright (c) 2007-2027
+//
+// www.lekseecon.nl
+//
+
+#include <cstdint>
+#include <string_view>
+
+namespace nwk {
+  constexpr auto mdtLampTestActive(std::int32_t status) noexcept -> bool {
+    constexpr std::uint32_t kMdtLampTestMask{ 1U << 13 };
+    return (status & kMdtLampTestMask) != 0;
+  }
+
+  namespace rcp {
+    inline constexpr std::int32_t kVhfContactMask{ 0b111 };
+    inline constexpr std::int32_t kHfLeftContactMask{ 1 << 3 };
+    inline constexpr std::int32_t kHfRightContactMask{ 1 << 5 };
+
+    auto decodeFrequency(std::string_view field) -> std::int32_t;
+    auto formatFrequency(std::uint32_t frequencyKhz, std::int32_t status, bool powered) noexcept -> std::uint32_t;
+  }
+}

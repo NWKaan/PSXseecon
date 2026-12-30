@@ -7,6 +7,7 @@
 //
 //
 #include "stdafx.hpp"
+#include "rcp_display.hpp"
 
 namespace nwk {
   using namespace std::literals;
@@ -1074,8 +1075,8 @@ namespace {
     //    The first 7 characters represent the active display, the next 7 characters are for the standby display.
     constexpr size_t kFrequencyFieldWidth{7};
     const std::string_view payload{s};
-    writeToBuffer({activeCode, decodeRcpDisp(payload.substr(0, kFrequencyFieldWidth))});
-    writeToBuffer({standbyCode, decodeRcpDisp(payload.substr(kFrequencyFieldWidth, kFrequencyFieldWidth))});
+    writeToBuffer({activeCode, rcp::decodeFrequency(payload.substr(0, kFrequencyFieldWidth))});
+    writeToBuffer({standbyCode, rcp::decodeFrequency(payload.substr(kFrequencyFieldWidth, kFrequencyFieldWidth))});
   }
 
   auto FromPSXClient::decodeQs480(std::string const& s) -> void {
@@ -1143,24 +1144,6 @@ namespace {
 //    4 - Computed wind direction(captain's selected ADC/IRU)
 //    5 - Computed wind speed(captain's selected ADC/IRU)
 //    6 - Magnetic variation x 10
-
-
-  auto FromPSXClient::decodeRcpDisp(std::string_view field) -> int32_t {
-    constexpr size_t kVhfDecimalPointPosition{3};
-    constexpr size_t kHfDecimalPointPosition{2};
-    constexpr size_t kFractionalDigits{3};
-    constexpr int32_t kFrequencyScale{1'000};
-    auto decimalPoint = kVhfDecimalPointPosition;
-    if (field.at(decimalPoint) != '.') {
-      decimalPoint = kHfDecimalPointPosition;
-      if (field.at(decimalPoint) != '.') {
-        return 0;
-      }
-    }
-    const auto wholePart = field.substr(0, decimalPoint);
-    const auto fractionalPart = field.substr(decimalPoint + 1, kFractionalDigits);
-    return str2int32(wholePart) * kFrequencyScale + str2int32(fractionalPart);
-  }
 
 
   auto FromPSXClient::handleVirtualVar(QcodeValueData const& e) -> void {

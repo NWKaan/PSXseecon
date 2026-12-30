@@ -154,6 +154,7 @@
     <ClCompile Include="src/ssifilereader.cpp" />
     <ClCompile Include="src/TCPIPclients.cpp" />
     <ClCompile Include="src/frompsxclient.cpp" />
+    <ClCompile Include="src/rcp_display.cpp" />
     <ClCompile Include="src/gui.cpp" />
     <ClCompile Include="src/gui_cdu.cpp" />
     <ClCompile Include="src/main.cpp" />
@@ -192,6 +193,7 @@
     <ClInclude Include="include/cdu_lines.hpp" />
     <ClInclude Include="include/cdu_screen.hpp" />
     <ClInclude Include="include/cdu_selection.hpp" />
+    <ClInclude Include="include/rcp_display.hpp" />
     <ClInclude Include="include/main.hpp" />
     <ClInclude Include="include/readcfg.hpp" />
     <ClInclude Include="include/varpool.hpp" />

@@ -1,0 +1,57 @@
+//
+// Nico Kaan
+// The Netherlands
+// copyright (c) 2007-2027
+//
+// www.lekseecon.nl
+//
+#include "stdafx.hpp"
+#include "rcp_display.hpp"
+
+namespace nwk::rcp {
+  auto decodeFrequency(std::string_view field) -> std::int32_t {
+    constexpr std::size_t kVhfDecimalPointPosition{ 3 };
+    constexpr std::size_t kHfDecimalPointPosition{ 2 };
+    constexpr std::size_t kFractionalDigits{ 3 };
+    constexpr std::int32_t kFrequencyScale{ 1'000 };
+    auto decimalPoint = kVhfDecimalPointPosition;
+    if (field.at(decimalPoint) != '.') {
+      decimalPoint = kHfDecimalPointPosition;
+      if (field.at(decimalPoint) != '.') {
+        return 0;
+      }
+    }
+    const auto wholePart = field.substr(0, decimalPoint);
+    const auto fractionalPart = field.substr(decimalPoint + 1, kFractionalDigits);
+    return str2int32(wholePart) * kFrequencyScale + str2int32(fractionalPart);
+  }
+
+  auto formatFrequency(const std::uint32_t frequencyKhz, const std::int32_t status, const bool powered) noexcept -> std::uint32_t {
+    constexpr std::int32_t kLcdBlankStatusMask{ 1 << 12 };
+    constexpr std::int32_t kLcdFailStatusMask{ 1 << 7 };
+    constexpr std::int32_t kLcdInopStatusMask{ 1 << 8 };
+    constexpr std::int32_t kHfContactMask{ kHfLeftContactMask | kHfRightContactMask };
+    constexpr std::uint32_t kVhfDecimalPointMask{ 1U << 24 };
+    constexpr std::uint32_t kHfDecimalPointMask{ 1U << 25 };
+    constexpr std::uint32_t kBlankPattern{ 0xAA'AAAA };
+    constexpr std::uint32_t kMdtTestPattern{ 0x388'8888 };  // "888888"
+    constexpr std::uint32_t kFailOrInopPattern{ 0xBB'BBBB };
+
+    if (!powered || (status & kLcdBlankStatusMask) != 0) {
+      return kBlankPattern;
+    }
+    if (mdtLampTestActive(status)) {
+      return kMdtTestPattern;
+    }
+    if ((status & (kLcdFailStatusMask | kLcdInopStatusMask)) != 0) {
+      return kFailOrInopPattern;
+    }
+    if (frequencyKhz != 0 && (status & kVhfContactMask) != 0) {
+      return gf_ui2BCD6(frequencyKhz) + kVhfDecimalPointMask;
+    }
+    if (frequencyKhz != 0 && (status & kHfContactMask) != 0) {
+      return gf_ui2BCD6b(frequencyKhz) + kHfDecimalPointMask;
+    }
+    return kBlankPattern;
+  }
+}

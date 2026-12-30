@@ -45,6 +45,9 @@
     <ClCompile Include="src/frompsxclient.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src/rcp_display.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src/gui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -144,6 +147,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/cdu_selection.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include/rcp_display.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/main.hpp">

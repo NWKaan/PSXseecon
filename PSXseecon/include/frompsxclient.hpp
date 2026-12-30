@@ -47,7 +47,6 @@ namespace nwk {
     auto decodeQs457(std::string const& s) -> void;
     auto decodeQs458_460(std::string const& s, Qcode activeCode, Qcode standbyCode) -> void;
     auto decodeQs480(std::string const& s) -> void;
-		static auto decodeRcpDisp(std::string_view field) -> int32_t;
 		auto handleVirtualVar(QcodeValueData const& e) -> void;
 		bool Qs106_ = false;
 		bool Qs107_ = false;
