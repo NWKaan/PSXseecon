@@ -20,7 +20,7 @@ namespace nwk {
       }
 
     private:
-      FromSiocClient fromSioc_{ std::weak_ptr<ToSiocClient>{} };
+      FromSiocClient fromSioc_;
     };
 
     class CollectionVarsTest : public VarsTest {

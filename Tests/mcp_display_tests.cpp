@@ -37,7 +37,7 @@ namespace nwk {
 
       void expectEncoderDeltas(const Qcode encoder, const Qcode display) {
         ASSERT_NO_FATAL_FAILURE(startReceiver({ encoder, display }));
-        FromSiocClient fromSioc{ std::weak_ptr<ToSiocClient>{} };
+        FromSiocClient fromSioc;
         fromSioc.initInicio({ encoder });
         ASSERT_FALSE(gf_getIFRData().has_value());
 

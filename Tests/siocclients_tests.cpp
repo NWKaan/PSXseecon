@@ -41,7 +41,7 @@ namespace nwk {
         EXPECT_FALSE(fromSioc_.hasBufferedUpdates());
       }
 
-      FromSiocClient fromSioc_{ std::weak_ptr<ToSiocClient>{} };
+      FromSiocClient fromSioc_;
     };
 
     TEST_F(FromSiocClientTest, BuffersSignedUpdatesAndFlushesThemInWireOrder) {
@@ -116,9 +116,7 @@ namespace nwk {
     protected:
       void SetUp() override {
         ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::Qh78 }));
-        sender_ = std::make_shared<ToSiocClient>();
-        fromSioc_ = std::make_shared<FromSiocClient>(sender_);
-        fromSioc_->initInicio({ Qcode::Qh78 });
+        sender_ = std::make_unique<ToSiocClient>();
         ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_));
       }
 
@@ -154,8 +152,7 @@ namespace nwk {
         ADD_FAILURE() << "Missing Arn.Fin";
       }
 
-      std::shared_ptr<ToSiocClient> sender_;
-      std::shared_ptr<FromSiocClient> fromSioc_;
+      std::unique_ptr<ToSiocClient> sender_;
 
     private:
       test::TcpLoopbackConnection connection_;
@@ -191,8 +188,12 @@ namespace nwk {
     }
 
     TEST_F(ToSiocClientTest, AnswersVivoAndStillDecodesUpdatesInTheSameMessage) {
-      fromSioc_->decodeMessage("Arn.Vivo:Arn.Resp:1078=-1:\r\n");
-      fromSioc_->flushBuffer();
+      {
+        FromSiocClient fromSioc{ *sender_ };
+        fromSioc.initInicio({ Qcode::Qh78 });
+        fromSioc.decodeMessage("Arn.Vivo:Arn.Resp:1078=-1:\r\n");
+        fromSioc.flushBuffer();
+      }
 
       const std::vector<Output> expected{ { Qcode::Qh78, 1 } };
       EXPECT_EQ(takeRotaryUpdates(), expected);

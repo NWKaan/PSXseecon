@@ -27,7 +27,7 @@ namespace nwk {
     constinit std::atomic<bool> l_reading_ssifile{ false };
 
     const auto l_toSIOCPtr{ std::make_shared<ToSiocClient>() };
-    const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>(l_toSIOCPtr) };
+    const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>(*l_toSIOCPtr) };
     const auto l_toPSXPtr{ std::make_shared<ToPSXClient>() };
     const auto l_fromPSXPtr{ std::make_shared<FromPSXClient>() };
 

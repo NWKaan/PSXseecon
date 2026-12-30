@@ -90,9 +90,14 @@ namespace nwk {
 	// FromSiocClient
 #pragma warning(push)
 #pragma warning(disable:26455)
-	FromSiocClient::FromSiocClient(std::weak_ptr<ToSiocClient> sender)
+	FromSiocClient::FromSiocClient()
 		:
-		FromTCPIPClient("FromSIOC"s), sender_(std::move(sender)) {
+		FromTCPIPClient("FromSIOC"s) {
+	}
+
+	FromSiocClient::FromSiocClient(ToSiocClient& sender)
+		:
+		FromTCPIPClient("FromSIOC"s), sender_(&sender) {
 	}
 #pragma warning(pop)
 
@@ -132,8 +137,8 @@ namespace nwk {
 					throw FinReceivedException();
 				}
 				if (token == kVivo) {
-					if (const auto sender = sender_.lock()) {
-						sender->sendData(kArnkVivo + "\r\n");
+					if (sender_) {
+						sender_->sendData(kArnkVivo + "\r\n");
 					}
 					continue;
 				}
