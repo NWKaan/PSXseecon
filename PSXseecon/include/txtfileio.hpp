@@ -3,12 +3,23 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 
+#include <filesystem>
+#include <forward_list>
+#include <fstream>
+#include <list>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <vector>
+
 namespace nwk {
+	[[nodiscard]] auto gf_matchesConfigKey(std::string_view key, std::string_view argument) noexcept -> bool;
+
 	class TxtFileReader {
 	public:
 		TxtFileReader() = default;
@@ -41,7 +52,8 @@ namespace nwk {
 
 	private:
 		auto gotoBeginOfFile() -> void;
-		auto findArg(const std::regex& r) -> std::string;
+		auto findArg(std::string_view argument, bool trimTrailing,
+			bool (*accept)(std::string_view)) -> std::string;
 
 		std::ifstream file_;
 	};

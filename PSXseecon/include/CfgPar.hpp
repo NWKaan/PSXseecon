@@ -3,10 +3,22 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
+
+#include "constants.hpp"
+#include "txtfileio.hpp"
+
+#include <charconv>
+#include <cstdint>
+#include <format>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <type_traits>
+#include <utility>
 
 namespace nwk {
 	auto gft_logline(std::string const& s) -> void;
@@ -45,7 +57,7 @@ namespace nwk {
 	template<typename T>
 	Cf<T>::Cf()
 		:
-		arg_{ gkEmptyStr } {
+		arg_{ "" } {
 	}
 #pragma warning(pop)
 #pragma warning(pop)
@@ -98,7 +110,7 @@ namespace nwk {
 		if (TxtFileReader r; r.openFile(gkProductNameCfgPath)) {
 			if constexpr (std::is_same<bool, T>::value) {
 				if (const auto h{ r.findArgIntAsBool(arg_) }; !h.empty()) {
-					value_ = h == gkDigit1Str;
+					value_ = h == "1";
 				} else {
 					value_ = init_val_;
 				}
@@ -144,7 +156,7 @@ namespace nwk {
 	auto Cf<T>::updateCfgPar(const T value) const -> void
     requires (std::is_same<bool, T>::value) || (std::is_same<int32_t, T>::value) || (std::is_same<std::string, T>::value) {
 		if constexpr (std::is_same<bool, T>::value) {
-			gf_updateCfgPar(arg_, value ? gkDigit1Str : gkDigit0Str);
+			gf_updateCfgPar(arg_, value ? "1" : "0");
 		} else if constexpr (std::is_same<int32_t, T>::value) {
 			gf_updateCfgPar(arg_, std::format("{}", value));
 		} else {
@@ -158,12 +170,12 @@ namespace nwk {
 	auto Cf<T>::log() const -> void
     requires (std::is_same<bool, T>::value) || (std::is_same<int32_t, T>::value) || (std::is_same<std::string, T>::value) {
 		if constexpr (std::is_same<bool, T>::value) {
-			gft_logline(arg_ + gkEqualStr + (value_ ? gkDigit1Str : gkDigit0Str));
+			gft_logline(arg_ + "=" + (value_ ? "1" : "0"));
 		} else if constexpr (std::is_same<int32_t, T>::value) {
 			gft_logline(arg_ + std::format("={}", value_));
 		} else {
 			if constexpr (std::is_same<std::string, T>::value) {
-				gft_logline(arg_ + gkEqualStr + value_);
+				gft_logline(arg_ + "=" + value_);
 			}
 		}
 	}

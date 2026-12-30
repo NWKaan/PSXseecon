@@ -3,10 +3,17 @@
 #pragma once
 
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
+
+#include "targetver.hpp"
+
+#include <windows.h>
+
+#include <cstdint>
+#include <filesystem>
 
 namespace nwk {
 	[[nodiscard]] auto gf_myProgramFilesPath() -> std::filesystem::path;

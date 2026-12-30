@@ -3,10 +3,18 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace nwk {
 	enum class Qcode : uint32_t {
@@ -456,11 +464,25 @@ namespace nwk {
 		return static_cast<uint32_t>(qcode) - static_cast<uint32_t>(base);
 	}
 
-	[[nodiscard]] constexpr auto gf_isQsQcode(const Qcode qcode) noexcept -> bool {
-		return qcode < Qcode::Qh0;
-	}
+	struct WeatherZone {
+		std::string_view prefix;
+		Qcode first;
+		Qcode last;
+	};
 
-	auto gf_Qcode2Str(const Qcode qcode) -> std::string;  // in var.cpp
+	inline constexpr std::array kWeatherZones{
+		WeatherZone{"WxB", Qcode::WxB_hiCloudCov, Qcode::WxB_QNH},
+		WeatherZone{"Wx1", Qcode::Wx1_hiCloudCov, Qcode::Wx1_QNH},
+		WeatherZone{"Wx2", Qcode::Wx2_hiCloudCov, Qcode::Wx2_QNH},
+		WeatherZone{"Wx3", Qcode::Wx3_hiCloudCov, Qcode::Wx3_QNH},
+		WeatherZone{"Wx4", Qcode::Wx4_hiCloudCov, Qcode::Wx4_QNH},
+		WeatherZone{"Wx5", Qcode::Wx5_hiCloudCov, Qcode::Wx5_QNH},
+		WeatherZone{"Wx6", Qcode::Wx6_hiCloudCov, Qcode::Wx6_QNH},
+		WeatherZone{"Wx7", Qcode::Wx7_hiCloudCov, Qcode::Wx7_QNH}
+	};
+	static_assert(kWeatherZones.size() == gf_qcodeNumber(Qcode::Qs335, Qcode::Qs328) + 1);
+
+	auto gf_Qcode2Str(const Qcode qcode) -> std::string;  // in vars.cpp
 
 	using QcodeVector = std::vector<Qcode>;
 	using QcodeSet = std::set<Qcode>;

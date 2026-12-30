@@ -1,9 +1,26 @@
 #pragma once
 
+#include "targetver.hpp"
+#include "qcode.hpp"
+
+#include <winsock2.h>
+#include <windows.h>
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <string_view>
+
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
@@ -31,9 +48,10 @@ namespace nwk {
     auto operator=(Client && v) -> Client& = delete;
 
     auto writeToBuffer(const Qcode q) -> void;
-    auto writeToBuffer(QcodeValueData const& e) -> void;
-    auto writeToBuffer(QcodeValueData&& e) -> void;
-    auto flushBuffer() -> void;  // empty the buffer by calling flushElement (of the subclass) for each Value.
+    auto writeToBuffer(QcodeValueData e) -> void;
+    [[nodiscard]] auto hasBufferedUpdates() -> bool;
+    [[nodiscard]] auto hasBufferedUpdate(Qcode q) -> bool;
+    auto flushBuffer() -> void;  // process one batch by calling flushElement for each value.
 
   protected:
     explicit Client(std::string clientName);  // Client cannot be instantiated, only subclasses...
@@ -47,8 +65,10 @@ namespace nwk {
     const std::string kRecv = "   < ";
 
   private:
-    std::queue<QcodeValueData> queue_;
-    std::mutex mutex_;
+    std::deque<QcodeValueData> queue_;
+    std::mutex queue_mutex_;
+    std::deque<QcodeValueData> flush_queue_;
+    std::mutex flush_mutex_;
   };
 
 
@@ -85,30 +105,35 @@ namespace nwk {
     auto connectToServer(const HWND mainwindow,            // HANDLE to main window of the application using ToTCPIPClient.
                          std::string const& hostaddress,   // IOCP_HOSTADDRESS (IP address of PC running SIOC)
                          const uint16_t port,               // IOCP_Port number
-                         const unsigned int windows_msg,   // WINSOCK windows message code
-                         const std::shared_ptr<FromTCPIPClient> fromTCPIPClientPtr) -> void; // pointer to a fromSIOCClient for decoding (and buffering) received values
-    auto closeConnectionWithServer() -> void;                      // disconnects if connected, safe to call
+                         const unsigned int windows_msg) -> void; // WINSOCK windows message code
     auto sendData(std::string const& str) const -> void;
     auto retrySendPending() const -> void;
-    auto receive() -> void;      // should be called when there is new data received at the socket
+    [[nodiscard]] auto hasPendingSend() const -> bool;
+    auto receive(FromTCPIPClient& decoder) -> void; // Call when data is available on the socket.
     auto stopSending() noexcept -> void;
     virtual auto exit() -> void = 0;
-    auto asyncError(const int32_t async_error) const -> void;
+    [[nodiscard]] auto shouldHandleEvent(int event, int error) const -> bool;
 
   protected:
     explicit ToTCPIPClient(std::string const& clientName);
-    using RecvBuffer = char[gk64KU];
+    enum class SendTracking { None, Completion };
+    auto sendData(std::string const& str, SendTracking tracking) const -> void;
+    [[nodiscard]] auto waitForTrackedSend(std::stop_token stop, std::chrono::steady_clock::time_point deadline) const
+      -> std::optional<std::chrono::steady_clock::time_point>;
+    using RecvBuffer = char[65'536];
     RecvBuffer recv_buffer_;
 
   private:
+    [[nodiscard]] auto flushPendingSendLocked() const -> bool;  // Returns true on WSAEWOULDBLOCK.
     mutable std::mutex send_mutex_;
     mutable std::string pending_send_;
+    mutable std::condition_variable_any send_progress_;
+    mutable size_t tracked_send_bytes_{ 0 };
+    mutable std::optional<std::chrono::steady_clock::time_point> tracked_send_time_;
     std::string pending_receive_;
-    std::shared_ptr<FromTCPIPClient> FromTCPIPClientPtr_{ nullptr };
     bool sending_{ false };
-    WSAData wsa_data_;
     int32_t WSAStart_error_num_{ 0 };
-    SOCKET socket_;
+    SOCKET socket_{ INVALID_SOCKET };
   };
 
 
@@ -128,12 +153,11 @@ namespace nwk {
     FromTCPIPClient(FromTCPIPClient && v) = delete;
     auto operator=(FromTCPIPClient && v) -> FromTCPIPClient& = delete;
 
-    auto connectToTCPIPClient(std::shared_ptr<ToTCPIPClient> const toTCPIPClientPtr) noexcept -> void;  // connect to ToTCPIPClient, so it is able to sendData as well 
-    virtual auto decodeMessage(std::string const& line) -> void = 0;
+    // The line is valid only for the duration of this call.
+    virtual auto decodeMessage(std::string_view line) -> void = 0;
 
   protected:
     explicit FromTCPIPClient(std::string const& clientName);
-    std::shared_ptr<ToTCPIPClient> toTCPIPClientPtr_ = nullptr;
   };
 
 } // namespace nwk

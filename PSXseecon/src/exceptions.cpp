@@ -1,11 +1,12 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "exceptions.hpp"
 
 namespace nwk {
 
@@ -39,11 +40,6 @@ namespace nwk {
     std::runtime_error("PSX main server closed the connection"s) {
   }
 
-  PSXBOOST_FD_CLOSE_Exception::PSXBOOST_FD_CLOSE_Exception() 
-    :
-    std::runtime_error("PSX boost server closed the connection"s) {
-  }
-
   FinReceivedException::FinReceivedException() 
     :
     std::runtime_error("Fin received from SIOC server"s) {
@@ -54,19 +50,5 @@ namespace nwk {
     std::runtime_error("Exit received from PSX server"s) {
   }
 
-  ExitPSXBoostReceivedException::ExitPSXBoostReceivedException() 
-    :
-    std::runtime_error("Exit received from PSX Boost server"s) {
-  }
-
-  InternetAccessException::InternetAccessException() 
-    :
-    std::runtime_error("No internet access"s) {
-  }
-
-  InternetUrlException::InternetUrlException(std::string const& what_arg) 
-    :
-    std::runtime_error("Url not found: "s + what_arg) {
-  }
 #pragma warning(pop)
  }  

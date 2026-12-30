@@ -1,18 +1,26 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 
 #include "stdafx.hpp"
+#include "readcfg.hpp"
+#include "main.hpp"
+#include "support.hpp"
+#include "vars.hpp"
+
+#include <set>
+#include <sstream>
 
 namespace nwk {
 	using namespace std::literals;
 
 #pragma warning(push)
 #pragma warning(disable:26426)
+	CfgBool g_CfgListSiocVars;
 	CfgBool g_CfgCduBold, g_CfgCduBorder, g_CfgCduLScreen, g_CfgCduCScreen, g_CfgCduRScreen, g_CfgInvertHfSensL, g_CfgLCDCdu,
 		
 		g_CfgInvertBigFreqKnobL, g_CfgInvertSmallFreqKnobL, g_CfgInvertHfSensC, g_CfgInvertBigFreqKnobC, g_CfgInvertSmallFreqKnobC,
@@ -20,7 +28,8 @@ namespace nwk {
 		g_CfgInvertDeltaStbyIasBug3, g_CfgInvertAbsStbyIasBug1, g_CfgInvertAbsStbyIasBug2, g_CfgInvertAbsStbyIasBug3, g_CfgInvertEcpMinsCp,
 		g_CfgInvertEcpBaroCp, g_CfgInvertEcpMinsFo, g_CfgInvertEcpBaroFo, g_CfgInvertMcpTurnSpd, g_CfgInvertMcpTurnHdg, g_CfgInvertMcpTurnVs,
 		g_CfgInvertMcpTurnAlt, g_CfgInvertTurnStbyBaro, g_CfgMONITOR_PSX_IN_Qh, g_CfgMONITOR_PSX_IN_Qi, g_CfgMONITOR_PSX_IN_Qs, g_CfgMONITOR_PSX_IN_NONQ,
-		g_CfgMONITOR_PSX_OUT, g_CfgMONITOR_SIOC_IN, g_CfgMONITOR_SIOC_OUT, g_cfgEngStartersDominant, g_cfgPTTSwitchesDominant, 
+		g_CfgMONITOR_PSX_OUT, g_CfgMONITOR_SIOC_IN, g_CfgMONITOR_SIOC_OUT, g_cfgDominance, g_cfgQiDominance,
+		g_cfgEngStartersDominant, g_cfgPTTSwitchesDominant,
 		g_cfgGearLockOverrideDominant, g_cfgFireEng1Dominant, g_cfgFireEng2Dominant, g_cfgFireEng3Dominant, g_cfgFireEng4Dominant, g_cfgFireApuDominant,
 		g_cfgAutobrakesDominant, g_cfgParkBrkLevDominant,g_CfgDualRCPLeft, g_CfgDualRCPCenter, g_CfgDualRCPRight, g_CfgSquawkAsInt;
 
@@ -40,6 +49,13 @@ namespace nwk {
 	bool g_CfgCduScreen{ false };
 
 	auto gf_initReadCfg() -> void {
+		l_Qh_VarList.clear();
+		l_Qi_VarList.clear();
+		l_Qs_VarList.clear();
+		g_blacklist_vars.clear();
+		g_whitelist_vars.clear();
+		g_CfgCduScreen = false;
+
 		g_CfgCduLScreen = { "CDU_L"s, false };
 		g_CfgCduCScreen = { "CDU_C"s, false };
 		g_CfgCduRScreen = { "CDU_R"s, false };
@@ -49,7 +65,8 @@ namespace nwk {
 		g_CfgkWindowX = { "MAIN_WINDOW_X"s, 400, -30'000, 30'000 };
 		g_CfgkWindowY = { "MAIN_WINDOW_Y"s, 20, -30'000, 30'000 };
 
-		g_CfgPSXHostAddress = { "PSX_HOSTADDRESS"s, gkEmptyStr };
+		g_CfgPSXHostAddress = { "PSX_HOSTADDRESS"s, "" };
+		g_CfgListSiocVars = { "LIST_SIOC_VARS"s, false };
 
 		g_CfgPSXseeconAsCduWindowWidth = { "PSXSEECON_AS_CDU_WIDTH"s, 900, 600, 1200 };
 		g_CfgPSXseeconAsCduWindowHeight = { "PSXSEECON_AS_CDU_HEIGHT"s, 650, 400, 900 };
@@ -110,8 +127,10 @@ namespace nwk {
 		g_CfgMONITOR_SIOC_IN = { "MONITOR_SIOC_IN"s, false };
 		g_CfgMONITOR_SIOC_OUT = { "MONITOR_SIOC_OUT"s, false };
 
-		g_cfgEngStartersDominant = {"ENG_STARTERS_DOMINANT"s, true};
-    g_cfgPTTSwitchesDominant = {"PTT_SWITCHES_DOMINANT"s, true};
+		g_cfgDominance = { "DOMINANCE"s, true };
+		g_cfgQiDominance = { "QI_DOMINANCE"s, true };
+		g_cfgEngStartersDominant = { "ENG_STARTERS_DOMINANT"s, true };
+		g_cfgPTTSwitchesDominant = {"PTT_SWITCHES_DOMINANT"s, true};
     g_cfgAutobrakesDominant = {"AUTOBRAKES_DOMINANT"s, true};
     g_cfgParkBrkLevDominant = {"PARKBRKLEV_DOMINANT"s, true};
     g_cfgGearLockOverrideDominant = {"GEARLOCK_OVERRIDE_DOMINANT"s, true};
@@ -143,45 +162,38 @@ namespace nwk {
 		return lf_isInVarset(l_Qi_VarList, varnum);
 	}
 
-	auto lf_string2QcodeSet(std::string const& s, const std::regex& separator, QcodeSet& svars) -> void {
-		const std::sregex_token_iterator end;
-		for (std::sregex_token_iterator i(s.begin(), s.end(), separator); i != end; ++i) {
-			svars.emplace(static_cast<Qcode>(static_cast<uint32_t>(str2int32(*i))));
-		}
-	}
-
-	auto lf_string2QihVarnumSet(const Qcode qcode, std::string const& comment, std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		const std::sregex_token_iterator end;
-		for (std::sregex_token_iterator i(s.begin(), s.end(), separator); i != end; ++i) {
-			if (const int32_t iv{ str2int32(*i) }; iv >= 0) {
-				if (const auto num1{ static_cast<uint32_t>(iv) + static_cast<uint32_t>(qcode) }; (num1 >= static_cast<uint32_t>(Qcode::Qh0)) && (num1 < static_cast<uint32_t>(Qcode::QhSIZE))) {
-					svars.emplace(static_cast<uint32_t>(iv));
-				} else {
-					g_log.line(std::format("{} varlist processing: {} is not a {} var", comment, static_cast<uint32_t>(iv), comment));
-				}
+	template<typename Handler>
+	auto lf_forEachListNumber(std::string const& s, Handler&& handle) -> void {
+		std::istringstream input{s};
+		for (std::string field; std::getline(input, field, ','); ) {
+			const auto token{gf_removeLeadTrailSpaces(field)};
+			if (token.empty()) {
+				continue;
+			}
+			if (const auto value{gt_fromChars<int32_t>(token)}; value && *value >= 0) {
+				handle(static_cast<uint32_t>(*value));
+			} else {
+				g_log.line(std::format("Invalid configuration list entry: {}", token));
 			}
 		}
 	}
 
-	auto lf_string2QhVarnumSet(std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		lf_string2QihVarnumSet(Qcode::Qh0, "Qh"s, s, separator, svars);
+	auto lf_string2QcodeSet(std::string const& s, QcodeSet& svars) -> void {
+		lf_forEachListNumber(s, [&svars](uint32_t number) {
+			svars.emplace(static_cast<Qcode>(number));
+		});
 	}
 
-	auto lf_string2QsVarnumSet(std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		const std::sregex_token_iterator end;
-		for (std::sregex_token_iterator i(s.begin(), s.end(), separator); i != end; ++i) {
-			if (const int32_t iv{ str2int32(*i) }; iv >= 0) {
-				if (const auto num{ static_cast<uint32_t>(iv) }; (num >= static_cast<uint32_t>(Qcode::Qs0)) && (num < static_cast<uint32_t>(Qcode::QsSIZE))) {
-					svars.emplace(num);
-				} else {
-					g_log.line(std::format("Qs varlist processing: {} is not a Qs var", num));
-				}
+	auto lf_string2MonitorVarSet(Qcode first, Qcode end, std::string_view type,
+		std::string const& s, std::set<uint32_t>& svars) -> void {
+		const auto count{gf_qcodeNumber(end, first)};
+		lf_forEachListNumber(s, [count, type, &svars](uint32_t number) {
+			if (number < count) {
+				svars.emplace(number);
+			} else {
+				g_log.line(std::format("{} varlist processing: {} is not a {} var", type, number, type));
 			}
-		}
-	}
-
-	auto lf_string2QiVarnumSet(std::string const& s, const std::regex& separator, std::set<uint32_t>& svars) -> void {
-		lf_string2QihVarnumSet(Qcode::Qi0, "Qi"s, s, separator, svars);
+		});
 	}
 
 	auto gf_getCfgData() -> void {
@@ -191,6 +203,7 @@ namespace nwk {
 			g_CfgPSXHostAddress.value_ = kLocalHostIPAddressStr;
 		} else {
 			try {
+				g_CfgListSiocVars.readValue();
 
 				g_CfgMONITOR_PSX_IN_Qh.readValue();
 				g_CfgMONITOR_PSX_IN_Qi.readValue();
@@ -216,7 +229,7 @@ namespace nwk {
 				g_CfgInvertAbsStbyIasBug1.readValue();
 
 				g_CfgInvertAbsStbyIasBug2.readValue();
-				g_CfgInvertAbsStbyIasBug2.readValue();
+				g_CfgInvertAbsStbyIasBug3.readValue();
 				g_CfgInvertEcpMinsCp.readValue();
 				g_CfgInvertEcpBaroCp.readValue();
 				g_CfgInvertEcpMinsFo.readValue();
@@ -226,8 +239,10 @@ namespace nwk {
 				g_CfgInvertMcpTurnVs.readValue();
 				g_CfgInvertMcpTurnAlt.readValue();
 				g_CfgInvertTurnStbyBaro.readValue();
+				g_cfgDominance.readValue();
+				g_cfgQiDominance.readValue();
 				g_cfgEngStartersDominant.readValue();
-        g_cfgPTTSwitchesDominant.readValue();
+				g_cfgPTTSwitchesDominant.readValue();
         g_cfgAutobrakesDominant.readValue();
         g_cfgParkBrkLevDominant.readValue();
         g_cfgGearLockOverrideDominant.readValue();
@@ -244,7 +259,7 @@ namespace nwk {
 				if (TxtFileReader r; r.openFile(gkProductNameCfgPath)) {
 					if (const auto h{ r.findArgIPaddress(g_CfgPSXHostAddress.arg_) }; !h.empty()) {
 						g_CfgPSXHostAddress.value_ = h;
-						g_log.line(g_CfgPSXHostAddress.arg_ + gkEqualStr + *g_CfgPSXHostAddress);
+						g_log.line(g_CfgPSXHostAddress.arg_ + "=" + *g_CfgPSXHostAddress);
 					}
 					r.closeFile();
 				}
@@ -254,38 +269,36 @@ namespace nwk {
 					g_log.line("No "s + g_CfgPSXHostAddress.arg_ + " parameter found in "s + gkProductNameCfgPath.string() + " default "s + kLocalHostIPAddressStr + " is taken."s);
 				}
 
-				const std::regex kCommaSeparator{ R"([^,]+)" };
-
-				CfgString lCfgQhVarList{ "Qh_VarList"s, gkEmptyStr };
+				CfgString lCfgQhVarList{ "Qh_VarList"s, "" };
 				lCfgQhVarList.readValue();
 				if (!lCfgQhVarList.value_.empty()) {
-					lf_string2QhVarnumSet(*lCfgQhVarList, kCommaSeparator, l_Qh_VarList);
+					lf_string2MonitorVarSet(Qcode::Qh0, Qcode::QhSIZE, "Qh", *lCfgQhVarList, l_Qh_VarList);
 				}
-				CfgString lCfgQiVarList{ "Qi_VarList"s, gkEmptyStr };
+				CfgString lCfgQiVarList{ "Qi_VarList"s, "" };
 				lCfgQiVarList.readValue();
 				if (!lCfgQiVarList.value_.empty()) {
-					lf_string2QiVarnumSet(*lCfgQiVarList, kCommaSeparator, l_Qi_VarList);
+					lf_string2MonitorVarSet(Qcode::Qi0, Qcode::QiSIZE, "Qi", *lCfgQiVarList, l_Qi_VarList);
 				}
-				CfgString lCfgQsVarList{ "Qs_VarList"s, gkEmptyStr };
+				CfgString lCfgQsVarList{ "Qs_VarList"s, "" };
 				lCfgQsVarList.readValue();
 				if (!lCfgQsVarList.value_.empty()) {
-					lf_string2QsVarnumSet(*lCfgQsVarList, kCommaSeparator, l_Qs_VarList);
+					lf_string2MonitorVarSet(Qcode::Qs0, Qcode::QsSIZE, "Qs", *lCfgQsVarList, l_Qs_VarList);
 				}
 
-				CfgString lCfgBvars{ "BLACKLIST"s, gkEmptyStr };
+				CfgString lCfgBvars{ "BLACKLIST"s, "" };
 				lCfgBvars.readValue();
 				if (!lCfgBvars.value_.empty()) {
-					lf_string2QcodeSet(*lCfgBvars, kCommaSeparator, g_blacklist_vars);
+					lf_string2QcodeSet(*lCfgBvars, g_blacklist_vars);
 				}
 
-				CfgString lCfgWvars{ "WHITELIST"s, gkEmptyStr };
+				CfgString lCfgWvars{ "WHITELIST"s, "" };
 				lCfgWvars.readValue();
 				if (!lCfgWvars.value_.empty()) {
-					lf_string2QcodeSet(*lCfgWvars, kCommaSeparator, g_whitelist_vars);
+					lf_string2QcodeSet(*lCfgWvars, g_whitelist_vars);
 				}
 
 				if (TxtFileReader r2; r2.openFile(gkProductNameCfgPath)) {
-					if (auto h{ r2.findArgNumber("OCCDU"s) }; (!h.empty()) && (str2int32(h) == 0)) {
+					if (gt_fromChars<int32_t>(r2.findArgNumber("OCCDU"s)) == 0) {
 						g_log.line("\nOCCDU=0\nSearching for USB-Keys definitions..."s);
 						auto error = false;
 						CDUArray codes;

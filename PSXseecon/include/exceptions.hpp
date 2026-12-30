@@ -3,10 +3,14 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
+
+#include <cstdint>
+#include <stdexcept>
+#include <string>
 
 namespace nwk {
 	class UserErrorException : public std::runtime_error {
@@ -35,11 +39,6 @@ namespace nwk {
 		PSX_FD_CLOSE_Exception();
 	};
 
-	class PSXBOOST_FD_CLOSE_Exception final : public std::runtime_error {
-	public:
-		PSXBOOST_FD_CLOSE_Exception();
-	};
-
 	class FinReceivedException final : public std::runtime_error {
 	public:
 		FinReceivedException();
@@ -48,21 +47,6 @@ namespace nwk {
 	class ExitPSXReceivedException final : public std::runtime_error {
 	public:
 		ExitPSXReceivedException();
-	};
-
-	class ExitPSXBoostReceivedException final : public std::runtime_error {
-	public:
-		ExitPSXBoostReceivedException();
-	};
-
-	class InternetAccessException final : public std::runtime_error {
-	public:
-		InternetAccessException();
-	};
-
-	class InternetUrlException final : public std::runtime_error {
-	public:
-		InternetUrlException(std::string const& what_arg);
 	};
 
 } 

@@ -3,12 +3,18 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "mypar.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <stop_token>
+#include <string>
 
 namespace nwk {
 	//
@@ -28,10 +34,10 @@ namespace nwk {
 
 		StringPar hostaddress = { {}, "IOCP_HOSTADDRESS" };
 		Uint16Par port = { 0, "IOCP_port" };
-		StringPar configfile = { {gkQuestionmarkStr}, "CONFIG_FILE" };
+		StringPar configfile = { {"?"}, "CONFIG_FILE" };
 	};
 
-	using SiocParametersPtr = std::shared_ptr<SiocParameters>;
+	using SiocParametersPtr = std::unique_ptr<SiocParameters>;
 
 	//
 	// gf_determineSiocParameters 
@@ -42,6 +48,9 @@ namespace nwk {
 	// Note: Parmeters in the <productname>.ini file (if found) have priority 
 	// over parameters found in sioc.ini.
 	//
-	auto gf_determineSiocParameters() -> SiocParametersPtr;
+	// An explicitly supplied SIOC folder replaces automatic folder discovery.
+	// Returns an empty pointer when the search is cancelled.
+	auto gf_determineSiocParameters(std::stop_token stop,
+		std::optional<std::filesystem::path> siocFolder = std::nullopt) -> SiocParametersPtr;
 } // namespace nwk
 

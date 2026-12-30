@@ -3,10 +3,13 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
+
+#include <cstdint>
+#include <string>
 
 namespace nwk {
   template <class T>

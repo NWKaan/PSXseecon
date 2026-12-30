@@ -16,6 +16,10 @@ Win32/
 Debug/
 Release/
 vcpkg_installed/
+/Tests/build/
+/Tests/build-check/
+/Tests/packages/
+/Tests/__pycache__/
 *.obj
 *.pdb
 *.idb

@@ -1,14 +1,59 @@
-FturnS//
+//
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "vars.hpp"
+#include "BCDfies.hpp"
+#include "exceptions.hpp"
+#include "frompsxclient.hpp"
+#include "main.hpp"
+#include "rcp_display.hpp"
+#include "readcfg.hpp"
+#include "support.hpp"
+#include "varpool.hpp"
+
+#include <algorithm>
+#include <iterator>
+#include <queue>
 
 namespace nwk {
 	using namespace std::literals;
+
+	static constexpr int kFirstTwoBulbLightBit{14};
+
+	static auto psxValue(Qcode q) -> int32_t {
+		return g_dbp.at(gf_qcodeIndex(q));
+	}
+
+	static auto lightContactClosedAndPowered(int32_t value, int32_t contact_mask, Qcode supply) -> bool {
+		return (value & contact_mask) != 0 && psxValue(supply) > 0;
+	}
+
+	static auto lampTestOrPoweredContact(int32_t value, int32_t normal_contact_mask, Qcode supply) -> bool {
+		return mdtLampTestActive(value) || lightContactClosedAndPowered(value, normal_contact_mask, supply);
+	}
+
+	static constexpr auto twoBulbLightBits(bool first_lit, bool second_lit) noexcept -> int32_t {
+		constexpr int32_t kFirstBulbMask{1 << 0};
+		constexpr int32_t kSecondBulbMask{1 << 1};
+		constexpr int32_t kAnyBulbLitMask{1 << 2};
+		const auto bulbs = (first_lit ? kFirstBulbMask : 0) | (second_lit ? kSecondBulbMask : 0);
+		return bulbs | (bulbs != 0 ? kAnyBulbLitMask : 0);
+	}
+
+	static auto switchValueWithSingleBulbState(int32_t value, Qcode supply) -> int32_t {
+		constexpr int32_t kBrokenBulbMask{1 << 1};
+		constexpr int32_t kLightContactMask{1 << 2};
+		constexpr int32_t kLitBulbMask{1 << 3};
+		if (lightContactClosedAndPowered(value, kLightContactMask, supply) && (value & kBrokenBulbMask) == 0) {
+			value += kLitBulbMask;
+		}
+		return value;
+	}
 
 	Var::Var(const Qcode var, std::string name)
 		:
@@ -29,11 +74,11 @@ namespace nwk {
 	}
 
 	auto Var::getType() const -> std::string {
-		return gkEmptyStr;
+		return "";
 	}
 
 	auto Var::getExpandedQcode() const -> std::string {
-		return gkEmptyStr;
+		return "";
 	}
 
 	auto gf_var2Qcode(Qcode q) -> std::string {
@@ -85,31 +130,29 @@ namespace nwk {
 		l_InfiniteRotaryQueue_.push(std::move(e));
 	}
 
-	auto gf_getIFRData(QcodeValueData& e) -> bool {
-		auto b{false};
+	auto gf_getIFRData() -> std::optional<QcodeValueData> {
 		const std::lock_guard mut(if_mutex);
-		if (!l_InfiniteRotaryQueue_.empty()) {
-			e = l_InfiniteRotaryQueue_.front();
-			l_InfiniteRotaryQueue_.pop();
-			b = true;
+		if (l_InfiniteRotaryQueue_.empty()) {
+			return std::nullopt;
 		}
-		return b;
+		auto update = l_InfiniteRotaryQueue_.front();
+		l_InfiniteRotaryQueue_.pop();
+		return update;
 	}
 
-	auto lf_putDCVInQueue(const DeltaColVal& e) {
+	auto lf_putDCVInQueue(DeltaColVal e) {
 		const std::lock_guard mut(dc_mutex);
-		l_DeltaCollectionQueue_.push(e);
+		l_DeltaCollectionQueue_.push(std::move(e));
 	}
 
-	auto gf_getDCVData(DeltaColVal& e) -> bool {
-		auto b{false};
+	auto gf_getDCVData() -> std::optional<DeltaColVal> {
 		const std::lock_guard mut(dc_mutex);
-		if (!l_DeltaCollectionQueue_.empty()) {
-			e = l_DeltaCollectionQueue_.front();
-			l_DeltaCollectionQueue_.pop();
-			b = true;
+		if (l_DeltaCollectionQueue_.empty()) {
+			return std::nullopt;
 		}
-		return b;
+		auto update = std::move(l_DeltaCollectionQueue_.front());
+		l_DeltaCollectionQueue_.pop();
+		return update;
 	}
 
 	auto updateOCCduKeys(const CDUArray& codes) noexcept -> void {
@@ -121,7 +164,7 @@ namespace nwk {
 		Var(q, name) {
 	}
 
-	auto ControlVar::preInitialise() -> void {
+	auto ControlVar::preInitialise(const VarPool&) -> void {
 	}
 
 	auto ControlVar::check() -> void {
@@ -129,7 +172,7 @@ namespace nwk {
 	}
 
 	auto ControlVar::act() -> void {
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(qcode_, val_));  // ControlVar::sendToPSX(val_);
+		ControlVar::sendToPSX(val_);
 	}
 
 	auto ControlVar::setValue(const int32_t v) -> void {
@@ -146,15 +189,19 @@ namespace nwk {
 	}
 
 	auto ControlVar::sendToPSX() const -> void {
-		(*toPSXPtr_).writeToBuffer(qcode_);
+		toPSX_.writeToBuffer(qcode_);
 	}
 
 	auto ControlVar::sendToPSX(const int32_t value) const -> void {
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(qcode_, value));
+		toPSX_.writeToBuffer(QcodeValueData(qcode_, value));
 	}
 
-	auto ControlVar::controllingObjectError(Qcode q) -> void {
-		throw UserErrorException(100, "Controlling_object "s + gf_Qcode2Str(q) + " is not present"s);
+	auto ControlVar::getControllingCollection(const VarPool& pool, Qcode q) -> CollectionVar* {
+		auto* collection = static_cast<CollectionVar*>(pool.getVarPtr(q));
+		if (!collection) {
+			throw UserErrorException(100, "Controlling_object "s + gf_Qcode2Str(q) + " is not present"s);
+		}
+		return collection;
 	}
 
 
@@ -170,15 +217,7 @@ namespace nwk {
 	}
 
 	auto ValueControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > minmax_.max) {
-			va = minmax_.max;
-		} else {
-			if (va < minmax_.min) {
-				va = minmax_.min;
-			}
-		}
-		ControlVar::setValue(va);
+		ControlVar::setValue(std::clamp(v, minmax_.min, minmax_.max));
 	}
 
 	auto ValueControlVar::getType() const -> std::string {
@@ -191,21 +230,14 @@ namespace nwk {
 		:
 		ControlVar(q, name),
 		minmax_{minmax},
-		delta_{(minmax_.max - minmax_.min) / 100} {
-		val_ = minmax_.max + delta_;
+		jitterThreshold_{(minmax_.max - minmax_.min) / 100} {
+		val_ = minmax_.max + jitterThreshold_;
 	}
 
 	auto ContinuousValueControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > minmax_.max) {
-			va = minmax_.max;
-		} else {
-			if (va < minmax_.min) {
-				va = minmax_.min;
-			}
-		}
-		if (abs(va - val_) >= delta_) {  // suppress jitter
-			ControlVar::setValue(va);
+		const auto clampedValue{std::clamp(v, minmax_.min, minmax_.max)};
+		if (abs(clampedValue - val_) >= jitterThreshold_) {
+			ControlVar::setValue(clampedValue);
 		}
 	}
 
@@ -216,20 +248,13 @@ namespace nwk {
 	Potentiometer270ControlVar::Potentiometer270ControlVar(const Qcode q, std::string const& name)
 		:
 		ControlVar(q, name) {
-		val_ = kMax_ + kDelta_;
+		val_ = kMax_ + kJitterThreshold_;
 	}
 
 	auto Potentiometer270ControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > kMax_) {
-			va = kMax_;
-		} else {
-			if (va < kMin_) {
-				va = kMin_;
-			}
-		}
-		if (abs(va - val_) >= kDelta_) {  // suppress jitter
-			ControlVar::setValue(va);
+		const auto clampedValue{std::clamp(v, kMin_, kMax_)};
+		if (abs(clampedValue - val_) >= kJitterThreshold_) {
+			ControlVar::setValue(clampedValue);
 		}
 	}
 
@@ -246,20 +271,18 @@ namespace nwk {
 	}
 
 	auto MomentaryActionSwitch::setValue(const int32_t v) -> void {
-		if (!syncPhase_) {
-			if (0 == v || 1 == v) {
-				ControlVar::setValue(1);
-			}
+		if (!syncPhase_ && (v == 0 || v == 1)) {
+			ControlVar::setValue(1);
 		}
 	}
 
 	auto MomentaryActionSwitch::act() -> void {
-		ControlVar::sendToPSX(val_);
+		ControlVar::act();
 		val_ = 0;
 	}
 
 	auto MomentaryActionSwitch::getType() const -> std::string {
-		return gkMStr;
+		return "M";
 	}
 
 
@@ -275,13 +298,13 @@ namespace nwk {
 	}
 
 	auto AlternateActionSwitch::setValue(const int32_t v) -> void {
-		if (0 == v || 1 == v) {
+		if (v == 0 || v == 1) {
 			ControlVar::setValue(v);
 		}
 	}
 
 	auto AlternateActionSwitch::getType() const -> std::string {
-		return gkAStr;
+		return "A";
 	}
 
 
@@ -295,7 +318,7 @@ namespace nwk {
 	}
 
 	auto ExpControlVar::sendToPSX(const int32_t value) const -> void {
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(expqcode_, value));
+		toPSX_.writeToBuffer(QcodeValueData(expqcode_, value));
 	}
 
 	auto ExpControlVar::act() -> void {
@@ -343,11 +366,11 @@ namespace nwk {
 	auto MalFunctionControlVar::act() -> void {
 		const auto eqi{static_cast<uint32_t>(expqcode_)};
 		const auto severity{val_ % 4};
-		auto res{gkDigit0Str};
+		std::string res{"0"};
 		if (severity > 0) {
 			// severity determined by SIOC
 			if (severity == 2) {
-				res = gkDigit1Str;
+				res = "1";
 			}
 		} else {
 			// take severity from instructor 
@@ -364,7 +387,7 @@ namespace nwk {
 		g_str[eqi] = res;
 		ExpControlVar::sendToPSX(eqi);
 		// send Qi130 MfEvent;
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(Qcode::Qi130, 1));
+		toPSX_.writeToBuffer(QcodeValueData(Qcode::Qi130, 1));
 	}
 
 	auto MalFunctionControlVar::getType() const -> std::string {
@@ -400,15 +423,7 @@ namespace nwk {
 	}
 
 	auto QiValueControlVar::setValue(const int32_t v) -> void {
-		auto va{v};
-		if (va > minmax_.max) {
-			va = minmax_.max;
-		} else {
-			if (va < minmax_.min) {
-				va = minmax_.min;
-			}
-		}
-		ControlVar::setValue(va);
+		ControlVar::setValue(std::clamp(v, minmax_.min, minmax_.max));
 	}
 
 	auto QiValueControlVar::getType() const -> std::string {
@@ -426,10 +441,8 @@ namespace nwk {
 
 
 	auto QiMomentaryActionSwitch::setValue(const int32_t v) -> void {
-		if (!syncPhase_) {
-			if (0 == v || 1 == v) {
-				ControlVar::setValue(1);
-			}
+		if (!syncPhase_ && (v == 0 || v == 1)) {
+			ControlVar::setValue(1);
 		}
 	}
 
@@ -439,7 +452,7 @@ namespace nwk {
 	}
 
 	auto QiMomentaryActionSwitch::getType() const -> std::string {
-		return gkMStr;
+		return "M";
 	}
 
 
@@ -454,13 +467,13 @@ namespace nwk {
 
 
 	auto QiAlternateActionSwitch::setValue(const int32_t v) -> void {
-		if (0 == v || 1 == v) {
+		if (v == 0 || v == 1) {
 			ControlVar::setValue(v);
 		}
 	}
 
 	auto QiAlternateActionSwitch::getType() const -> std::string {
-		return gkAStr;
+		return "A";
 	}
 
 
@@ -525,71 +538,27 @@ namespace nwk {
 		return "-1..68"s;
 	}
 
-
-
-
-
-	GuaMonToggleType2::GuaMonToggleType2(const Qcode q, std::string const& name)
-		:
-		AlternateActionSwitch(q, name) {
-	}
-
-
-	auto GuaMonToggleType2::act() -> void {
-		if (1 == val_) {
-			sendToPSX(2);
-		} else {
-			sendToPSX(1);  // plus closed guard
-		}
-	}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-	InfiniteRotarySelector::InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const bool direction)
+	InfiniteRotarySelector::InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const bool invertFromDefault)
 		:
 		ControlVar(q, name),
-		max_delta_low_{-range},
-		max_delta_high_{range},
-		direction_{!direction} {  // inverted because that matches my hardware best, no need to add parameters to PSXseecon.cfg  ;-)
+		deltaLimit_{deltaLimit},
+		invertFromDefault_{invertFromDefault} {
+	}
+
+	auto InfiniteRotarySelector::boundedDelta() const noexcept -> int32_t {
+		const auto delta{std::clamp(val_, -deltaLimit_, deltaLimit_)};
+		return invertFromDefault_ ? delta : -delta;
 	}
 
 	auto InfiniteRotarySelector::act() -> void {
 		if (val_ != 0) {
-			auto v{val_};
-			if (v > max_delta_high_) {
-				v = max_delta_high_;
-			} else {
-				if (v < max_delta_low_) {
-					v = max_delta_low_;
-				}
-			}
-			lf_putIFRInQueue(QcodeValueData{qcode_, (direction_ ? -1 : 1) * v});
+			lf_putIFRInQueue(QcodeValueData{qcode_, boundedDelta()});
 			val_ = 0;
 		}
 	}
 
 	auto InfiniteRotarySelector::getType() const -> std::string {
-		return gkEStr;
+		return "e";
 	}
 
 
@@ -616,7 +585,7 @@ namespace nwk {
 		num_elements_{num_elements}	{
 	}
 
-	auto CollectionVar::preInitialise() -> void {
+	auto CollectionVar::preInitialise(const VarPool&) -> void {
 		for (auto i{ 1U }; i <= num_elements_; ++i) {
 			elements_.push_back(0);
 		}
@@ -642,14 +611,14 @@ namespace nwk {
 
 
 	auto QsECONCollectionVar::act() -> void {
-		std::string s;
-		for (auto term : elements_) {
-			s += std::format("{};", term);
-		};
-		if (!s.empty()) { //  defensive programming added, 14 May 2016
-			s.pop_back();  // last semicolon
+		std::string payload;
+		for (const auto value : elements_) {
+			std::format_to(std::back_inserter(payload), "{};", value);
 		}
-		g_str[static_cast<uint32_t>(qcode_)] = s;
+		if (!payload.empty()) {
+			payload.pop_back();
+		}
+		g_str[static_cast<uint32_t>(qcode_)] = std::move(payload);
 		sendToPSX();
 	}
 
@@ -660,48 +629,35 @@ namespace nwk {
 
 
 
-	Qs120Var::Qs120Var(const Qcode q, std::string const& name, const uint32_t num_elements)
+	QsControlCollectionVar::QsControlCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements)
 		:
-		QsECONCollectionVar(q, name, num_elements) {
+		QsECONCollectionVar(q, name, num_elements),
+		registeredElements_(num_elements, false) {
 	}
 
-
-	auto Qs120Var::act() -> void {
-		// for the items not in use, take the PSX value (because they might be controlled via USB and not via the Network
-		if (g_ElevatorStick != gkNotUsedControl) {
-			elements_.at(0) = g_ElevatorStick;
-		}
-		if (g_AileronControlW != gkNotUsedControl) {
-			elements_.at(1) = g_AileronControlW;
-		}
-		if (g_RudderPedals != gkNotUsedControl) {
-			elements_.at(2) = g_RudderPedals;
-		}
-		QsECONCollectionVar::act();
+	auto QsControlCollectionVar::registerElement(const uint32_t element_number) -> void {
+		registeredElements_.at(element_number) = true;
 	}
 
-
-
-
-
-
-
-
-	Qs357Var::Qs357Var(const Qcode q, std::string const& name, const uint32_t num_elements)
-		:
-		QsECONCollectionVar(q, name, num_elements) {
+	auto QsControlCollectionVar::applyPsxRow(std::span<const int32_t> values) -> void {
+		if (values.size() != elements_.size()) {
+			throw std::invalid_argument("Unexpected PSX control row size");
+		}
+		// Unregistered controls can still be operated in PSX, for example via USB.
+		for (std::size_t position = 0; position < values.size(); ++position) {
+			if (!registeredElements_[position]) {
+				elements_[position] = values[position];
+			}
+		}
+		psxRowReceived_ = true;
+		act();
 	}
 
-
-	auto Qs357Var::act() -> void {
-		// for the items not in use, take the PSX value (because they might be controlled via USB and not via the Network
-		if (g_ToeBrakeLeft != gkNotUsedControl) {
-			elements_.at(0) = g_ToeBrakeLeft;
+	auto QsControlCollectionVar::act() -> void {
+		// A partially registered collection needs the first PSX row before it can send.
+		if (psxRowReceived_ || std::ranges::all_of(registeredElements_, std::identity{})) {
+			QsECONCollectionVar::act();
 		}
-		if (g_ToeBrakeRight != gkNotUsedControl) {
-			elements_.at(1) = g_ToeBrakeRight;
-		}
-		QsECONCollectionVar::act();
 	}
 
 
@@ -710,46 +666,44 @@ namespace nwk {
 
 	QsCBLineVar::QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements)
 		:
-		CollectionVar(q, name, num_elements) {
+		CollectionVar(q, name, num_elements),
+		registered_elements_(num_elements, false) {
 	}
 
+	auto QsCBLineVar::registerElement(uint32_t element_number) -> void {
+		registered_elements_.at(element_number) = true;
+	}
 
 	auto QsCBLineVar::act() -> void {
-		auto panel{ g_str[static_cast<uint32_t>(qcode_)] };
-		for (auto i{ 0U }; i < num_elements_; ++i) {
-			const char p{ panel.at(i) };
-			const auto c{ elements_.at(i) };
-			if (p == gkxChar || p == gkRChar) {
-				// do nothing
-			} else if (p == gknChar) {
-				if (1 == c) {
-					panel.at(i) = gkNChar;
-				}
-			} else if (p == gkNChar) {
-				if (0 == c) {
-					panel.at(i) = gknChar;
-				}
-			} else if (p == gkyChar) {
-				if (1 == c) {
-					panel.at(i) = gkYChar;
-				}
-			} else if (p == gkYChar) {
-				if (0 == c) {
-					panel.at(i) = gkyChar;
-				}
-			} else if (p == gkbChar) {
-				if (1 == c) {
-					panel.at(i) = gkBChar;
-				}
-			} else {
-				if (p == gkBChar) {
-					if (0 == c) {
-						panel.at(i) = gkbChar;
-					}
-				}
+		auto& panel{ g_str[static_cast<uint32_t>(qcode_)] };
+		if (panel.size() < num_elements_) {
+			// Keep the SIOC values until PSX supplies a complete row.
+			return;
+		}
+		for (auto position{ 0U }; position < num_elements_; ++position) {
+			if (!registered_elements_[position]) {
+				continue;
 			}
-		};
-		g_str[static_cast<uint32_t>(qcode_)] = panel;
+			const auto value = elements_.at(position);
+			if (value != 0 && value != 1) {
+				continue;
+			}
+			auto& state = panel.at(position);
+			switch (state) {
+			case 'n':
+			case 'N':
+				state = value == 0 ? 'n' : 'N';
+				break;
+			case 'y':
+			case 'Y':
+				state = value == 0 ? 'y' : 'Y';
+				break;
+			case 'b':
+			case 'B':
+				state = value == 0 ? 'b' : 'B';
+				break;
+			}
+		}
 		sendToPSX();
 	}
 
@@ -764,13 +718,15 @@ namespace nwk {
 
 
 	auto QsDeltaCollectionVar::act() -> void {
-		std::string s;
-    std::ranges::for_each(std::as_const(elements_), [&s](const auto term) -> auto {s += std::format("{};", term); });
-		if (!s.empty()) {
-			s.pop_back();
+		std::string payload;
+		for (const auto step : elements_) {
+			std::format_to(std::back_inserter(payload), "{};", step);
 		}
-		std::ranges::for_each(elements_, [](auto& e) -> auto {e = 0; });
-		lf_putDCVInQueue(DeltaColVal{ qcode_, s });
+		if (!payload.empty()) {
+			payload.pop_back();
+		}
+		std::ranges::fill(elements_, 0);
+		lf_putDCVInQueue(DeltaColVal{ qcode_, std::move(payload) });
 	}
 
 
@@ -780,14 +736,11 @@ namespace nwk {
   }
 
   auto QsDeltaCollectionVar2::act() -> void {
-    std::string s;
-    if (elements_[1] == 0) {  // the push button of the single rotary encoder
-      s = std::format("0;0;{}", elements_[0]);
-    } else {
-      s = std::format("0;{};0", elements_[0]);
-    }
+    const auto step = elements_[0];
+    const bool bigStepSelected = elements_[1] != 0;
+    auto payload = std::format("0;{};{}", bigStepSelected ? step : 0, bigStepSelected ? 0 : step);
     elements_[0] = 0;
-    lf_putDCVInQueue(DeltaColVal{qcode_, s});
+    lf_putDCVInQueue(DeltaColVal{qcode_, std::move(payload)});
   }
 
 
@@ -828,57 +781,20 @@ namespace nwk {
 
 
 	auto WxRdrPanelPushVar::act() -> void {
-		// for the definition of the elements, see Qs104 in varpool.cpp 
-		auto s{WxRdrPanelPushVar::sw2Str(elements_.at(0))};
-		if (1 == elements_.at(1)) {
-			s += gkgChar;
-		} else {
-			s += gkGChar;
-		}
-		if (1 == elements_.at(2)) {
-			s += gkaChar;
-		} else {
-			s += gkAChar;
-		}
-		if (1 == elements_.at(3)) {
-			s += gkrChar;
-		} else {
-			s += gkRChar;
-		}
-		if (1 == elements_.at(4)) {
-			s += gkeChar;
-		} else {
-			s += gkEChar;
-		}
-		s += WxRdrPanelPushVar::sw2Str(elements_.at(5));
-		if (1 == elements_.at(6)) {
-			s += gkgChar;
-		} else {
-			s += gkGChar;
-		}
-		g_str[static_cast<uint32_t>(qcode_)] = s;
+		const auto buttonState = [this](std::size_t position, char released, char pressed) {
+			return elements_.at(position) == 1 ? pressed : released;
+		};
+		g_str[static_cast<uint32_t>(qcode_)] = std::format("{}{}{}{}{}{}{}",
+			modePattern(elements_.at(0)), buttonState(1, 'G', 'g'), buttonState(2, 'A', 'a'),
+			buttonState(3, 'R', 'r'), buttonState(4, 'E', 'e'),
+			modePattern(elements_.at(5)), buttonState(6, 'G', 'g'));
 		sendToPSX();
 	}
 
-	auto WxRdrPanelPushVar::sw2Str(const int32_t i) -> std::string {
-		std::string s;
-		switch (i) {
-		case 0:
-			s = "fWTM"s;
-			break;
-		case 1:
-			s = "FwTM"s;
-			break;
-		case 2:
-			s = "FWtM"s;
-			break;
-		case 3:
-			s = "FWTm"s;
-			break;
-		default:
-			break;
-		}
-		return s;
+	auto WxRdrPanelPushVar::modePattern(const int32_t mode) -> std::string_view {
+		constexpr std::array patterns{"fWTM"sv, "FwTM"sv, "FWtM"sv, "FWTm"sv};
+		const auto index = static_cast<std::size_t>(mode);
+		return index < patterns.size() ? patterns[index] : std::string_view{};
 	}
 
 
@@ -912,8 +828,13 @@ namespace nwk {
 
 
 	auto WxRdrPanelTurnVar::act() -> void {
-		const auto s{std::format("{};{};{};{}", elements_.at(0), elements_.at(1) - 6, elements_.at(2), elements_.at(3) - 6)};
-		g_str[static_cast<uint32_t>(qcode_)] = s;
+		constexpr int32_t kNeutralGainIndex{6};
+		const auto captainTilt = elements_.at(0);
+		const auto captainGain = elements_.at(1) - kNeutralGainIndex;
+		const auto firstOfficerTilt = elements_.at(2);
+		const auto firstOfficerGain = elements_.at(3) - kNeutralGainIndex;
+		g_str[static_cast<uint32_t>(qcode_)] = std::format("{};{};{};{}",
+			captainTilt, captainGain, firstOfficerTilt, firstOfficerGain);
 		sendToPSX();
 	}
 
@@ -930,14 +851,16 @@ namespace nwk {
 
 
 	auto QhMomActionCollectionVar::act() -> void {
-		// DELTA
-		if (1 == elements_.at(0)) {
-			val_ = 1;
-			elements_.at(0) = 0;
+		auto& leftButton = elements_.at(0);
+		auto& rightButton = elements_.at(1);
+		const bool leftPressed = leftButton == 1;
+		const bool rightPressed = rightButton == 1;
+		val_ = (leftPressed ? 1 : 0) | (rightPressed ? (1 << 1) : 0);
+		if (leftPressed) {
+			leftButton = 0;
 		}
-		if (1 == elements_.at(1)) {
-			val_ += 2;
-			elements_.at(1) = 0;
+		if (rightPressed) {
+			rightButton = 0;
 		}
 		sendToPSX(val_);
 		val_ = 0;
@@ -955,17 +878,12 @@ namespace nwk {
 
 
 	auto QhEVACPshButtonsCollectionVar::act() -> void {
-		// MIXED:
-		if (1 == elements_.at(0)) {
-			// DELTA
-			val_ = 1;
-			elements_.at(0) = 0;
-		} else {
-			val_ = 0;
-		}
-		if (1 == elements_.at(1)) {
-			// ECON
-			val_ += 2;
+		auto& hornButton = elements_.at(0);
+		const bool hornPressed = hornButton == 1;
+		const bool testPressed = elements_.at(1) == 1;
+		val_ = (hornPressed ? 1 : 0) | (testPressed ? (1 << 1) : 0);
+		if (hornPressed) {
+			hornButton = 0;
 		}
 		sendToPSX(val_);
 	}
@@ -983,11 +901,9 @@ namespace nwk {
 
 
 	auto QhEVACSignalCmndsCollectionVar::act() -> void {
-		// ECON:
-		val_ = elements_.at(0);
-		if (1 == elements_.at(1)) {
-			val_ += 8;
-		}
+		const auto pilotSignal = elements_.at(0);
+		const auto flightAttendantSignal = elements_.at(1) == 1 ? (1 << 3) : 0;
+		val_ = pilotSignal + flightAttendantSignal;
 		sendToPSX(val_);
 	}
 
@@ -1015,22 +931,14 @@ namespace nwk {
 	}
 
 	auto QhFireSwitchVar::act() -> void {
-		val_ = 0;
-		if (1 == elements_.at(0)) {
-			val_ = gkBit0;
-		}
-		if (1 == elements_.at(5)) {
-			val_ += gkBit5;
-		}
-		if (1 == elements_.at(7)) {
-			val_ += gkBit7;
-		} else if (1 == elements_.at(8)) {
-			val_ += gkBit8;
-		} else if (1 == elements_.at(9)) {
-			val_ += gkBit9;
-		} else {
-			if (1 == elements_.at(10)) {
-				val_ += gkBit10;
+		const auto pullMask = elements_.at(0) == 1 ? 1 : 0;
+		const auto overrideMask = elements_.at(5) == 1 ? (1 << 5) : 0;
+		val_ = pullMask | overrideMask;
+		// The lowest active angle bit has priority when contacts overlap.
+		for (auto angleBit = 7U; angleBit <= 10U; ++angleBit) {
+			if (elements_.at(angleBit) == 1) {
+				val_ |= (1 << angleBit);
+				break;
 			}
 		}
 		sendToPSX(val_);
@@ -1067,13 +975,15 @@ namespace nwk {
 	}
 
 	auto GuaOnOffOnVar::act() -> void {
-		// ECON
+		constexpr int32_t kGuardOpenFirstPosition{1 << 1};
+		constexpr int32_t kGuardOpenSecondPosition{0};
+		constexpr int32_t kGuardClosedCenter{(1 << 2) | 1};
 		if (1 == elements_.at(0)) {
-			val_ = 2;  // guard open and one outer position
+			val_ = kGuardOpenFirstPosition;
 		} else if (1 == elements_.at(1)) {
-			val_ = 0;  // guard open and other outer position
+			val_ = kGuardOpenSecondPosition;
 		} else {
-			val_ = 5;  // centered and guard closed
+			val_ = kGuardClosedCenter;
 		}
 		sendToPSX(val_);
 	}
@@ -1091,10 +1001,9 @@ namespace nwk {
 		element_number_{ element_number }	{
 	}
 
-	auto CollRotSwitchTerminal::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+	auto CollRotSwitchTerminal::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
+		collection_object_->registerElement(element_number_);
 	}
 
 	auto CollRotSwitchTerminal::act() -> void {
@@ -1105,7 +1014,7 @@ namespace nwk {
 	}
 
 	auto CollRotSwitchTerminal::getType() const -> std::string {
-		return gkRStr;
+		return "R";
 	}
 
 
@@ -1118,22 +1027,10 @@ namespace nwk {
 
 
 
-	CollRotSwitchTerminal1::CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number)
+	CollOnOffSwitch::CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, uint32_t element_number, const Type type)
 		:
-		CollRotSwitchTerminal(q, name, controlling_var, 0, terminal_number) {
-	}
-
-
-
-
-
-
-
-
-
-	CollOnOffSwitch::CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, uint32_t element_number)
-		:
-		CollRotSwitchTerminal(q, name, controlling_var, element_number, 0) {
+		CollRotSwitchTerminal(q, name, controlling_var, element_number, 0),
+		type_{type} {
 	}
 
 	auto CollOnOffSwitch::act() -> void {
@@ -1143,48 +1040,25 @@ namespace nwk {
 	}
 
 	auto CollOnOffSwitch::getType() const -> std::string {
-		return gkAStr;
+		return type_ == Type::OnOff ? "A" : "O";
 	}
 
 
 
-
-
-	OnOffOnSwitch::OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number)
+	CollInfiniteRotarySelector::CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const Qcode controlling_var, const uint32_t element_number, const bool invertFromDefault)
 		:
-		CollOnOffSwitch(q, name, controlling_var, element_number) {
-	}
-
-	auto OnOffOnSwitch::getType() const -> std::string {
-		return gkOStr;
-	}
-
-
-
-	CollInfiniteRotarySelector::CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction)
-		:
-		InfiniteRotarySelector(q, name, range, direction),
+		InfiniteRotarySelector(q, name, deltaLimit, invertFromDefault),
 		controlling_var_{ controlling_var },
 		element_number_{ element_number } {
 	}
 
-	auto CollInfiniteRotarySelector::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); collection_object_ == nullptr) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+	auto CollInfiniteRotarySelector::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollInfiniteRotarySelector::act() -> void {
 		if (val_ != 0) {
-			auto v{ val_ };
-			if (v > max_delta_high_) {
-				v = max_delta_high_;
-			} else { 
-				if (v < max_delta_low_) {
-					v = max_delta_low_;
-				}
-			}
-			(*collection_object_).setElementValue(element_number_, (direction_ ? -1 : 1) * v);
+			(*collection_object_).setElementValue(element_number_, boundedDelta());
 			val_ = 0;
 		}
 	}
@@ -1208,10 +1082,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollValueControlVar::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+	auto CollValueControlVar::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollValueControlVar::act() -> void {
@@ -1232,10 +1104,9 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollContinuousValueControlVar::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+	auto CollContinuousValueControlVar::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
+		collection_object_->registerElement(element_number_);
 	}
 
 	auto CollContinuousValueControlVar::act() -> void {
@@ -1255,10 +1126,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollPotentiometer270ControlVar::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+	auto CollPotentiometer270ControlVar::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollPotentiometer270ControlVar::act() -> void {
@@ -1284,10 +1153,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollMomActionSwitch::preInitialise() -> void {
-		if (collection_object_ = static_pointer_cast<CollectionVar>(varptrfie_(controlling_var_)); !collection_object_) {
-			ControlVar::controllingObjectError(controlling_var_);
-		}
+	auto CollMomActionSwitch::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollMomActionSwitch::act() -> void {
@@ -1308,104 +1175,27 @@ namespace nwk {
 
 
 
-	ExpPshButton::ExpPshButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode expqcode)
+	ExpPshButton::ExpPshButton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode, const Type type)
 		:
 		ExpControlVar(q, name, expqcode),
-		key_number_{ key_number } {
+		key_number_{ key_number },
+		type_{type} {
 	}
 
 	auto ExpPshButton::setValue(const int32_t v) -> void {
-		if (0 == v || 1 == v) {
+		if (v == 0 || v == 1) {
 			ControlVar::setValue(v);
 		}
 	}
 
+	auto ExpPshButton::act() -> void {
+		const auto code = type_ == Type::Hold && val_ != 1 ? -1 : static_cast<int32_t>(key_number_);
+		ExpControlVar::sendToPSX(code);
+	}
+
 	auto ExpPshButton::getType() const -> std::string {
-		return gkMStr;
+		return type_ == Type::Hold ? "H" : "M";
 	}
-
-
-
-
-	TransponderKey::TransponderKey(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode)
-		:
-		ExpPshButton(q, name, key_number, expqcode) {
-	}
-
-	auto TransponderKey::act() -> void {
-		if (key_number_ < 10) {
-			sendToPSX(key_number_);
-		} else { // key 10 and 11
-			if (1 == val_) {
-				sendToPSX(key_number_);
-			} else {
-				sendToPSX(-1);
-			}
-		}
-	}
-
-	auto TransponderKey::getType() const -> std::string {
-		return (key_number_ < 10) ? gkMStr : gkHStr;
-	}
-
-
-
-
-
-
-
-	RcpPushbutton::RcpPushbutton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode)
-		:
-		ExpPshButton(q, name, key_number, expqcode) {
-	}
-
-	auto RcpPushbutton::act() -> void {
-		if (key_number_ > 0) {
-			sendToPSX(key_number_);
-		} else { // key = 0
-			if (1 == val_) {
-				sendToPSX(key_number_);
-			} else {
-				sendToPSX(-1);
-			}
-		}
-	}
-
-	auto RcpPushbutton::getType() const -> std::string {
-		return (key_number_ > 0) ? gkMStr : gkHStr;
-	}
-
-
-
-
-
-
-
-
-	AcpPushbutton::AcpPushbutton(const Qcode q, std::string const& name, const uint32_t key_number, const Qcode expqcode)
-		:
-		ExpPshButton(q, name, key_number, expqcode) {
-	}
-
-	auto AcpPushbutton::act() -> void {
-		if (key_number_ <= 22) {
-			sendToPSX(key_number_);
-		} else {  // 26 or 27
-			if (1 == val_) {
-				sendToPSX(key_number_);
-			} else {
-				sendToPSX(-1);
-			}
-		}
-	}
-
-	auto AcpPushbutton::getType() const -> std::string {
-		return (key_number_ <= 22) ? gkMStr : gkHStr;
-	}
-
-
-
-
 
 
 
@@ -1417,29 +1207,32 @@ namespace nwk {
 
 
 	auto OCKeyboard::act() -> void {
-		if (val_ != 0) {
-			auto key{ l_OCCdu_keys.at(val_) };
-			if (key >= 0 && key <= 68) {
-				if (60L == key) {
-					if (atc_sent_) {
-						sendToPSX(-1);
-						atc_sent_ = false;
-					} else {
-						sendToPSX(key);
-						atc_sent_ = true;
-					}
-				} else {
-					sendToPSX(key);
-					if (39 == key) {
-						gf_sendCDUClearDelayed(qcode_);
-					}
-				}
-			}
+		const auto index = static_cast<std::size_t>(val_);
+		if (val_ <= 0 || index >= l_OCCdu_keys.size()) {
+			return;
+		}
+		const auto keyCode = l_OCCdu_keys.at(index);
+		if (keyCode > 68) {
+			return;
+		}
+
+		constexpr int32_t kAtcKey{60};
+		constexpr int32_t kClrKey{39};
+		const auto key = static_cast<int32_t>(keyCode);
+		if (key == kAtcKey) {
+			sendToPSX(atc_sent_ ? -1 : key);
+			atc_sent_ = !atc_sent_;
+			return;
+		}
+
+		sendToPSX(key);
+		if (key == kClrKey) {
+			gf_sendCDUClearDelayed(qcode_);
 		}
 	}
 
 	auto OCKeyboard::getType() const -> std::string {
-		return gkKStr;
+		return "K";
 	}
 
 
@@ -1466,12 +1259,12 @@ namespace nwk {
 		val_ = 373737;   // an unlikely start value  as 'undefined'
 	}
 
-	auto InfoVar::preInitialise() -> void {
+	auto InfoVar::preInitialise(const VarPool&) -> void {
 	}
 
 	auto InfoVar::setValue(const int32_t v) -> void {
 		val_ = v;
-		sendToSioc();
+		toSIOC_.writeToBuffer(QcodeValueData{qcode_, val_});
 	}
 
 	auto InfoVar::act() -> void {
@@ -1479,13 +1272,12 @@ namespace nwk {
 
 	auto InfoVar::checkAct(const int32_t panelVal) -> void {
 		if (val_ != panelVal) {
-			val_ = panelVal;
-			sendToSioc();
+			InfoVar::setValue(panelVal);
 		}
 	}
 
-	auto InfoVar::sendToSioc() -> void {
-		(*tosiocptr_).writeToBuffer(QcodeValueData(qcode_, val_));
+	auto InfoVar::psxValueForOwnCode() const -> int32_t {
+		return psxValue(qcode_);
 	}
 
 	auto InfoVar::isInfoVar() const noexcept -> bool {
@@ -1505,17 +1297,17 @@ namespace nwk {
 	//  Description :
 	//
 	//      Each IndicatorsRcp variable is a bitmask :
-	//        bit 0001 : VHF L light contact closed
-	//        bit 0002 : VHF C light contact closed
-	//        bit 0004 : VHF R light contact closed
-	//        bit 0008 : HF L light contact closed
-	//        bit 0032 : HF R light contact closed
-	//        bit 0064 : Offside tuning light contact closed
-	//        bit 0128 : FAIL displayed on the LCDs *
-	//        bit 0256 : INOP displayed on the LCDs *
-	//        bit 0512 : Panel is on
-	//        bit 4096 : LCDs are blank *
-	//        bit 8192 : MD&T test is on(all light contacts closed, all LCD segments on *)
+	//        bit 0 : VHF L light contact closed
+	//        bit 1 : VHF C light contact closed
+	//        bit 2 : VHF R light contact closed
+	//        bit 3 : HF L light contact closed
+	//        bit 5 : HF R light contact closed
+	//        bit 6 : Offside tuning light contact closed
+	//        bit 7 : FAIL displayed on the LCDs *
+	//        bit 8 : INOP displayed on the LCDs *
+	//        bit 9 : Panel is on
+	//        bit 12 : LCDs are blank *
+	//        bit 13 : MD&T test is on(all light contacts closed, all LCD segments on *)
 
 	//  amL and amR are in Qs106 .. Qs108, see FromPSXClient
 
@@ -1524,7 +1316,6 @@ namespace nwk {
 	//  ... or ...
 	//  ... the HF R light is contact closed and amR is not zero
 
-
 	RCPIndicatorLights::RCPIndicatorLights(const Qcode q, std::string const& name, const Qcode volt)
 		:
 		InfoVar(q, name),
@@ -1532,36 +1323,9 @@ namespace nwk {
 	}
 
 	auto RCPIndicatorLights::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if ((v & gk8KU) != 0) {
-			v += gkBit14 + gkBit15 + gkBit16 + gkBit17 + gkBit18 + gkBit19;
-		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 1) != 0) {
-				v += gkBit14;
-			}
-			if ((v & 2) != 0) {
-				v += gkBit15;
-			}
-			if ((v & 4) != 0) {
-				v += gkBit16;
-			}
-			if ((v & 8) != 0) {
-				v += gkBit17;
-				if (g_amL.at(static_cast<uint32_t>(qcode_) - static_cast<uint32_t>(Qcode::Qi92))) {
-					v += gkBit20;
-				}
-			}
-			if ((v & 32) != 0) {
-				v += gkBit18;
-				if (g_amR.at(static_cast<uint32_t>(qcode_) - static_cast<uint32_t>(Qcode::Qi92))) {
-					v += gkBit20;
-				}
-			}
-			if ((v & 64) != 0) {
-				v += gkBit19;
-			}
-		}
-		checkAct(v);
+		const auto status = psxValueForOwnCode();
+		const auto amModes = g_RcpHfAmModes.forIndicator(qcode_);
+		checkAct(rcp::formatIndicators(status, psxValue(volt_) > 0, amModes));
 	}
 
 	auto RCPIndicatorLights::getType() const -> std::string {
@@ -1581,10 +1345,10 @@ namespace nwk {
 	//  Description :
 
 	//  Every Qi indicator light variable is a bitmask :
-	//  bit 0001 : light contact closed by system other than MD & T
-	//  bit 0002 : first light bulb broken
-	//  bit 0004 : second light bulb broken
-	//  bit 8192 : light contact closed by MD & T
+	//  bit 0 : light contact closed by system other than MD & T
+	//  bit 1 : first light bulb broken
+	//  bit 2 : second light bulb broken
+	//  bit 13 : light contact closed by MD & T
 
 	IndicatorLightNotIntegrated::IndicatorLightNotIntegrated(const Qcode q, std::string const& name, const Qcode volt)
 		:
@@ -1594,37 +1358,15 @@ namespace nwk {
 
 
 	auto IndicatorLightNotIntegrated::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if ((v & gk8KU) != 0) {
-			auto b{ false };
-			if (0 == (v & 2)) {
-				v += gkBit14;
-				b = true;
-			}
-			if (0 == (v & 4)) {
-				v += gkBit15;
-				b = true;
-			}
-			if (b) {
-				v += gkBit16;
-			}
-		} else {
-			if ((v & 1) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-				auto b{ false };
-				if (0 == (v & 2)) {
-					v += gkBit14;
-					b = true;
-				}
-				if (0 == (v & 4)) {
-					v += gkBit15;
-					b = true;
-				}
-				if (b) {
-					v += gkBit16;
-				}
-			}
-		}
-		checkAct(v);
+		constexpr int32_t kNormalLightContactMask{1 << 0};
+		constexpr int32_t kFirstBulbBrokenMask{1 << 1};
+		constexpr int32_t kSecondBulbBrokenMask{1 << 2};
+		const auto v = psxValueForOwnCode();
+		const auto light_bits = lampTestOrPoweredContact(v, kNormalLightContactMask, volt_)
+			? twoBulbLightBits((v & kFirstBulbBrokenMask) == 0,
+				(v & kSecondBulbBrokenMask) == 0) << kFirstTwoBulbLightBit
+			: 0;
+		checkAct(v + light_bits);
 	}
 
 
@@ -1642,12 +1384,12 @@ namespace nwk {
 	//  LightsCduC(Qi87)
 	//  LightsCduR(Qi88)
 
-	//  bit 0001 : EXEC light contact closed by CDU
-	//  bit 0002 : DSPY light contact closed by CDU
-	//  bit 0004 : FAIL light contact closed by CDU
-	//  bit 0008 : MSG light contact closed by CDU
-	//  bit 0016 : OFST light contact closed by CDU
-	//  bit 8192 : all light contacts closed by MD & T
+	//  bit 0 : EXEC light contact closed by CDU
+	//  bit 1 : DSPY light contact closed by CDU
+	//  bit 2 : FAIL light contact closed by CDU
+	//  bit 3 : MSG light contact closed by CDU
+	//  bit 4 : OFST light contact closed by CDU
+	//  bit 13 : all light contacts closed by MD & T
 
 	CduIndicatorLights::CduIndicatorLights(const Qcode q, std::string const& name, const Qcode volt)
 		:
@@ -1656,25 +1398,14 @@ namespace nwk {
 	}
 
 	auto CduIndicatorLights::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if ((v & gk8KU) != 0) {
-			v = gkBit14 + gkBit15 + gkBit16 + gkBit17 + gkBit18;
-		} else if (g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 1) != 0) {
-				v += gkBit14;
-			}
-			if ((v & 2) != 0) {
-				v += gkBit15;
-			}
-			if ((v & 4) != 0) {
-				v += gkBit16;
-			}
-			if ((v & 8) != 0) {
-				v += gkBit17;
-			}
-			if ((v & 16) != 0) {
-				v += gkBit18;
-			}
+		constexpr int32_t kCduLightContactMask{ 0b1'1111 };
+		constexpr int kCduContactToSiocShift{ 14 };
+		constexpr int32_t kCduLampTestPattern{ kCduLightContactMask << kCduContactToSiocShift };
+		auto v = psxValueForOwnCode();
+		if (mdtLampTestActive(v)) {
+			v = kCduLampTestPattern;
+		} else if (psxValue(volt_) > 0) {
+			v += (v & kCduLightContactMask) << kCduContactToSiocShift;
 		}
 		checkAct(v);
 	}
@@ -1691,11 +1422,6 @@ namespace nwk {
 	QcodeInfo::QcodeInfo(const Qcode q, std::string const& name)
 		:
 		InfoVar(q, name) {
-	}
-
-	auto QcodeInfo::setValue(const int32_t v) -> void {
-		val_ = v;
-		sendToSioc();
 	}
 
 	auto QcodeInfo::check() -> void {
@@ -1723,18 +1449,18 @@ namespace nwk {
 	auto StbyCompass::setValue(const int32_t v) -> void {
 		// v = 0..3600 for 360 degrees
 		if (abs(v - val_) > 5) {  // reduce the amount of traffic to SIOC
-			val_ = v;
-			sendToSioc();
+			InfoVar::setValue(v);
 		}
 	}
 
 
 
 
-	ExpQscodeInfo::ExpQscodeInfo(const Qcode q, std::string const& name, const Qcode expqcode)
+	ExpQscodeInfo::ExpQscodeInfo(const Qcode q, std::string const& name, const Qcode expqcode, const Type type)
 		:
 		QcodeInfo(q, name),
-		expqcode_{ expqcode } {
+		expqcode_{ expqcode },
+		type_{type} {
 	}
 
 
@@ -1746,14 +1472,8 @@ namespace nwk {
 
 
 
-	QhcodeInfo::QhcodeInfo(const Qcode q, std::string const& name, const Qcode expqcode)
-		:
-		ExpQscodeInfo(q, name, expqcode) {
-	}
-
-
-	auto QhcodeInfo::getType() const -> std::string {
-		return "Qh value (Virtual Switch position)"s;
+	auto ExpQscodeInfo::getType() const -> std::string {
+		return type_ == Type::VirtualSwitchPosition ? "Qh value (Virtual Switch position)"s : QcodeInfo::getType();
 	}
 
 
@@ -1777,6 +1497,10 @@ namespace nwk {
 		return gf_var2Qcode(expqcode_);
 	}
 
+	auto ExpQscodeInfoVar::psxSourceValue() const -> int32_t {
+		return psxValue(expqcode_);
+	}
+
 
 
 
@@ -1786,15 +1510,15 @@ namespace nwk {
 
 	//  MCP momentary action switches are similar to big momentary actions switches, they just have less features.
 
-	//  bit 0001 : switch pushed(server will internally delete this bit after a short delay)
-	//  bit 0002 : first light bulb broken
-	//  bit 0004 : second light bulb broken
-	//  bit 0008 : light contact closed by AFDS
-	//  bit 8192 : light contact closed by MD & T
+	//  bit 0 : switch pushed(server will internally delete this bit after a short delay)
+	//  bit 1 : first light bulb broken
+	//  bit 2 : second light bulb broken
+	//  bit 3 : light contact closed by AFDS
+	//  bit 13 : light contact closed by MD & T
 
 	//  The MD & T bit is necessary because when the test ends, the simulation needs to remember the light status before the test began, 
-	//  i.e.the light contact may have been commanded to close by the AFDS which uses bit 8. For a reading add - on, this means :
-	//  if ((value & (8 + 8192)) != 0) then light contact closed
+	//  i.e.the light contact may have been commanded to close by the AFDS which uses bit 3. For a reading add - on, this means :
+	//  The light contact is closed if either bit 3 or bit 13 is set.
 
 	IndicatorLightMcpIntegrated::IndicatorLightMcpIntegrated(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -1802,39 +1526,17 @@ namespace nwk {
 	}
 
 	auto IndicatorLightMcpIntegrated::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
-			auto b{ false };
-			if ((v & 2) == 0) {
-				v += gkBit14;
-				b = true;
-			}
-			if ((v & 4) == 0) {
-				v += gkBit15;
-				b = true;
-			}
-			if (b) {
-				v += gkBit16;
-			}
-		} else {
-			auto b{ false };
-			if ((v & 8) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK4a)) > 0) {
-				if ((v & 2) == 0) {
-					v += gkBit14;
-					b = true;
-				}
-			}
-			if ((v & 8) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK6b)) > 0) {
-				if ((v & 4) == 0) {
-					v += gkBit15;
-					b = true;
-				}
-			}
-			if (b) {
-				v += gkBit16;
-			}
-		}
-		checkAct(v);
+		constexpr int32_t kAfdsLightContactMask{1 << 3};
+		constexpr int32_t kFirstBulbBrokenMask{1 << 1};
+		constexpr int32_t kSecondBulbBrokenMask{1 << 2};
+		const auto v = psxSourceValue();
+		const bool lamp_test = mdtLampTestActive(v);
+		const bool contact_closed = (v & kAfdsLightContactMask) != 0;
+		const bool first_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK4a) > 0);
+		const bool second_enabled = lamp_test || (contact_closed && psxValue(Qcode::dimRelayK6b) > 0);
+		const auto light_bits = twoBulbLightBits(first_enabled && (v & kFirstBulbBrokenMask) == 0,
+			second_enabled && (v & kSecondBulbBrokenMask) == 0) << kFirstTwoBulbLightBit;
+		checkAct(v + light_bits);
 	}
 
 
@@ -1848,21 +1550,21 @@ namespace nwk {
 
 
 
-	//  bit 0001 : switch pushed
-	//  bit 0002 : upper(or left) light : first bulb broken
-	//  bit 0004 : upper(or left) light : second bulb broken
-	//  bit 0008 : lower(or right) light : first bulb broken
-	//  bit 0016 : lower(or right) light : second bulb broken
-	//  bit 0032 : covered
-	//  bit 0064 : wired
-	//  bit 0128 : upper(or left) light contact closed by system other than MD & T
-	//  bit 0256 : lower(or right) light contact closed by system other than MD & T
-	//  bit 8192 : all light contacts closed by MD & T
+	//  bit 0 : switch pushed
+	//  bit 1 : upper(or left) light : first bulb broken
+	//  bit 2 : upper(or left) light : second bulb broken
+	//  bit 3 : lower(or right) light : first bulb broken
+	//  bit 4 : lower(or right) light : second bulb broken
+	//  bit 5 : covered
+	//  bit 6 : wired
+	//  bit 7 : upper(or left) light contact closed by system other than MD & T
+	//  bit 8 : lower(or right) light contact closed by system other than MD & T
+	//  bit 13 : all light contacts closed by MD & T
 
-	//  The MD & T bit is necessary because when the test ends, the simulation needs to remember the light status before the test began, i.e.the light contact may have been commanded to close by a system other than the MD & T.Systems other than the MD & T use bit 128 or 256. For a reading add - on, this means :
+	//  The MD & T bit is necessary because when the test ends, the simulation needs to remember the light status before the test began, i.e.the light contact may have been commanded to close by a system other than the MD & T.Systems other than the MD & T use bit 7 or bit 8. For a reading add - on, this means :
 
-	//  if ((value & (128 + 8192)) != 0) then upper(or left) light contact closed
-	//    if ((value & (256 + 8192)) != 0) then lower(or right) light contact closed
+	//  The upper (or left) light contact is closed if either bit 7 or bit 13 is set.
+	//  The lower (or right) light contact is closed if either bit 8 or bit 13 is set.
 
 	IndicatorLightBigActionSwitch::IndicatorLightBigActionSwitch(const Qcode q, std::string const& name, const Qcode volt_up, const Qcode volt_down, const Qcode expqcode)
 		:
@@ -1872,73 +1574,29 @@ namespace nwk {
 	}
 
 	auto IndicatorLightBigActionSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
-			auto b{ false };
-			if ((v & 2) == 0) {
-				v += gkBit14;
-				b = true;
-			}
-			if ((v & 4) == 0) {
-				v += gkBit15;
-				b = true;
-			}
-			if (b) {
-				v += gkBit16;
-			}
-			b = false;
-			if ((v & 8) == 0) {
-				v += gkBit17;
-				b = true;
-			}
-			if ((v & 16) == 0) {
-				v += gkBit18;
-				b = true;
-			}
-			if (b) {
-				v += gkBit19;
-			}
-		} else {
-			if (g_dbp.at(static_cast<uint32_t>(volt_up_)) > 0) {
-				if ((v & 1) != 0) {
-					v += gkBit20;
-				}
-				if ((v & gk128) != 0) {
-					auto b{ false };
-					if ((v & 2) == 0) {
-						v += gkBit14;
-						b = true;
-					}
-					if ((v & 4) == 0) {
-						v += gkBit15;
-						b = true;
-					}
-					if (b) {
-						v += gkBit16;
-					}
-				}
-			}
-			if (g_dbp.at(static_cast<uint32_t>(volt_down_)) > 0) {
-				if ((v & 1) != 0) {
-					v += gkBit21;
-				}
-				if ((v & gk256) != 0) {
-					auto b{ false };
-					if ((v & 8) == 0) {
-						v += gkBit17;
-						b = true;
-					}
-					if ((v & 16) == 0) {
-						v += gkBit18;
-						b = true;
-					}
-					if (b) {
-						v += gkBit19;
-					}
-				}
-			}
-		}
-		checkAct(v);
+		constexpr int32_t kUpperFirstBulbBrokenMask{1 << 1};
+		constexpr int32_t kUpperSecondBulbBrokenMask{1 << 2};
+		constexpr int32_t kLowerFirstBulbBrokenMask{1 << 3};
+		constexpr int32_t kLowerSecondBulbBrokenMask{1 << 4};
+		constexpr int32_t kUpperLightContactMask{1 << 7};
+		constexpr int32_t kLowerLightContactMask{1 << 8};
+		constexpr int kLowerLightBit{17};
+		constexpr int32_t kUpperPressedMask{1 << 20};
+		constexpr int32_t kLowerPressedMask{1 << 21};
+		const auto v = psxSourceValue();
+		const bool lamp_test = mdtLampTestActive(v);
+		const bool normal_upper_power = !lamp_test && psxValue(volt_up_) > 0;
+		const bool normal_lower_power = !lamp_test && psxValue(volt_down_) > 0;
+		const bool upper_enabled = lamp_test || (normal_upper_power && (v & kUpperLightContactMask) != 0);
+		const bool lower_enabled = lamp_test || (normal_lower_power && (v & kLowerLightContactMask) != 0);
+		const auto upper_light_bits = twoBulbLightBits(upper_enabled && (v & kUpperFirstBulbBrokenMask) == 0,
+			upper_enabled && (v & kUpperSecondBulbBrokenMask) == 0) << kFirstTwoBulbLightBit;
+		const auto lower_light_bits = twoBulbLightBits(lower_enabled && (v & kLowerFirstBulbBrokenMask) == 0,
+			lower_enabled && (v & kLowerSecondBulbBrokenMask) == 0) << kLowerLightBit;
+		const bool pushed = (v & 1) != 0;
+		const auto pressed_bits = (pushed && normal_upper_power ? kUpperPressedMask : 0) |
+			(pushed && normal_lower_power ? kLowerPressedMask : 0);
+		checkAct(v + (upper_light_bits | lower_light_bits | pressed_bits));
 	}
 
 
@@ -1957,9 +1615,9 @@ namespace nwk {
 	//  Description :
 	//
 	//     Each fuel cutoff switch is a bitmask :
-	//     bit 0001 : Switch set to RUN
-	//     bit 0002 : Light bulb broken
-	//     bit 0004 : Light contact closed
+	//     bit 0 : Switch set to RUN
+	//     bit 1 : Light bulb broken
+	//     bit 2 : Light contact closed
 
 
 	IndicatorLightFuelCutoffSwitch::IndicatorLightFuelCutoffSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
@@ -1969,13 +1627,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & 4) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 2) == 0) {
-				v += gkBit3;
-			}
-		}
-		checkAct(v);
+		checkAct(switchValueWithSingleBulbState(psxSourceValue(), volt_));
 	}
 
 	auto IndicatorLightFuelCutoffSwitch::getType() const -> std::string {
@@ -1994,10 +1646,10 @@ namespace nwk {
 	//  Description :
 
 	//  Each switch is controlled manually but also by a solenoid.Each switch contains one bulb.Each switch is a Qh bitmask :
-	//  bit 0001 : Switch pulled
-	//  bit 0002 : Light bulb broken
-	//  bit 0004 : Light contact closed by start logic
-	//  bit 8192 : Light contact closed by MD & T
+	//  bit 0 : Switch pulled
+	//  bit 1 : Light bulb broken
+	//  bit 2 : Light contact closed by start logic
+	//  bit 13 : Light contact closed by MD & T
 
 	WhiteLightEngStartSwitch::WhiteLightEngStartSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
 		:
@@ -2006,15 +1658,12 @@ namespace nwk {
 	}
 
 	auto WhiteLightEngStartSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
-			if ((v & 2) == 0) {
-				v += gkBit14;
-			}
-		} else if ((v & 4) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			if ((v & 2) == 0) {
-				v += gkBit14;
-			}
+		constexpr int32_t kStartLogicContactMask{1 << 2};
+		constexpr int32_t kBrokenBulbMask{1 << 1};
+		constexpr int32_t kSiocLampMask{1 << 14};
+		auto v = psxSourceValue();
+		if (lampTestOrPoweredContact(v, kStartLogicContactMask, volt_) && (v & kBrokenBulbMask) == 0) {
+			v += kSiocLampMask;
 		}
 		checkAct(v);
 	}
@@ -2037,17 +1686,17 @@ namespace nwk {
 	//  Description :
 
 	//  Each fire switch is a Qh bitmask :
-	//  bit 0001 : pulled
-	//  bit 0002 : first light bulb broken
-	//  bit 0004 : second light bulb broken
-	//  bit 0008 : third light bulb broken
-	//  bit 0016 : fourth light bulb broken
-	//  bit 0032 : override lock pushed
-	//  bit 0064 : light contact closed
-	//  bit 0128 : handle angle - 22 degrees
-	//  bit 0256 : handle angle - 15 degrees
-	//  bit 0512 : handle angle + 15 degrees
-	//  bit 1024 : handle angle + 22 degrees
+	//  bit 0 : pulled
+	//  bit 1 : first light bulb broken
+	//  bit 2 : second light bulb broken
+	//  bit 3 : third light bulb broken
+	//  bit 4 : fourth light bulb broken
+	//  bit 5 : override lock pushed
+	//  bit 6 : light contact closed
+	//  bit 7 : handle angle - 22 degrees
+	//  bit 8 : handle angle - 15 degrees
+	//  bit 9 : handle angle + 15 degrees
+	//  bit 10 : handle angle + 22 degrees
 
 	IndicatorLightFireSwitch::IndicatorLightFireSwitch(const Qcode q, std::string const& name, Qcode volt, const Qcode expqcode)
 		:
@@ -2056,28 +1705,15 @@ namespace nwk {
 	}
 
 	auto IndicatorLightFireSwitch::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & 64) != 0 && g_dbp.at(static_cast<uint32_t>(volt_)) > 0) {
-			auto b{ false };
-			if ((v & 2) == 0) {
-				v += gkBit11;
-				b = true;
-			}
-			if ((v & 4) == 0) {
-				v += gkBit12;
-				b = true;
-			}
-			if ((v & 8) == 0) {
-				v += gkBit13;
-				b = true;
-			}
-			if ((v & 16) == 0) {
-				v += gkBit14;
-				b = true;
-			}
-			if (b) {
-				v += gkBit15;
-			}
+		constexpr int32_t kLightContactMask{1 << 6};
+		auto v = psxSourceValue();
+		if (lightContactClosedAndPowered(v, kLightContactMask, volt_)) {
+			constexpr int kFirstBrokenBulbBit{1};
+			constexpr int kFirstSiocBulbBit{11};
+			constexpr int32_t kBrokenBulbsMask{0b1111 << kFirstBrokenBulbBit};
+			constexpr int32_t kAnyBulbLitMask{1 << 15};
+			const auto lit_bulbs = (~v & kBrokenBulbsMask) << (kFirstSiocBulbBit - kFirstBrokenBulbBit);
+			v += lit_bulbs | (lit_bulbs != 0 ? kAnyBulbLitMask : 0);
 		}
 		checkAct(v);
 	}
@@ -2100,9 +1736,9 @@ namespace nwk {
 	//  Description :
 
 	//  Squib pushbutton installations are aircraft specific.Each squib pushbutton is a Qh bitmask :
-	//  bit 0001 : button pushed
-	//  bit 0002 : light bulb broken
-	//  bit 0004 : light contact closed
+	//  bit 0 : button pushed
+	//  bit 1 : light bulb broken
+	//  bit 2 : light contact closed
 
 	IndicatorLightSquibButton::IndicatorLightSquibButton(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -2110,13 +1746,7 @@ namespace nwk {
 	}
 
 	auto IndicatorLightSquibButton::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & 4) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2b)) > 0) {
-			if ((v & 2) == 0) {
-				v += gkBit3;
-			}
-		}
-		checkAct(v);
+		checkAct(switchValueWithSingleBulbState(psxSourceValue(), Qcode::dimRelayK2b));
 	}
 
 	auto IndicatorLightSquibButton::getType() const -> std::string {
@@ -2134,12 +1764,12 @@ namespace nwk {
 	//    Description :
 	//
 	//    Qh224 is a bitmask :
-	//    bit 0001 : guard closed
-	//    bit 0002 : switch up
-	//    bit 0004 : switch centered
+	//    bit 0 : guard closed
+	//    bit 1 : switch up
+	//    bit 2 : switch centered
 	//    else : switch down
-	//    bit 0008 : LED contact closed by system other than MD & T
-	//    bit 8192 : LED contact closed by MD & T
+	//    bit 3 : LED contact closed by system other than MD & T
+	//    bit 13 : LED contact closed by MD & T
 
 	IndicatorLightELT::IndicatorLightELT(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -2147,11 +1777,11 @@ namespace nwk {
 	}
 
 	auto IndicatorLightELT::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & gk8KU) != 0) {
-			v += gkBit14;
-		} else if ((v & 8) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
-			v += gkBit14;
+		constexpr int32_t kNormalLightContactMask{1 << 3};
+		constexpr int32_t kSiocLampMask{1 << 14};
+		auto v = psxSourceValue();
+		if (lampTestOrPoweredContact(v, kNormalLightContactMask, Qcode::nonDimC614)) {
+			v += kSiocLampMask;
 		}
 		checkAct(v);
 	}
@@ -2171,10 +1801,10 @@ namespace nwk {
 	//  Description :
 
 	//  Qh424 is a bitmask :
-	//  bit 0001 : EVAC signal commanded on by pilot
-	//  bit 0002 : Light contact closed by flasher
-	//  bit 0004 : Light contact closed by test push button
-	//  bit 0008 : EVAC signal commanded on by flight attendant
+	//  bit 0 : EVAC signal commanded on by pilot
+	//  bit 1 : Light contact closed by flasher
+	//  bit 2 : Light contact closed by test push button
+	//  bit 3 : EVAC signal commanded on by flight attendant
 
 	EvacLight::EvacLight(const Qcode q, std::string const& name, const Qcode expqcode)
 		:
@@ -2182,9 +1812,12 @@ namespace nwk {
 	}
 
 	auto EvacLight::check() -> void {
-		auto v{ g_dbp.at(static_cast<uint32_t>(expqcode_)) };
-		if ((v & (2 + 4)) != 0 && g_dbp.at(static_cast<uint32_t>(Qcode::nonDimC614)) > 0) {
-			v += gkBit5;
+		constexpr int32_t kFlasherContactMask{1 << 1};
+		constexpr int32_t kTestButtonContactMask{1 << 2};
+		constexpr int32_t kSiocLampMask{1 << 5};
+		auto v = psxSourceValue();
+		if (lightContactClosedAndPowered(v, kFlasherContactMask | kTestButtonContactMask, Qcode::nonDimC614)) {
+			v += kSiocLampMask;
 		}
 		checkAct(v);
 	}
@@ -2198,6 +1831,46 @@ namespace nwk {
 
 
 
+
+	struct AcpPanelSources {
+		int32_t panel_power_mask;
+		Qcode receiver_selection_code;
+		Qcode mic_supply_relay;
+
+		auto panelPowered() const -> bool {
+			return (psxValue(Qcode::Qi175) & panel_power_mask) != 0;
+		}
+
+		auto micPowered() const -> bool {
+			return psxValue(mic_supply_relay) > 0;
+		}
+
+		auto receiverSelectionLampTestActive() const -> bool {
+			return mdtLampTestActive(psxValue(receiver_selection_code));
+		}
+	};
+
+	static auto acpPanelSources(LCR panel) -> const AcpPanelSources& {
+		// LCR order: left, center, right.
+		static constexpr std::array sources{
+			AcpPanelSources{
+				.panel_power_mask = 1 << 0,
+				.receiver_selection_code = Qcode::Qi106,
+				.mic_supply_relay = Qcode::dimRelayK2a
+			},
+			AcpPanelSources{
+				.panel_power_mask = 1 << 2,
+				.receiver_selection_code = Qcode::Qi107,
+				.mic_supply_relay = Qcode::dimRelayK8b
+			},
+			AcpPanelSources{
+				.panel_power_mask = 1 << 1,
+				.receiver_selection_code = Qcode::Qi108,
+				.mic_supply_relay = Qcode::dimRelayK2b
+			}
+		};
+		return sources.at(static_cast<size_t>(panel));
+	}
 
 	//  ACP MIC 
 
@@ -2229,27 +1902,15 @@ namespace nwk {
 		lcr_{ lcr } {
 	}
 
-  auto AcpMICLights::check() -> void {
-    auto power{false};
-    auto lt{false};
-    if (LCR::left == lcr_) {
-      power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2a)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi109)) & gk8KU) != 0;
-    } else if (LCR::center == lcr_) {
-      power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK8b)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi110)) & gk8KU) != 0;
-    } else {  // right
-      power = g_dbp.at(static_cast<uint32_t>(Qcode::dimRelayK2b)) > 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi111)) & gk8KU) != 0;
-    }
-    if (lt) {
-      checkAct(0x3FF);
-    } else if (!power) {   // no power
-      checkAct(0);
-    } else {
-      checkAct(g_dbp.at(static_cast<uint32_t>(qcode_)));
-    }
-  }
+	auto AcpMICLights::check() -> void {
+		constexpr int32_t kAcpMicLampTestMask{ (1 << 10) - 1 };
+		const auto& panel = acpPanelSources(lcr_);
+		if (!panel.micPowered()) {
+			checkAct(-1);
+			return;
+		}
+		checkAct(panel.receiverSelectionLampTestActive() ? kAcpMicLampTestMask : psxValueForOwnCode());
+	}
 
 	auto AcpMICLights::getType() const -> std::string {
     return "-1: ALL OFF, 0: VHF L, 1: VHF L, 2: VHF L, 3: FLT, 4: CAB, 5: PA, 6: HF L, 7: HF R, 8: SAT L, 9: SAT R"s;
@@ -2270,20 +1931,20 @@ namespace nwk {
 	//  Description :
 
 	//Every ReceiverSel variable is a bitmask :
-	//  bit 0001 : VHF L light contact closed by ACP
-	//  bit 0002 : VHF C light contact closed by ACP
-	//  bit 0004 : VHF R light contact closed by ACP
-	//  bit 0008 : FLT light contact closed by ACP
-	//  bit 0016 : CAB light contact closed by ACP
-	//  bit 0032 : PA light contact closed by ACP
-	//  bit 0064 : HF L light contact closed by ACP
-	//  bit 0128 : HF R light contact closed by ACP
-	//  bit 0256 : SAT L light contact closed by ACP
-	//  bit 0512 : SAT R light contact closed by ACP
-	//  bit 1024 : SPKR light contact closed by ACP
-	//  bit 2048 : VOR / ADF light contact closed by ACP
-	//  bit 4096 : APP / MKR light contact closed by ACP
-	//  bit 8192 : all ACP light contacts closed by MD & T
+	//  bit 0 : VHF L light contact closed by ACP
+	//  bit 1 : VHF C light contact closed by ACP
+	//  bit 2 : VHF R light contact closed by ACP
+	//  bit 3 : FLT light contact closed by ACP
+	//  bit 4 : CAB light contact closed by ACP
+	//  bit 5 : PA light contact closed by ACP
+	//  bit 6 : HF L light contact closed by ACP
+	//  bit 7 : HF R light contact closed by ACP
+	//  bit 8 : SAT L light contact closed by ACP
+	//  bit 9 : SAT R light contact closed by ACP
+	//  bit 10 : SPKR light contact closed by ACP
+	//  bit 11 : VOR / ADF light contact closed by ACP
+	//  bit 12 : APP / MKR light contact closed by ACP
+	//  bit 13 : all ACP light contacts closed by MD & T
 
 	//  The LEDs are powered by the respective ACP.During MD & T test, the respective MD & T relay closes 
 	//  the contacts for the LED test, but the LEDs are powered by the ACP.
@@ -2299,9 +1960,9 @@ namespace nwk {
 	//  Description :
 
 	//  Qi175 is a bitmask :
-	//  bit 0001 : ACP L is powered
-	//  bit 0002 : ACP R is powered
-	//  bit 0004 : ACP C is powered
+	//  bit 0 : ACP L is powered
+	//  bit 1 : ACP R is powered
+	//  bit 2 : ACP C is powered
 
 	//  When an ACP is not powered, its green LEDs cannot illuminate, even when the contacts are closed by the MD & T.
 	//  << <
@@ -2313,22 +1974,13 @@ namespace nwk {
 	}
 
 	auto ACPgreenLEDs::check() -> void {
-		auto power{ false };
-		if (LCR::left == lcr_) {
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 1) != 0;
-		} else if (LCR::right == lcr_) {
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 2) != 0;
-		} else {  // center
-			power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 4) != 0;
-		}
-		const int32_t v{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-		if (!power) {   // no power
+		constexpr int32_t kAcpGreenLedLampTestMask{ (1 << 13) - 1 };
+		const auto value = psxValueForOwnCode();
+		if (!acpPanelSources(lcr_).panelPowered()) {
 			checkAct(0);
-		} else if ((v & gk8KU) != 0) { // lights test
-			checkAct(0x1FFF);
-		} else {
-			checkAct(v);
+			return;
 		}
+		checkAct(mdtLampTestActive(value) ? kAcpGreenLedLampTestMask : value);
 	}
 
 	auto ACPgreenLEDs::getType() const -> std::string {
@@ -2348,24 +2000,22 @@ namespace nwk {
 	}
 
 	auto EtChrVar::check() -> void {
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
-			checkAct(0xAAAA);
-		} else {
-			const auto captain = expqcode_ == Qcode::Qs126;
-			const auto chronostate = captain ? Qcode::Qi124 : Qcode::Qi125;
-			const auto etBlank = captain ? g_EtCpBlank : g_EtFoBlank;
-			if (g_dbp.at(static_cast<uint32_t>(chronostate)) != 0) { // chrono is running
-				const auto chronosecs = static_cast<uint32_t>(captain ? g_dbp.at(static_cast<uint32_t>(Qcode::ChroSecsL)) : g_dbp.at(static_cast<uint32_t>(Qcode::ChroSecsR)));
-				const auto bcd4 = gf_ui2BCD4b(((chronosecs / 3600U) * 100U) + (chronosecs / 60U));
-				const auto dp = (chronosecs / 3600L) >= 1;
-				checkAct(bcd4 + (dp ? gkBit16 : 0));
-			} else if (!etBlank) {  // ET is running
-				const auto etmins = static_cast<uint32_t>(captain ? g_dbp.at(static_cast<uint32_t>(Qcode::ElapMinsL)) : g_dbp.at(static_cast<uint32_t>(Qcode::ElapMinsR)));
-				checkAct(gf_ui2BCD4(((etmins / 60U) * 100U) + (etmins % 60U)) + gkBit16);
-			} else {
-				checkAct(0xAAAA);
+		constexpr uint32_t kDecimalPointMask{ 1U << 16 };
+		uint32_t display = 0xAAAA;
+		if (psxValue(volt_) != 0) {
+			const bool captain = expqcode_ == Qcode::Qs126;
+			const auto chrono_state = captain ? Qcode::Qi124 : Qcode::Qi125;
+			if (psxValue(chrono_state) != 0) {
+				const auto chrono = captain ? Qcode::ChroSecsL : Qcode::ChroSecsR;
+				const auto total_minutes = static_cast<uint32_t>(psxValue(chrono)) / 60U;
+				display = gf_ui2BCD4b(total_minutes);
+			} else if (!(captain ? g_EtCpBlank : g_EtFoBlank)) {
+				const auto elapsed = captain ? Qcode::ElapMinsL : Qcode::ElapMinsR;
+				const auto total_minutes = static_cast<uint32_t>(psxValue(elapsed));
+				display = gf_ui2BCD4((total_minutes / 60U) * 100U + total_minutes % 60U) | kDecimalPointMask;
 			}
 		}
+		checkAct(display);
 	}
 
 	auto EtChrVar::getType() const -> std::string {
@@ -2376,24 +2026,25 @@ namespace nwk {
 
 
 
-	ClockVar::ClockVar(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
+	ClockVar::ClockVar(Qcode q, std::string const& name, Qcode volt, Qcode expqcode, std::string type)
 		:
 		ExpQscodeInfoVar(q, name, expqcode),
-		volt_{ volt } {
+		volt_{ volt },
+		type_{ std::move(type) } {
 	}
 
 	auto ClockVar::check() -> void {
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
+		if (psxValue(volt_) == 0) {
 			checkAct(0xAAAA);
-			hrt100pmin_ = 123456U;
-		} else if (hrt100pmin_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-			hrt100pmin_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-			InfoVar::setValue(gf_ui2BCD4(hrt100pmin_));
+			last_value_.reset();
+		} else if (const auto value = static_cast<uint32_t>(psxValueForOwnCode()); last_value_ != value) {
+			last_value_ = value;
+			InfoVar::setValue(gf_ui2BCD4(value));
 		}
 	}
 
 	auto ClockVar::getType() const -> std::string {
-		return "BCD4 HHMM"s;
+		return type_;
 	}
 
 
@@ -2403,82 +2054,13 @@ namespace nwk {
 
 
 
-	ClockVar2::ClockVar2(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
+	RcpDispl::RcpDispl(const Qcode q, std::string const& name)
 		:
-		ExpQscodeInfoVar(q, name, expqcode),
-		volt_{ volt } {
-	}
-
-	auto ClockVar2::check() -> void {
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
-			checkAct(0xAAAA);
-			montht100pday_ = 123456U;
-		} else if (montht100pday_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-			montht100pday_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-			InfoVar::setValue(gf_ui2BCD4(montht100pday_));
-		}
-	}
-
-	auto ClockVar2::getType() const -> std::string {
-		return "BCD4 MMDD"s;
-	}
-
-
-
-
-
-
-	ClockVar3::ClockVar3(const Qcode q, std::string const& name, const Qcode volt, const Qcode expqcode)
-		:
-		ExpQscodeInfoVar(q, name, expqcode),
-		volt_{ volt } {
-	}
-
-	auto ClockVar3::check() -> void {
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_))) {
-			checkAct(0xAAAA);
-			year_ = 123456U;
-		} else if (year_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-			year_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-			InfoVar::setValue(gf_ui2BCD4(year_));
-		}
-	}
-
-	auto ClockVar3::getType() const -> std::string {
-		return "BCD4 YEAR"s;
-	}
-
-
-
-
-
-
-
-
-	RcpDispl::RcpDispl(const Qcode q, std::string const& name, const Qcode expqcode, const Qcode indicatorlightvar, const Qcode volt)
-		:
-		ExpQscodeInfoVar(q, name, expqcode),
-		indicatorlightvar_{ indicatorlightvar },
-		volt_{ volt } {
+		ExpQscodeInfoVar(q, name, rcp::displaySourcesForWindow(q).frequencies) {
 	}
 
 	auto RcpDispl::check() -> void {
-		const auto f{ static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))) };
-		if (0 == g_dbp.at(static_cast<uint32_t>(volt_)) || (g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & 4096) != 0) {
-			checkAct(0x0AA'AAAA);  // radio is blank
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & gk8KU) != 0) {
-			checkAct(0x388'8888);  // MD&T test: "888888"
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & (128 + 256)) != 0) {
-			checkAct(0xBB'BBBB);  // panel is FAIL or INOP, show "------"
-		} else if (0 == f) { // no VHF or HF, possibly DATA std::string
-			checkAct(0x0AA'AAAA);  // let radio blank
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & 7) != 0) {  // VHF
-			checkAct(gf_ui2BCD6(f) + 0x100'0000);
-		} else if ((g_dbp.at(static_cast<uint32_t>(indicatorlightvar_)) & 40) != 0) { // HF
-			checkAct(gf_ui2BCD6b(f) + 0x200'0000);
-		} else {
-			checkAct(0x0AA'AAAA);  // radio is blank
-		}
+		checkAct(rcp::formatDisplay(qcode_, psxValue));
 	}
 
 	auto RcpDispl::getType() const -> std::string {
@@ -2486,6 +2068,29 @@ namespace nwk {
 	}
 
 
+
+	static constexpr auto formatSquawkDigits(uint32_t squawk, int32_t entered_digit_count) noexcept -> uint32_t {
+		constexpr int32_t kDisplayDigits{4};
+		constexpr int kBitsPerBcdDigit{4};
+		constexpr std::array kTrailingBlankPatterns{ 0U, gkBcdBlankDigit, 0xAAU, 0xAAAU };
+		if (squawk == 0) {
+			return entered_digit_count >= 1 && entered_digit_count < kDisplayDigits
+				? kTrailingBlankPatterns[kDisplayDigits - entered_digit_count]
+				: 0U;
+		}
+
+		// For nonzero squawks, only the significant digits are displayed.
+		size_t trailing_blank_count = 0;
+		if (squawk < 10) {
+			trailing_blank_count = 3;
+		} else if (squawk < 100) {
+			trailing_blank_count = 2;
+		} else if (squawk < 1000) {
+			trailing_blank_count = 1;
+		}
+		return (gf_ui2BCD4(squawk) << (kBitsPerBcdDigit * trailing_blank_count)) |
+			kTrailingBlankPatterns[trailing_blank_count];
+	}
 
 	// Transponder panel - indications
 
@@ -2529,39 +2134,23 @@ namespace nwk {
  
 
 	auto SquawkDispl::check() -> void {
-		if (g_dbp.at(static_cast<uint32_t>(Qcode::gDivAislePnlT951)) == 0 || g_TcasBlank) {  // Xpndr LCD power off, or Transponder Blank
-			checkAct(0x0'AAAA);
-		} else if (g_TcasPass) {
-			checkAct(0x0'BBBB);  // test shows PASS in PSX, show "----"
-		} else if (g_TcasMDT) {
-			checkAct(0x0'8888);
-		} else {
-			auto sq{ g_dbp.at(static_cast<uint32_t>(qcode_)) };
-			if (sq < 0) {
-				checkAct(0x0'AAAA);
-			} else if (0 == sq) {
-				if (1 == g_TcasNumDigits) {
-					checkAct(0 * gk4K + 10 * gk256 + 10 * gk16 + 10);
-				} else if (2 == g_TcasNumDigits) {
-					checkAct(0 * gk4K + 0 * gk256 + 10 * gk16 + 10);
-				} else if (3 == g_TcasNumDigits) {
-					checkAct(0 * gk4K + 0 * gk256 + 0 * gk16 + 10);
-				} else {
-					checkAct(0 * gk4K + 0 * gk256 + 0 * gk16 + 0);
-				}
-			} else {
-				const auto sqU = static_cast<uint32_t>(sq);
-				if (sqU < gkTenU) {
-					checkAct(sqU * gk4KU + gkTenU * gk256U + gkTenU * gk16U + gkTenU);
-				} else if (sqU < 100U) {
-					checkAct(gf_ui2BCD2(sqU) * gk256U + gkTenU * gk16U + gkTenU);
-				} else if (sqU < 1000U) {
-					checkAct(gf_ui2BCD3(sqU) * gk16U + gkTenU);
-				} else {
-					checkAct(gf_ui2BCD4(sqU));
-				}
-			}
+		constexpr uint32_t kBlankPattern{0xAAAA};
+		constexpr uint32_t kPassPattern{0xBBBB};  // "----"
+		constexpr uint32_t kMdtTestPattern{0x8888};
+		if (psxValue(Qcode::gDivAislePnlT951) == 0 || g_TcasDisplayBlank) {
+			checkAct(kBlankPattern);
+			return;
 		}
+
+		uint32_t display = kBlankPattern;
+		if (g_TcasDisplayPass) {
+			display = kPassPattern;
+		} else if (g_TcasMdtActive) {
+			display = kMdtTestPattern;
+		} else if (const auto squawk = psxValueForOwnCode(); squawk >= 0) {
+			display = formatSquawkDigits(static_cast<uint32_t>(squawk), g_TcasEnteredDigitCount);
+		}
+		checkAct(display);
 	}
 
 	auto SquawkDispl::getType() const -> std::string {
@@ -2574,7 +2163,8 @@ namespace nwk {
   }
 
   auto XpdrFail::check() -> void {
-    checkAct(g_XpdrFail ? 1 : 0);
+    const bool fail_light_on = g_TcasMdtActive || g_TcasTransponderFailReported;
+    checkAct(fail_light_on ? 1 : 0);
   }
 
   auto XpdrFail::getType() const -> std::string {
@@ -2602,19 +2192,20 @@ namespace nwk {
 	}
 
 	auto SquawkIdent::check() -> void {
-		if (const auto v{ static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_))) }; v >= 200'000) {  // if first digit is a 1, then XPDR is OFF
-			const auto xpndr{ static_cast<int32_t>(v % gkTenThousandU) };
-			if (*g_CfgSquawkAsInt) {
-        checkAct(xpndr);
-			} else {
-				const auto ident{(((v & gkOneHundredThousandU) / gkTenThousandU) == 1)};
-				if (0 == xpndr) {
-					checkAct(0x0000 + (ident ? 0x1'0000 : 0));
-				} else {
-					checkAct(gf_ui2BCD4(xpndr) + (ident ? 0x1'0000 : 0));
-				}
-			}
+		const auto value = static_cast<uint32_t>(psxValueForOwnCode());
+		if (value < 200'000U) {  // Transponder OFF.
+			return;
 		}
+
+		constexpr uint32_t kSquawkDivisor{ 10'000U };
+		constexpr uint32_t kIdentMask{ 1U << 16 };
+		const auto squawk = value % kSquawkDivisor;
+		auto output = squawk;
+		if (!*g_CfgSquawkAsInt) {
+			const bool ident = (value / kSquawkDivisor) % 10U == 1U;
+			output = gf_ui2BCD4(squawk) | (ident ? kIdentMask : 0U);
+		}
+		checkAct(output);
 	}
 
 	auto SquawkIdent::getType() const -> std::string {
@@ -2638,7 +2229,7 @@ namespace nwk {
 	//  CallFrHfL
 	//  CallFrHfR
 
-	//  CallCargoStat is a bitmask : if (CallCargoStat & 7) != 0 then CAB CALL light contact is closed.
+	//  The CAB CALL light contact is closed if any of bits 0, 1, or 2 in CallCargoStat is set.
 	//  For all CallFr... variables : if value > 0 then respective CALL light contact is closed.
 	//  When the MD & T test is running, all CALL light contacts are closed (for MD & T status refer to ReceiverSelL, ReceiverSelC, ReceiverSelR).
 
@@ -2647,27 +2238,16 @@ namespace nwk {
 		ExpQscodeInfoVar(q, name, expqcode),
 		lcr_{ lcr } {
 	}
-  auto CallFrLight::check() -> void {
-    auto power{false};
-    auto lt{false};
-    if (LCR::left == lcr_) {
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 1) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi106)) & gk8KU) != 0;
-    } else if (LCR::center == lcr_) {  // center
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 4) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi107)) & gk8KU) != 0;
-    } else {
-      power = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi175)) & 2) != 0;
-      lt = (g_dbp.at(static_cast<uint32_t>(Qcode::Qi108)) & gk8KU) != 0;
-    }
-    if (lt) {
-      checkAct(1);
-    } else if (!power) {
-      checkAct(0);
-    } else {
-      checkAct(g_dbp.at(static_cast<uint32_t>(expqcode_)));  // Feb 7, 2017: CallFrCabin values are between 0 and 99, others just 0 or 1
-    }
-  }
+
+	auto CallFrLight::check() -> void {
+		const auto& panel = acpPanelSources(lcr_);
+		if (!panel.panelPowered()) {
+			checkAct(0);
+			return;
+		}
+		// Cabin CALL forwards values from 0 to 99.
+		checkAct(panel.receiverSelectionLampTestActive() ? 1 : psxSourceValue());
+	}
 
 	auto CallFrLight::getType() const -> std::string {
 		std::string res;
@@ -2680,6 +2260,34 @@ namespace nwk {
 	}
 
 
+	McpDisplayVar::McpDisplayVar(Qcode q, std::string const& name, int32_t blank_pattern, int32_t test_pattern)
+		:
+		InfoVar(q, name),
+		blank_pattern_{ blank_pattern },
+		test_pattern_{ test_pattern } {
+	}
+
+	auto McpDisplayVar::check() -> void {
+		constexpr int32_t kLcdBlankMode{0};
+		constexpr int32_t kLcdSegmentTestMode{2};
+		constexpr int32_t kVsEngagedMask{ 1 << 3 };
+		const bool is_lcd = psxValue(Qcode::Qi12) == 1;
+		const auto lcd_mode = psxValue(Qcode::Qi36);
+		const bool lcd_segment_test_active = is_lcd && lcd_mode == kLcdSegmentTestMode;
+		const bool lcd_blanked = is_lcd && lcd_mode == kLcdBlankMode;
+		if (lcd_segment_test_active || lcd_blanked ||
+			(qcode_ == Qcode::Qi34 && (psxValue(Qcode::Qh69) & kVsEngagedMask) == 0)) {
+			checkAct(lcd_segment_test_active ? test_pattern_ : blank_pattern_);
+			last_value_.reset();
+			return;
+		}
+
+		if (const auto value = psxValueForOwnCode(); last_value_ != value) {
+			last_value_ = value;
+			showValue(value);
+		}
+	}
+
 	//  MCP HDG window
 	//  Code : Qi33
 	//  Name : McpWdoHdg
@@ -2691,24 +2299,12 @@ namespace nwk {
 
 	McpHdgWin::McpHdgWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, 0xAAA, 0x888) {
 	}
 
-	auto McpHdgWin::check() -> void {
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xAAA);
-			hdg_ = 12345U;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x888);
-			hdg_ = 12345U;
-		} else {
-			if (hdg_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-				hdg_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-				InfoVar::setValue(gf_ui2BCD3(hdg_));
-			}
-		}
+	auto McpHdgWin::showValue(int32_t heading_degrees) -> void {
+		// The heading window shows three digits, including leading zeroes.
+		InfoVar::setValue(gf_ui2BCD3(static_cast<uint32_t>(heading_degrees)));
 	}
 
 	auto McpHdgWin::getType() const -> std::string {
@@ -2726,33 +2322,25 @@ namespace nwk {
 	//  Description :
 	//  When the value is greater than 950, the SPD window is blanked by the AFDS.
 	//  The SPD window may also be blanked by the MD & T test.
-	//  The Mach word and the Mach dot should disappear when the value is below 400.
+	//  The Mach word and the Mach dot are off when the value is 400 or lower.
+
+	static constexpr int32_t kSpdBlankPattern{0xAAA};
 
 	McpSpdWin::McpSpdWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, kSpdBlankPattern, 0x1888) {
 	}
 
-	auto McpSpdWin::check() -> void {
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xAAA);
-			spd_ = 12345U;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x1888);
-			spd_ = 12345U;
+	auto McpSpdWin::showValue(int32_t value) -> void {
+		constexpr uint32_t kMaxIasCode{400};
+		constexpr uint32_t kMaxMachCode{950};
+		constexpr uint32_t kMachDecimalPointMask{ 1U << 12 };
+		const auto speed_code = static_cast<uint32_t>(value);
+		if (speed_code > kMaxMachCode) {
+			InfoVar::setValue(kSpdBlankPattern);
 		} else {
-			if (spd_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-				spd_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-				if (spd_ > 950U) {
-					InfoVar::setValue(0xAAA);
-				} else if (spd_ > 400U) {
-					InfoVar::setValue(gf_ui2BCD3(spd_) + 0x1000);
-				} else {
-					InfoVar::setValue(gf_ui2BCD3(spd_));
-				}
-			}
+			const auto decimal_point = speed_code > kMaxIasCode ? kMachDecimalPointMask : 0U;
+			InfoVar::setValue(gf_ui2BCD3(speed_code) | decimal_point);
 		}
 	}
 
@@ -2776,29 +2364,16 @@ namespace nwk {
 
 	McpAltWin::McpAltWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, 0xA'AAAA, 0x8'8888) {
 	}
 
 
-	auto McpAltWin::check() -> void {
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xA'AAAA);
-			alt_ = 12345U;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x8'8888);
-			alt_ = 12345U;
-		} else {
-			if (alt_ != static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)))) {
-				alt_ = static_cast<uint32_t>(g_dbp.at(static_cast<uint32_t>(qcode_)));
-				if (0 == alt_) {
-					InfoVar::setValue(0x0'0000);
-				} else {
-					InfoVar::setValue(gf_ui2BCD3b(alt_) * gk256);
-				}
-			}
-		}
+	auto McpAltWin::showValue(int32_t hundreds_of_feet) -> void {
+		constexpr int kHundredsToFeetBcdShift{8};
+		const auto display = hundreds_of_feet == 0
+			? 0U
+			: gf_ui2BCD3b(static_cast<uint32_t>(hundreds_of_feet)) << kHundredsToFeetBcdShift;
+		InfoVar::setValue(display);
 	}
 
 	auto McpAltWin::getType() const -> std::string {
@@ -2816,46 +2391,31 @@ namespace nwk {
 
 	// The value represents hundreds of feet. When the value is 0, the hardware display should indicate "0000".
 	// In all other cases, leading zeroes should not be indicated on the display.
-	// Non - zero values should be preceded by - and +signs.
+	// Negative values have a minus sign. Positive SIOC values have no explicit plus sign.
 	// The V / S window should be blank when the V / S mode is not engaged.
 	// Mode engagement can be checked by reading the variable McpPshVs(Qh69).
 	// This is the V / S switch with the in - built light.
 	// If the light contact is closed by the AFDS, the V / S window is not blank :
 
-	//  if (McpPshVs & 8) == 0 then window is blank.
+	//  The window is blank if bit 3 of McpPshVs is clear.
 	//    The V / S window may also be blanked by the MD & T test.
 
 	McpVsWin::McpVsWin(const Qcode q, std::string const& name)
 		:
-		InfoVar(q, name) {
+		McpDisplayVar(q, name, 0xA'AAAA, 0x8'8888) {
 	}
 
-	auto McpVsWin::check() -> void {
-		const auto lcd{ 1 == g_dbp.at(static_cast<uint32_t>(Qcode::Qi12)) };  // LCD type MCP?
-		const auto mdt{ g_dbp.at(static_cast<uint32_t>(Qcode::Qi36)) };  // MCD LCD power and test control
-		if (lcd && 0 == mdt) {
-			checkAct(0xA'AAAA);
-			vs_ = 12345;
-		} else if (lcd && 2 == mdt) {
-			checkAct(0x8'8888);
-			vs_ = 12345;
-		} else if ((g_dbp.at(static_cast<uint32_t>(Qcode::Qh69)) & 8) == 0) { // V/S not engaged
-			checkAct(0xA'AAAA);
-			vs_ = 12345;
-		} else {
-			if (vs_ != g_dbp.at(static_cast<uint32_t>(qcode_))) {
-				vs_ = g_dbp.at(static_cast<uint32_t>(qcode_));
-				if (vs_ == 0) {
-					InfoVar::setValue(0xA'0000);
-				} else {
-					try {
-						InfoVar::setValue(gf_i2BCD3bn(vs_) * gk256);
-					}
-					catch (...) {
-						// negative var too big
-					}
-				}
-			}
+	auto McpVsWin::showValue(int32_t hundreds_of_feet_per_minute) -> void {
+		constexpr int32_t kZeroVsPattern{0xA'0000};
+		constexpr int kHundredsToFeetBcdShift{8};
+		if (hundreds_of_feet_per_minute == 0) {
+			InfoVar::setValue(kZeroVsPattern);
+			return;
+		}
+		try {
+			InfoVar::setValue(gf_i2BCD3bn(hundreds_of_feet_per_minute) << kHundredsToFeetBcdShift);
+		} catch (...) {
+			// Keep the existing display value if the signed conversion fails.
 		}
 	}
 

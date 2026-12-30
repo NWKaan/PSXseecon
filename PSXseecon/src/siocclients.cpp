@@ -1,11 +1,18 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "siocclients.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
+#include "readcfg.hpp"
+#include "support.hpp"
+#include "varpool.hpp"
+#include "vars.hpp"
 
 namespace nwk {
 	using namespace std::literals;
@@ -33,45 +40,51 @@ namespace nwk {
 #pragma warning(pop)
 
 	auto ToSiocClient::flushElement(QcodeValueData const& e) -> void {
-		flushbuf_ += std::format("{}={}:", static_cast<int32_t>(e.qcode), e.value);
+		if (e.qcode >= Qcode::QCODE_DUMMY_END) {
+			return;
+		}
+		std::format_to(std::back_inserter(flushbuf_), "{}={}:", gf_qcodeIndex(e.qcode), e.value);
 		if (flushbuf_.size() > kMaxBytesToSIOC) {
-			ToSiocClient::endOfFlush();
+			endOfFlush();
 		}
 	}
 
 	auto ToSiocClient::sendInicio(QcodeSet const& registeredvars) -> void {
 		std::string inicio;
-		for (auto qcode : registeredvars) {
-			inicio += gf_Qcode2Str(qcode) + gkColonStr;
+		for (auto q : registeredvars) {
+			if (q >= Qcode::QCODE_DUMMY_END) {
+				continue;
+			}
 			if (inicio.size() > kMaxBytesToSIOC) {
-				sendData(kArnInicio + inicio + gkCrLfStr);
-				if (*g_CfgMONITOR_SIOC_OUT) {
-					g_log.line(kSendS + kArnInicio + inicio);
-				}
-				inicio.clear();
+				sendBatch(kArnInicio, inicio);
 			}
+			std::format_to(std::back_inserter(inicio), "{}:", gf_qcodeIndex(q));
 		}
-		if (!inicio.empty()) {
-			sendData(kArnInicio + inicio + gkCrLfStr);
-			if (*g_CfgMONITOR_SIOC_OUT) {
-				g_log.line(kSendS + kArnInicio + inicio);
-			}
-			inicio.clear();
-		}
+		sendBatch(kArnInicio, inicio, SendTracking::Completion);
+	}
+
+	auto ToSiocClient::waitForInicioSent(std::stop_token stop, std::chrono::steady_clock::time_point deadline) const
+		-> std::optional<std::chrono::steady_clock::time_point> {
+		return waitForTrackedSend(stop, deadline);
 	}
 
 	auto ToSiocClient::endOfFlush() -> void {
-		if (!flushbuf_.empty()) {
-			sendData(kArnResp + flushbuf_ + gkCrLfStr);
-			if (*g_CfgMONITOR_SIOC_OUT) {
-				g_log.line(kSendS + kArnResp + flushbuf_);
-			}
-			flushbuf_.clear();
+		sendBatch(kArnResp, flushbuf_);
+	}
+
+	auto ToSiocClient::sendBatch(const std::string& prefix, std::string& payload, SendTracking tracking) -> void {
+		if (payload.empty()) {
+			return;
 		}
+		sendData(prefix + payload + "\r\n", tracking);
+		if (*g_CfgMONITOR_SIOC_OUT) {
+			g_log.line(kSendS + prefix + payload);
+		}
+		payload.clear();
 	}
 
 	auto ToSiocClient::exit() -> void {
-		sendData(kArnFin + gkCrLfStr);
+		sendData(kArnFin + "\r\n");
 		if (*g_CfgMONITOR_SIOC_OUT) {
 			g_log.line("Fin sent to SIOC"s);
 		}
@@ -88,64 +101,81 @@ namespace nwk {
 		:
 		FromTCPIPClient("FromSIOC"s) {
 	}
+
+	FromSiocClient::FromSiocClient(ToSiocClient& sender)
+		:
+		FromTCPIPClient("FromSIOC"s), sender_(&sender) {
+	}
 #pragma warning(pop)
 
-	auto FromSiocClient::initInicio(QcodeSet const& registeredvars) -> void {
+	auto FromSiocClient::initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void {
 		// Get the pointers to the Vars for which we may receive Value changes
 		for (auto q : registeredvars) {
-			auto ptr{ varptrfie_(q) };
+			auto* ptr = pool.getVarPtr(q);
 			if (!ptr) {  // not necessary but defensive programming
 				throw std::runtime_error(std::string(__func__));
 			}
-			varpool_[static_cast<uint32_t>(q)] = ptr;
+			varpool_.at(gf_qcodeIndex(q)) = ptr;
 		};
 	}
 
 	auto FromSiocClient::flushElement(QcodeValueData const& e) -> void {
-		const auto ptr{ varpool_[static_cast<uint32_t>(e.qcode)] };
+		auto* ptr = varpool_.at(gf_qcodeIndex(e.qcode));
 		if (!ptr) {  // not necessary but defensive programming
 			throw std::runtime_error(std::string(__func__));
 		}
-		(*ptr).setValue(e.value);
+		ptr->setValue(e.value);
 	}
 
-	auto FromSiocClient::decodeMessage(std::string const& line) -> void {
+	auto FromSiocClient::decodeMessage(std::string_view line) -> void {
 		if (*g_CfgMONITOR_SIOC_IN) {
-			g_log.writeString(kRecvS + line);
+			g_log.writeString(std::format("{}{}", kRecvS, line));
 		}
 		try {
-#ifdef PMDG_NGX
-			QcodeValueData el{ Qcode::N1, 0 };
-#else
-			QcodeValueData el{ Qcode::Qs0, 0 };
-#endif
-			auto varnumber_received{ false };
-			const std::regex regexpr{ R"(-*\w+)" };
-			const std::sregex_token_iterator end;
-			for (std::sregex_token_iterator i(line.begin(), line.end(), regexpr); i != end; ++i) {
-				auto const& token{ *i };
+			std::optional<Qcode> pendingVar;
+			constexpr std::string_view separators{".:= \t\r\n"};
+			auto start = line.find_first_not_of(separators);
+			while (start != std::string_view::npos) {
+				const auto end = line.find_first_of(separators, start);
+				const auto token = line.substr(start, end - start);
+				start = line.find_first_not_of(separators, end);
+
 				if (token == kFin) {
 					throw FinReceivedException();
 				}
 				if (token == kVivo) {
-					(*toTCPIPClientPtr_).sendData(kArnkVivo + gkCrLfStr);
-					// continue with this line, because Vivo and Resp can be in one message
-				} else if (token == kResp || token == kArn) {
-					// just eat it up, continue  ...
-				} else if (!varnumber_received) {
-					el.qcode = static_cast<Qcode>(str2int32(token));  // var received, continue reading value
-					varnumber_received = true;
+					if (sender_) {
+						sender_->sendData(kArnkVivo + "\r\n");
+					}
+					continue;
+				}
+				if (token == kArn || token == kResp) {
+					continue;
+				}
+
+				if (!pendingVar) {
+					const auto number = gt_fromChars<uint32_t>(token);
+					if (!number || *number >= varpool_.size()) {
+						throw std::invalid_argument(std::format("invalid SIOC variable number {}", token));
+					}
+					pendingVar = static_cast<Qcode>(*number);
 				} else {
-					el.value = str2int32(token);  // complete "var=value" received
-					varnumber_received = false;
-					writeToBuffer(el);
+					const auto value = str2int32(token);
+					const auto index = gf_qcodeIndex(*pendingVar);
+					if (!varpool_[index]) {
+						throw std::runtime_error(std::format("unregistered SIOC variable {}", index));
+					}
+					writeToBuffer({*pendingVar, value});
+					pendingVar.reset();
 				}
 			}
-		} catch (const FinReceivedException& e) {
-			UNREFERENCED_PARAMETER(e);
+			if (pendingVar) {
+				throw std::invalid_argument(std::format("missing SIOC value for variable {}", gf_qcodeIndex(*pendingVar)));
+			}
+		} catch (const FinReceivedException&) {
 			throw;  // re-throw,  main will handle this
 		} catch (const std::exception& e) {
-			throw std::runtime_error("From SIOC: "s + line + gkCommaStr + gkSpaceStr + e.what() + gkNewLineStr);  // re-throw, main will handle this
+			throw std::runtime_error(std::format("From SIOC: {}, {}\n", line, e.what()));  // re-throw, main will handle this
 		}
 	}
 } // namespace nwk

@@ -3,10 +3,25 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
+
+#include <atomic>
+#include <charconv>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <filesystem>
+#include <forward_list>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
 
 namespace nwk {
 	extern std::atomic<int32_t> g_nr_threads; // ? in support
@@ -15,7 +30,7 @@ namespace nwk {
 
 	auto gf_saveUpto2GenerationsOf(std::filesystem::path file) -> void;
 
-	[[nodiscard]] auto gf_isWin10OrLater() noexcept -> bool;
+//	[[nodiscard]] auto gf_isWin10OrLater() noexcept -> bool;
 
 	auto gf_openLog() -> void;
 	auto gf_logUnexpectedAndUnhandledException(std::string const& s) noexcept -> void;
@@ -53,14 +68,23 @@ namespace nwk {
 		return res;
 	}
 
-	[[nodiscard]]
-	inline auto str2int32(std::string const& s) -> int32_t {
-		int32_t result{};
-		auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), result);
-		if (ec != std::errc{} || ptr != s.data() + s.size()) {
-			throw std::invalid_argument{ "str2int32: invalid integer input" };
+	template<typename T>
+	[[nodiscard]] auto gt_fromChars(std::string_view s) noexcept -> std::optional<T> {
+		T value{};
+		const auto end = s.data() + s.size();
+		const auto [ptr, ec] = std::from_chars(s.data(), end, value);
+		if (ec != std::errc{} || ptr != end) {
+			return std::nullopt;
 		}
-		return result;
+		return value;
+	}
+
+	[[nodiscard]]
+	inline auto str2int32(std::string_view s) -> int32_t {
+		if (const auto value = gt_fromChars<int32_t>(s)) {
+			return *value;
+		}
+		throw std::invalid_argument{ "str2int32: invalid integer input" };
 	}
 
 }

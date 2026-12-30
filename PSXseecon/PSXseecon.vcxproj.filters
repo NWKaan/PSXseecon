@@ -18,16 +18,10 @@
     <ClCompile Include="src/exceptions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src/guibase.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src/support.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src/txtfileio.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src/versiondata.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src/winapi.cpp">
@@ -51,7 +45,13 @@
     <ClCompile Include="src/frompsxclient.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src/rcp_display.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src/gui.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src/gui_cdu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src/main.cpp">
@@ -72,6 +72,9 @@
     <ClCompile Include="src/topsxclient.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src/varcatalog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src/varpool.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -80,16 +83,10 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="include/constants_char_string.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="include/constants.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/exceptions.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="include/guibase.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/stdafx.hpp">
@@ -99,9 +96,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/txtfileio.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="include/versiondata.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/winapi.hpp">
@@ -131,9 +125,6 @@
     <ClInclude Include="include/TCPIPclients.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="include/condcomp.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="include/frompsxclient.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -147,6 +138,21 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/gui.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include/cdu_lines.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include/cdu_screen.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include/cdu_selection.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include/rcp_display.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="include/qs_fields.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/main.hpp">

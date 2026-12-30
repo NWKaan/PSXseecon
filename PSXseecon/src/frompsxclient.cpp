@@ -1,12 +1,23 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 //
 #include "stdafx.hpp"
+#include "frompsxclient.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
+#include "qs_fields.hpp"
+#include "rcp_display.hpp"
+#include "readcfg.hpp"
+#include "support.hpp"
+#include "varpool.hpp"
+#include "vars.hpp"
+
+#include <bit>
 
 namespace nwk {
   using namespace std::literals;
@@ -14,17 +25,28 @@ namespace nwk {
 namespace {
   constinit auto l_dominanceInterrupted{false};
 
-  template<typename T>
-  [[nodiscard]] auto lf_fromChars(std::string_view s) noexcept -> std::optional<T> {
-    T result{};
-    const auto* const first{s.data()};
-    const auto* const last{s.data() + s.size()};
-    const auto [ptr, ec] = std::from_chars(first, last, result);
-    if (ec != std::errc{} || ptr != last) {
-      return std::nullopt;
-    }
-    return result;
-  }
+  constexpr auto virtualQhTargets = [] {
+    std::array<std::optional<Qcode>, gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)> targets{};
+    const auto map = [&targets](Qcode source, Qcode target) {
+      targets[gf_qcodeNumber(source, Qcode::Qh0)] = target;
+    };
+    map(Qcode::Qh134, Qcode::AutobrVirtual);
+    map(Qcode::Qh169, Qcode::GearLockOvrdVirtual);
+    map(Qcode::Qh183, Qcode::LtIndTestVirtual);
+    map(Qcode::Qh267, Qcode::EngStartSw1Virtual);
+    map(Qcode::Qh268, Qcode::EngStartSw2Virtual);
+    map(Qcode::Qh269, Qcode::EngStartSw3Virtual);
+    map(Qcode::Qh270, Qcode::EngStartSw4Virtual);
+    map(Qcode::Qh275, Qcode::FireEng1Virtual);
+    map(Qcode::Qh276, Qcode::FireEng2Virtual);
+    map(Qcode::Qh277, Qcode::FireEng3Virtual);
+    map(Qcode::Qh278, Qcode::FireEng4Virtual);
+    map(Qcode::Qh279, Qcode::FireApuVirtual);
+    map(Qcode::Qh397, Qcode::ParkBrkLevVirtual);
+    map(Qcode::Qh413, Qcode::CallPanelVirtual);
+    return targets;
+  }();
+
 } // unnamed space
 
   //	constexpr auto kDefaultTL{6'000};
@@ -34,537 +56,185 @@ namespace {
     FromTCPIPClient("FromPSX"s) {
   }
 
-  auto FromPSXClient::canBeSkipped(std::string const& s) -> bool {
-    // is dit wel nodig?  alleen crash gemeld door JP, niet reproduceerbaar, is format Qs375 etc. wel altijd goed door Hardy?
-    if (s.size() > 100U) {
-      if (s.starts_with("Qs375"s) || s.starts_with("Qs376"s) || s.starts_with("Qs377"s) ||
-          s.starts_with("Qs407"s) || s.starts_with("Qs408"s) || s.starts_with("Qs409"s) ||
-          s.starts_with("Qs410"s) || s.starts_with("Qs411"s) || s.starts_with("Qs412"s)) {
-        // strings of up to 50000 chars, it is efficient not to process these, unless there are other Q message following:
-        if (s.find("Qs"s, 6) == std::string::npos && s.find("Qi"s, 6) == std::string::npos && s.find("Qh"s, 6) == std::string::npos) {
-          return true;
-        }
-      }
+  auto FromPSXClient::canBeSkipped(std::string_view s) -> bool {
+    if (s.size() <= 100U) {
+      return false;
     }
-    return false;
+
+    return s.starts_with("Qs375=") || s.starts_with("Qs376=") ||
+           s.starts_with("Qs377=") || s.starts_with("Qs407=") ||
+           s.starts_with("Qs408=") || s.starts_with("Qs409=") ||
+           s.starts_with("Qs410=") || s.starts_with("Qs411=") ||
+           s.starts_with("Qs412=");
   }
 
-  auto FromPSXClient::decodeMessage(std::string const& line) -> void {
-    static const std::regex kEverythingBeforeCrLf{R"((.+)\r?\n)"};  // prepare for \r\n (Windows) and \n (Mac) !!!! Jan 16, 2015
-    if (!FromPSXClient::canBeSkipped(line)) {
-      try {
-        const std::regex_token_iterator<std::string::const_iterator> rend; // end-of-sequence iterator
-        std::regex_token_iterator<std::string::const_iterator> rit(line.cbegin(), line.cend(), kEverythingBeforeCrLf, 1);
-        while (rit != rend) {
-          decodeOneMessage(*rit);
-          ++rit;
-        }
-      }
-      catch (const ExitPSXReceivedException& e) {
-        UNREFERENCED_PARAMETER(e);
-        throw;  // re-throw,  main will handle this
-      }
-      catch (const std::exception& e) {
-        g_log.line(gkQuestionmarkStr + gkSpaceChar + __func__ + gkSpaceChar + line + gkSpaceChar + e.what() + gkNewLineStr);
-        throw;
-      }
+  auto FromPSXClient::decodeMessage(std::string_view line) -> void {
+    if (canBeSkipped(line) || !line.ends_with('\n')) {
+      return;
+    }
+
+    const auto terminatorLength{line.ends_with("\r\n") ? 2U : 1U};
+    const auto messageLength{line.size() - terminatorLength};
+    if (messageLength == 0) {
+      return;
+    }
+
+    try {
+      decodeOneMessage(line.substr(0, messageLength));
+    }
+    catch (const ExitPSXReceivedException&) {
+      throw;
+    }
+    catch (const std::exception& e) {
+      g_log.line(std::format("? {} {} {}\n", __func__, line, e.what()));
+      throw;
     }
   }
 
-  auto FromPSXClient::initInicio(QcodeSet const& registeredvars) -> void {
-    // Get the pointers to the Vars in use
-    for (auto q : registeredvars) {
-      auto ptr{varptrfie_(q)};
-      if (!ptr) {  // not necessary but defensive programming
+  auto FromPSXClient::initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void {
+    for (const auto q : registeredvars) {
+      auto* ptr = pool.getVarPtr(q);
+      if (!ptr) {
         throw std::runtime_error(std::string(__func__));
       }
-      varpool_[static_cast<uint32_t>(q)] = ptr;
+      varpool_[gf_qcodeIndex(q)] = ptr;
+    }
+
+    const auto isRegistered = [this](Qcode q) {
+      return varpool_[gf_qcodeIndex(q)] != nullptr;
+    };
+    const auto anyRegistered = [&isRegistered](std::initializer_list<Qcode> codes) {
+      return std::ranges::any_of(codes, isRegistered);
     };
 
-    Qs106_ = (
-      (varpool_[static_cast<uint32_t>(Qcode::Qi92)] != nullptr) ||
-      varpool_[static_cast<uint32_t>(Qcode::L_ActVHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_StbVHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_ActVHFC)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_StbVHFC)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_ActVHLR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_StbVHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_ActHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_StbHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_ActHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_StbHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_SenHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_SenHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_AMActHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::L_AMActHFR)]
-      );
+    const auto anyRegisteredInRange = [&registeredvars](Qcode first, Qcode last) {
+      const auto it = registeredvars.lower_bound(first);
+      return it != registeredvars.end() && *it <= last;
+    };
 
-    Qs107_ =
-      ((varpool_[static_cast<uint32_t>(Qcode::Qi93)] != nullptr) ||
-       varpool_[static_cast<uint32_t>(Qcode::C_ActVHFL)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_StbVHFL)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_ActVHFC)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_StbVHFC)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_ActVHLR)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_StbVHFR)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_ActHFL)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_StbHFL)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_ActHFR)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_StbHFR)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_SenHFL)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_SenHFR)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_AMActHFL)] ||
-       varpool_[static_cast<uint32_t>(Qcode::C_AMActHFR)]
-       );
+    // The RCP indicator lights also use the AM flags from these messages.
+    Qs106_ = isRegistered(Qcode::Qi92) || anyRegisteredInRange(Qcode::L_ActVHFL, Qcode::L_AMActHFR);
+    Qs107_ = isRegistered(Qcode::Qi93) || anyRegisteredInRange(Qcode::C_ActVHFL, Qcode::C_AMActHFR);
+    Qs108_ = isRegistered(Qcode::Qi94) || anyRegisteredInRange(Qcode::R_ActVHFL, Qcode::R_AMActHFR);
 
-    Qs108_ = (
-      (varpool_[static_cast<uint32_t>(Qcode::Qi94)] != nullptr) ||
-      varpool_[static_cast<uint32_t>(Qcode::R_ActVHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_StbVHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_ActVHFC)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_StbVHFC)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_ActVHLR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_StbVHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_ActHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_StbHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_ActHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_StbHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_SenHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_SenHFR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_AMActHFL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::R_AMActHFR)]
-      );
+    decodeQs118Enabled_ = anyRegistered({Qcode::SquawkDispl, Qcode::XpdrFail});
 
-    Qs118_ = (varpool_[static_cast<uint32_t>(Qcode::SquawkDispl)] || varpool_[static_cast<uint32_t>(Qcode::XpdrFail)] || varpool_[static_cast<uint32_t>(Qcode::Qi204)]);
+    Qs121_ = anyRegistered({
+      Qcode::PitchRad, Qcode::BankRad, Qcode::Altitude, Qcode::TrueHeading,
+      Qcode::TAS, Qcode::Latitude, Qcode::Longitude
+    });
+    Qs124_ = anyRegistered({Qcode::TimeClockL, Qcode::TimeClockL2, Qcode::TimeClockL3});
+    Qs125_ = anyRegistered({Qcode::TimeClockR, Qcode::TimeClockR2, Qcode::TimeClockR3});
+    Qs126_ = isRegistered(Qcode::ElapMinsL);
+    Qs127_ = isRegistered(Qcode::ElapMinsR);
+    Qs128_ = Qs126_ || isRegistered(Qcode::ChroSecsL);
+    Qs129_ = Qs127_ || isRegistered(Qcode::ChroSecsR);
 
-    Qs120_0_ = varpool_[static_cast<uint32_t>(Qcode::ElevatorStick)] != nullptr;
-    Qs120_1_ = varpool_[static_cast<uint32_t>(Qcode::AileronControlW)] != nullptr;
-    Qs120_2_ = varpool_[static_cast<uint32_t>(Qcode::RudderPedals)] != nullptr;
-    Qs120_ = (Qs120_0_ || Qs120_1_ || Qs120_2_);
+    Qs321_ = anyRegistered({Qcode::pitchErrAdd, Qcode::bankErrAdd, Qcode::gyroRpm});
 
-    Qs121_ = 
-      varpool_[static_cast<uint32_t>(Qcode::PitchRad)] ||
-      varpool_[static_cast<uint32_t>(Qcode::BankRad)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Altitude)] ||
-      varpool_[static_cast<uint32_t>(Qcode::TrueHeading)] ||
-      varpool_[static_cast<uint32_t>(Qcode::TAS)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Latitude)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Longitude)]
-      ;
-    Qs124_ = 
-      varpool_[static_cast<uint32_t>(Qcode::TimeClockL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::TimeClockL2)] ||
-      varpool_[static_cast<uint32_t>(Qcode::TimeClockL3)]
-      ;
-    Qs125_ = 
-      varpool_[static_cast<uint32_t>(Qcode::TimeClockR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::TimeClockR2)] ||
-      varpool_[static_cast<uint32_t>(Qcode::TimeClockR3)]
-      ;
-    Qs126_ = varpool_[static_cast<uint32_t>(Qcode::ElapMinsL)] != nullptr;
-    Qs127_ = varpool_[static_cast<uint32_t>(Qcode::ElapMinsR)] != nullptr;
-    Qs128_ = varpool_[static_cast<uint32_t>(Qcode::ChroSecsL)] != nullptr;
-    Qs129_ = varpool_[static_cast<uint32_t>(Qcode::ChroSecsR)] != nullptr;
-   
-    Qs321_ =
-      varpool_[static_cast<uint32_t>(Qcode::pitchErrAdd)] ||
-      varpool_[static_cast<uint32_t>(Qcode::bankErrAdd)] ||
-      varpool_[static_cast<uint32_t>(Qcode::gyroRpm)];
+    for (size_t i = 0; i < kWeatherZones.size(); ++i) {
+      const auto& zone = kWeatherZones[i];
+      weatherZoneRegistered_[i] = anyRegisteredInRange(zone.first, zone.last);
+    }
 
-    Qs328_ = 
-      varpool_[static_cast<uint32_t>(Qcode::WxB_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::WxB_QNH)]
-      ;
+    Qs428_ = anyRegistered({Qcode::BldAirDuctL, Qcode::BldAirDuctC, Qcode::BldAirDuctR});
+    Qs429_ = anyRegistered({
+      Qcode::IceWingL, Qcode::IceWingR,
+      Qcode::IceNac1, Qcode::IceNac2, Qcode::IceNac3, Qcode::IceNac4,
+      Qcode::Iced
+    });
+    Qs431_ = anyRegistered({Qcode::OutFloValveL, Qcode::OutFloValveR, Qcode::CabinAltitude});
+    Qs432_ = anyRegistered({
+      Qcode::CabTempTarFD, Qcode::CabTempActFD,
+      Qcode::CabTempTarUD, Qcode::CabTempActUD,
+      Qcode::CabTempTarCR, Qcode::CabTempActCR,
+      Qcode::CabTempTarMdCarFWD, Qcode::CabTempActMdCarFWD,
+      Qcode::CabTempTarMdCarAFT, Qcode::CabTempActMdCarAFT,
+      Qcode::CabTempTarLdCarFWD, Qcode::CabTempActLdCarFWD,
+      Qcode::CabTempTarLdCarAFT, Qcode::CabTempActLdCarAFT,
+      Qcode::CabTempTarA, Qcode::CabTempActA,
+      Qcode::CabTempTarB, Qcode::CabTempActB,
+      Qcode::CabTempTarC, Qcode::CabTempActC,
+      Qcode::CabTempTarD, Qcode::CabTempActD,
+      Qcode::CabTempTarE, Qcode::CabTempActE,
+      Qcode::CabTempTarLdCarB, Qcode::CabTempActLdCarB,
+      Qcode::CabTempMasterSet
+    });
+    Qs434_ = isRegistered(Qcode::ATActive);
+    Qs436_ = isRegistered(Qcode::Qs436);
 
-    Qs329_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx1_QNH)]
-      ;
+    Qs438_ = anyRegistered({
+      Qcode::TankMain1, Qcode::TankMain2, Qcode::TankMain3, Qcode::TankMain4,
+      Qcode::TankReserve2, Qcode::TankReserve3, Qcode::TankCenter, Qcode::TankStab,
+      Qcode::TankAux, Qcode::RefgPres, Qcode::FuelTemp
+    });
 
-    Qs330_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx2_QNH)]
-      ;
+    Qs448_ = anyRegistered({Qcode::EfisActLhPa, Qcode::EfisActLBaro});
 
-    Qs331_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx3_QNH)]
-      ;
+    Qs449_ = anyRegistered({Qcode::EfisActRhPa, Qcode::EfisActRBaro});
 
-    Qs332_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx4_QNH)]
-      ;
+    Qs457_ = isRegistered(Qcode::CallPanelDisp);
+    for (size_t panel = 0; panel < rcp::kDisplaySources.size(); ++panel) {
+      const auto& sources = rcp::kDisplaySources[panel];
+      rcpDisplayRegistered_[panel] = anyRegistered({sources.active, sources.standby});
+    }
 
-    Qs333_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx5_QNH)]
-      ;
+    // Each panel's CALL codes follow the order of the sources Qi98 through Qi104.
+    constexpr std::array firstCallPerPanel{Qcode::CallFrVhfL_L, Qcode::CallFrVhfL_C, Qcode::CallFrVhfL_R};
+    callSourceNeeded_.fill(false);
+    bool anyCallLightRegistered = false;
+    for (size_t panel = 0; panel < firstCallPerPanel.size(); ++panel) {
+      const auto firstCallIndex = gf_qcodeIndex(firstCallPerPanel[panel]);
+      bool callLightRegistered = false;
+      for (size_t source = 0; source < callSourceNeeded_.size(); ++source) {
+        const bool registered = isRegistered(static_cast<Qcode>(firstCallIndex + source));
+        callSourceNeeded_[source] |= registered;
+        callLightRegistered |= registered;
+      }
+      const auto mic = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi109) + panel);
+      receiverSelectionNeeded_[panel] = callLightRegistered || isRegistered(mic);
+      anyCallLightRegistered |= callLightRegistered;
+    }
+    Qi175Needed_ = anyCallLightRegistered || anyRegisteredInRange(Qcode::Qi106, Qcode::Qi108);
+    mcpDisplayRegistered_ = anyRegisteredInRange(Qcode::Qi32, Qcode::Qi35);
 
-    Qs334_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx6_QNH)]
-      ;
-
-    Qs335_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_hiCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_hiCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_hiCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_loCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_loCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_loCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_turbIntensity)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_turbTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_turbBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_cbCloudCov)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_cbCloudTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_cbCloudBase)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_microburstMode)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_microburstRandom)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_microburstOutflow)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_inversionOn)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_inversionTop)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_inversionTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_arptWindVarEtc)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_arptWindGust)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_visibMtrs)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_precipLevel)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_surfaceTmp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Wx7_QNH)]
-      ;
-
-    Qs357_0_ = varpool_[static_cast<uint32_t>(Qcode::ToeBrakeLeft)] != nullptr;
-    Qs357_1_ = varpool_[static_cast<uint32_t>(Qcode::ToeBrakeRight)] != nullptr;
-    Qs357_ = Qs357_0_ || Qs357_1_;
-
-    Qs428_ = 
-      varpool_[static_cast<uint32_t>(Qcode::BldAirDuctL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::BldAirDuctC)] ||
-      varpool_[static_cast<uint32_t>(Qcode::BldAirDuctR)]
-      ;
-    Qs429_ = 
-      varpool_[static_cast<uint32_t>(Qcode::IceWingL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::IceWingR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::IceNac1)] ||
-      varpool_[static_cast<uint32_t>(Qcode::IceNac2)] ||
-      varpool_[static_cast<uint32_t>(Qcode::IceNac3)] ||
-      varpool_[static_cast<uint32_t>(Qcode::IceNac4)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Iced)]
-      ;
-    Qs431_ = 
-      varpool_[static_cast<uint32_t>(Qcode::OutFloValveL)] ||
-      varpool_[static_cast<uint32_t>(Qcode::OutFloValveR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabinAltitude)]
-      ;
-    Qs432_ = 
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarFD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActFD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarUD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActUD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarCR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActCR)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarMdCarFWD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActMdCarFWD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarMdCarAFT)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActMdCarAFT)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarLdCarFWD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActLdCarFWD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarLdCarAFT)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActLdCarAFT)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarA)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActA)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarB)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActB)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarC)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActC)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActD)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarE)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActE)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempTarLdCarB)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempActLdCarB)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CabTempMasterSet)]
-      ;
-    Qs434_ = varpool_[static_cast<uint32_t>(Qcode::ATActive)] != nullptr;
-    Qs436_ = varpool_[static_cast<uint32_t>(Qcode::Qs436)] != nullptr;
-
-    Qs438_ = 
-  varpool_[static_cast<uint32_t>(Qcode::TankMain1)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankMain2)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankMain3)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankMain4)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankReserve2)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankReserve3)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankCenter)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankStab)] ||
-  varpool_[static_cast<uint32_t>(Qcode::TankAux)] ||
-  varpool_[static_cast<uint32_t>(Qcode::RefgPres)] ||
-  varpool_[static_cast<uint32_t>(Qcode::FuelTemp)]
-    ;
-
-    Qs448_ =
-      varpool_[static_cast<uint32_t>(Qcode::EfisActLhPa)] ||
-      varpool_[static_cast<uint32_t>(Qcode::EfisActLBaro)];
-
-    Qs449_ =
-      varpool_[static_cast<uint32_t>(Qcode::EfisActRhPa)] ||
-      varpool_[static_cast<uint32_t>(Qcode::EfisActRBaro)];
-
-
-    Qs457_ = varpool_[static_cast<uint32_t>(Qcode::CallPanelDisp)] != nullptr;
-    Qs458_ = (varpool_[static_cast<uint32_t>(Qcode::RcpLa)] || varpool_[static_cast<uint32_t>(Qcode::RcpLs)]);
-    Qs459_ = (varpool_[static_cast<uint32_t>(Qcode::RcpCa)] || varpool_[static_cast<uint32_t>(Qcode::RcpCs)]);
-    Qs460_ = (varpool_[static_cast<uint32_t>(Qcode::RcpRa)] || varpool_[static_cast<uint32_t>(Qcode::RcpRs)]);
-
-    QiCallFr_ = 
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfL_L)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfL_C)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfL_R)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfC_L)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfC_C)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfC_R)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfR_L)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfR_C)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrVhfR_R)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrIntph_L)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrIntph_C)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrIntph_R)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrCabin_L)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrCabin_C)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrCabin_R)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrHfL_L)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrHfL_C)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrHfL_R)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrHfR_L)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrHfR_C)] ||
-      varpool_[static_cast<uint32_t>(Qcode::CallFrHfR_R)]
-    ;
-
-    Qi175Needed_ = 
-      varpool_[static_cast<uint32_t>(Qcode::Qi106)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi107)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi109)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi98)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi99)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi100)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi101)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi102)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi103)] ||
-      varpool_[static_cast<uint32_t>(Qcode::Qi104)] ||
-      QiCallFr_
-      ;
-
-    AutobrVirtual_ = varpool_[static_cast<uint32_t>(Qcode::AutobrVirtual)] != nullptr;
-    GearLockOvrdVirtual_ = varpool_[static_cast<uint32_t>(Qcode::GearLockOvrdVirtual)] != nullptr;
-    EngStartSw1Virtual_ = varpool_[static_cast<uint32_t>(Qcode::EngStartSw1Virtual)] != nullptr;
-    EngStartSw2Virtual_ = varpool_[static_cast<uint32_t>(Qcode::EngStartSw2Virtual)] != nullptr;
-    EngStartSw3Virtual_ = varpool_[static_cast<uint32_t>(Qcode::EngStartSw3Virtual)] != nullptr;
-    EngStartSw4Virtual_ = varpool_[static_cast<uint32_t>(Qcode::EngStartSw4Virtual)] != nullptr;
-    Tla1Virtual_ = varpool_[static_cast<uint32_t>(Qcode::Tla1Virtual)] != nullptr;
-    Tla2Virtual_ = varpool_[static_cast<uint32_t>(Qcode::Tla2Virtual)] != nullptr;
-    Tla3Virtual_ = varpool_[static_cast<uint32_t>(Qcode::Tla3Virtual)] != nullptr;
-    Tla4Virtual_ = varpool_[static_cast<uint32_t>(Qcode::Tla4Virtual)] != nullptr;
+    Tla1Virtual_ = isRegistered(Qcode::Tla1Virtual);
+    Tla2Virtual_ = isRegistered(Qcode::Tla2Virtual);
+    Tla3Virtual_ = isRegistered(Qcode::Tla3Virtual);
+    Tla4Virtual_ = isRegistered(Qcode::Tla4Virtual);
     Qs436Virtual_ = Tla1Virtual_ || Tla2Virtual_ || Tla3Virtual_ || Tla4Virtual_;
-    TlaMotor_ = varpool_[static_cast<uint32_t>(Qcode::TlaMotor)] != nullptr;
+    TlaMotor_ = isRegistered(Qcode::TlaMotor);
     TlaMotorOrQs436Virtual_ = TlaMotor_ || Qs436Virtual_;
     TlaMotorOrQs434OrQs436_ = TlaMotor_ || Qs434_ || Qs436_;
-    FireEng1Virtual_ = varpool_[static_cast<uint32_t>(Qcode::FireEng1Virtual)] != nullptr;
-    FireEng2Virtual_ = varpool_[static_cast<uint32_t>(Qcode::FireEng2Virtual)] != nullptr;
-    FireEng3Virtual_ = varpool_[static_cast<uint32_t>(Qcode::FireEng3Virtual)] != nullptr;
-    FireEng4Virtual_ = varpool_[static_cast<uint32_t>(Qcode::FireEng4Virtual)] != nullptr;
-    FireApuVirtual_ = varpool_[static_cast<uint32_t>(Qcode::FireApuVirtual)] != nullptr;
-    CallPanelVirtual_ = varpool_[static_cast<uint32_t>(Qcode::CallPanelVirtual)] != nullptr;
-    LtIndTestVirtual_ = varpool_[static_cast<uint32_t>(Qcode::LtIndTestVirtual)] != nullptr;
-    AileronsVirtual_ = varpool_[static_cast<uint32_t>(Qcode::AileronsVirtual)] != nullptr;
-    ElevatorVirtual_ = varpool_[static_cast<uint32_t>(Qcode::ElevatorVirtual)] != nullptr;
-    RudderVirtual_ = varpool_[static_cast<uint32_t>(Qcode::RudderVirtual)] != nullptr;
-    ToeBrakeLeftVirtual_ = varpool_[static_cast<uint32_t>(Qcode::ToeBrakeLeftVirtual)] != nullptr;
-    ToeBrakeRightVirtual_ = varpool_[static_cast<uint32_t>(Qcode::ToeBrakeRightVirtual)] != nullptr;
-    ParkBrkLevVirtual_ = varpool_[static_cast<uint32_t>(Qcode::ParkBrkLevVirtual)] != nullptr;
-    
-    Qs120T_ = Qs120_ || AileronsVirtual_ || ElevatorVirtual_ || RudderVirtual_;
-    Qs357T_ = Qs357_ || ToeBrakeLeftVirtual_ || ToeBrakeRightVirtual_;
+    AileronsVirtual_ = isRegistered(Qcode::AileronsVirtual);
+    ElevatorVirtual_ = isRegistered(Qcode::ElevatorVirtual);
+    RudderVirtual_ = isRegistered(Qcode::RudderVirtual);
+    ToeBrakeLeftVirtual_ = isRegistered(Qcode::ToeBrakeLeftVirtual);
+    ToeBrakeRightVirtual_ = isRegistered(Qcode::ToeBrakeRightVirtual);
 
-    g_DemandForQi211 = varpool_[static_cast<uint32_t>(Qcode::Qi211)] != nullptr;
-    g_DemandForQi214 = varpool_[static_cast<uint32_t>(Qcode::Qi214)] != nullptr;
-    g_DemandForQi271 = varpool_[static_cast<uint32_t>(Qcode::Qi271)] != nullptr;
-    g_DemandForQi273 = varpool_[static_cast<uint32_t>(Qcode::Qi273)] != nullptr;
-    g_DemandForQi274 = varpool_[static_cast<uint32_t>(Qcode::Qi274)] != nullptr;
-    g_DemandForQs480 = {
-      varpool_[static_cast<uint32_t>(Qcode::AilOutbLeft)] ||
-      varpool_[static_cast<uint32_t>(Qcode::AilInbLeft)] ||
-      varpool_[static_cast<uint32_t>(Qcode::AilInbRight)] ||
-      varpool_[static_cast<uint32_t>(Qcode::AilOutbRight)] ||
-      varpool_[static_cast<uint32_t>(Qcode::ElevOutbLeft)] ||
-      varpool_[static_cast<uint32_t>(Qcode::ElevInbLeft)] ||
-      varpool_[static_cast<uint32_t>(Qcode::ElevInbRight)] ||
-      varpool_[static_cast<uint32_t>(Qcode::ElevOutbRight)] ||
-      varpool_[static_cast<uint32_t>(Qcode::RudderUp)] ||
-      varpool_[static_cast<uint32_t>(Qcode::RudderLow)]
-    };
+    Qs120T_ = isRegistered(Qcode::Qs120) || AileronsVirtual_ || ElevatorVirtual_ || RudderVirtual_;
+    Qs357T_ = isRegistered(Qcode::Qs357) || ToeBrakeLeftVirtual_ || ToeBrakeRightVirtual_;
 
-    g_DemandForQs483 = { 
-       varpool_[static_cast<uint32_t>(Qcode::PhysIAS)] ||
-       varpool_[static_cast<uint32_t>(Qcode::PhysOAT)] ||
-       varpool_[static_cast<uint32_t>(Qcode::PhysTAT)] ||
-       varpool_[static_cast<uint32_t>(Qcode::CompWndDir)] ||
-       varpool_[static_cast<uint32_t>(Qcode::CompWndSpd)] ||
-       varpool_[static_cast<uint32_t>(Qcode::MagVar)]
-    };
+    demandCodes_.clear();
+    for (auto q : {Qcode::Qi211, Qcode::Qi214, Qcode::Qi271, Qcode::Qi273, Qcode::Qi274}) {
+      if (isRegistered(q)) {
+        demandCodes_.push_back(q);
+      }
+    }
+    if (anyRegistered({
+      Qcode::AilOutbLeft, Qcode::AilInbLeft, Qcode::AilInbRight, Qcode::AilOutbRight,
+      Qcode::ElevOutbLeft, Qcode::ElevInbLeft, Qcode::ElevInbRight, Qcode::ElevOutbRight,
+      Qcode::RudderUp, Qcode::RudderLow
+    })) {
+      demandCodes_.push_back(Qcode::Qs480);
+    }
+
+    if (anyRegistered({
+      Qcode::PhysIAS, Qcode::PhysOAT, Qcode::PhysTAT,
+      Qcode::CompWndDir, Qcode::CompWndSpd, Qcode::MagVar
+    })) {
+      demandCodes_.push_back(Qcode::Qs483);
+    }
 
     g_dbp[static_cast<uint32_t>(Qcode::TlaMotor)] = 0;
 
@@ -574,176 +244,157 @@ namespace {
 
   }
 
-  const std::set<uint32_t> l_VirtualQhvars{
-    134U, 169U, 183U, 267U, 268U, 269U, 270U, 275U, 276U, 277U, 278U, 279U, 413U
-  };
-
-  [[nodiscard]] auto lf_isVirtualQhvar(const uint32_t n) {
-    return l_VirtualQhvars.find(n) != l_VirtualQhvars.cend();
+  auto FromPSXClient::demandCodes() const noexcept -> const QcodeVector& {
+    return demandCodes_;
   }
 
-  [[nodiscard]] auto lf_isQiLeadingCtrlVar(const uint32_t num) {
-    // Qi Cfg variables or Door command variables
-    return num <= 31 || num == 38 || (num >= 179 && num <= 181);
+  auto FromPSXClient::leadingQiControl(Qcode q) const -> Var* {
+    if ((q >= Qcode::Qi0 && q <= Qcode::Qi31) || q == Qcode::Qi38 ||
+        (q >= Qcode::Qi179 && q <= Qcode::Qi181)) {
+      return varpool_[gf_qcodeIndex(Qcode::CfgVariantCtrl) + gf_qcodeNumber(q, Qcode::Qi0)];
+    }
+    return nullptr;
   }
 
-  auto FromPSXClient::decodeOneMessage(std::string const& msg) -> void {
-    // ASSUMPTION: std::string msg is not empty.
-    std::smatch m;
-    if (msg.at(0) == gkQChar) {
-      if (const std::regex r{R"(Q(h|i|s)(\d+)=(.*))"}; regex_match(msg, m, r)) {
-        const auto num{static_cast<uint32_t>(str2int32(m[2U]))};
-        if (msg.at(1) == gksChar) {
-          if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
-            g_log.line(kRecv + msg);
-          }
-          decodeQs(static_cast<Qcode>(num), m[3U]);
-        } else if (msg.at(1) == gkhChar) {
-          if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(num)) {
-            g_log.line(kRecv + msg);
-          }
-          auto store{false};
-          const auto varnum{num + static_cast<uint32_t>(Qcode::Qh0)};
-          if (varpool_[varnum]) {  // are we using this Qh var?
-            store = true;
-          } else if (lf_isVirtualQhvar(num)) {  // possible use of a virtual Qh var
-            store = true;
-          } else if (varpool_[varnum + 2'000U]) {  // July 16, 2021, version 3.23  
-            // are we using an ih_IndicatorLightBigActionSwitch for this control-var that we have not implemented?
-            store = true;
-          } else {
-            if (num == 424U) {  // bug fix for Balt's EVAC light. Sep 19, 2017
-              store = true;
-            }
-          }
-          if (store) {
-            writeToBuffer({ static_cast<Qcode>(varnum), str2int32(m[3U]) });
-          }
-        } else {
-          if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(num)) {
-            g_log.line(kRecv + msg);
-          }
-          auto store{false};
-          const auto val{str2int32(m[3U])};
-          const auto varnum{num + static_cast<uint32_t>(Qcode::Qi0)};
-          if (varpool_[varnum]) {  // are we using this Qi var?
-            store = true;
-          } else if (lf_isQiLeadingCtrlVar(num)) {
-            if (varpool_[static_cast<size_t>(varnum) + 3'000]) {  // are we using this control var?   
-              store = true;  // this way, in FlushBuffer the control var will send its value ...
-            }
-          } else if (num >= 98 && num <= 104) {
-            if (QiCallFr_) {
-              store = true;
-            }
-          } else {
-            if (num == 175) {
-              if (Qi175Needed_) {
-                store = true;
-              }
-            }
-          }
-          if (num == 89) {  // CDU blank variable
-            if (*g_CfgCduLScreen) {
-              g_gui.setCduLBlankWrite(val > 0);
-            }
-          } else if (num == 90) {  // CDU blank variable
-            if (*g_CfgCduCScreen) {
-              g_gui.setCduCBlankWrite(val > 0);
-            }
-          } else {
-            if (num == 91) {  // CDU blank variable
-              if (*g_CfgCduRScreen) {
-                g_gui.setCduRBlankWrite(val > 0);
-              }
-            }
-          }
-          if (store) {
-            writeToBuffer({ static_cast<Qcode>(varnum), val });
-          }
-        }
-      }
-    } else {
+  auto FromPSXClient::decodeOneMessage(std::string_view msg) -> void {
+    // decodeMessage only passes non-empty lines.
+    if (!msg.starts_with('Q')) {
       decodeNonQcode(msg);
+      return;
+    }
+
+    if (msg.size() < 4) {
+      return;
+    }
+
+    const auto type{msg[1]};
+    if (type != 's' && type != 'h' && type != 'i') {
+      return;
+    }
+
+    // The digits in the Q-code must be followed by '='.
+    const auto separator{msg.find_first_not_of("0123456789", 2)};
+    if (separator == std::string_view::npos || separator == 2 ||
+        msg[separator] != '=') {
+      return;
+    }
+
+    const auto valueStart{separator + 1};
+    if (msg.find_first_of("\r\n", valueStart) != std::string_view::npos) {
+      return;
+    }
+
+    const auto num = gt_fromChars<uint32_t>(msg.substr(2, separator - 2));
+    if (!num) {
+      return;
+    }
+    const auto value = msg.substr(valueStart);
+    if (type == 's') {
+      if (*num >= gf_qcodeNumber(Qcode::QsSIZE, Qcode::Qs0)) {
+        return;
+      }
+      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(*num)) {
+        g_log.line(std::format("{}{}", kRecv, msg));
+      }
+      decodeQs(static_cast<Qcode>(*num), std::string(value));
+    } else if (type == 'h') {
+      if (*num >= gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)) {
+        return;
+      }
+      if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(*num)) {
+        g_log.line(std::format("{}{}", kRecv, msg));
+      }
+      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qh0) + *num);
+      decodeQh(q, value);
+    } else {
+      if (*num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
+        return;
+      }
+      if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(*num)) {
+        g_log.line(std::format("{}{}", kRecv, msg));
+      }
+      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi0) + *num);
+      decodeQi(q, str2int32(value));
     }
   }
 
-  auto FromPSXClient::decodeQs(const Qcode q, std::string const& s) -> void {
+  auto FromPSXClient::decodeQh(Qcode q, std::string_view value) -> void {
+    const auto num = gf_qcodeNumber(q, Qcode::Qh0);
+    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || virtualQhTargets[num].has_value() ||
+                             varpool_[gf_qcodeIndex(Qcode::Qexpanded) + num] || q == Qcode::Qh424 ||
+                             (q == Qcode::Qh69 && varpool_[gf_qcodeIndex(Qcode::Qi34)]);
+    if (shouldStore) {
+      writeToBuffer({q, str2int32(value)});
+    }
+  }
+
+  auto FromPSXClient::decodeQi(Qcode q, int32_t value) -> void {
+    if (q >= Qcode::Qi89 && q <= Qcode::Qi91) {
+      const auto screen = gf_qcodeNumber(q, Qcode::Qi89);
+      g_gui.setCduBlankWrite(static_cast<LCR>(screen), value > 0);
+    }
+
+    const bool neededReceiverSelection = q >= Qcode::Qi106 && q <= Qcode::Qi108 &&
+                                         receiverSelectionNeeded_[gf_qcodeNumber(q, Qcode::Qi106)];
+    const bool neededCallSource = q >= Qcode::Qi98 && q <= Qcode::Qi104 &&
+                                  callSourceNeeded_[gf_qcodeNumber(q, Qcode::Qi98)];
+    const bool neededForRcpDisplay = rcp::displayNeedsStatus(q, rcpDisplayRegistered_);
+    const bool neededForEtChrono = (q == Qcode::Qi124 && Qs126_) || (q == Qcode::Qi125 && Qs127_);
+    const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
+                             neededReceiverSelection || neededCallSource || neededForRcpDisplay || neededForEtChrono ||
+                             (Qi175Needed_ && q == Qcode::Qi175) ||
+                             (mcpDisplayRegistered_ && (q == Qcode::Qi12 || q == Qcode::Qi36));
+    if (shouldStore) {
+      writeToBuffer({q, value});
+    }
+  }
+
+  auto FromPSXClient::decodeQs(const Qcode q, std::string s) -> void {
     const auto var{static_cast<uint32_t>(q)};
     if (q >= Qcode::Qs4 && q <= Qcode::Qs61) {
       if (varpool_[var]) {  // are we using this Circuit Breaker var?
-        g_str[var] = s;
+        g_str[var] = std::move(s);
         (*varpool_[var]).act();   // yes, let it re-send its value (representing our SIOC variable state), NOTE: tested upon use was already done
       }
-    } else if (q >= Qcode::Qs62 && q <= Qcode::Qs75) {
-      g_str[var] = s;
-      if (*g_CfgCduLScreen) {
-        g_gui.setCduTextLine(var - static_cast<uint32_t>(Qcode::Qs62), s);
+    } else if (const bool isTextLine = q >= Qcode::Qs62 && q <= Qcode::Qs103;
+               isTextLine || (q >= Qcode::Qs500 && q <= Qcode::Qs541)) {
+      if (!isTextLine && !*g_CfgLCDCdu) {
+        return;
       }
-    } else if (q >= Qcode::Qs76 && q <= Qcode::Qs89) {
-      g_str[var] = s;
-      if (*g_CfgCduCScreen) {
-        g_gui.setCduTextLine(var - static_cast<uint32_t>(Qcode::Qs76), s);
-      }
-    } else if (q >= Qcode::Qs90 && q <= Qcode::Qs103) {
-      g_str[var] = s;
-      if (*g_CfgCduRScreen) {
-        g_gui.setCduTextLine(var - static_cast<uint32_t>(Qcode::Qs90), s);
-      }
+      g_gui.setCduLine(q, std::move(s), isTextLine);
     } else if (q >= Qcode::Qs137 && q <= Qcode::Qs320) {
       constexpr auto offset{static_cast<uint32_t>(Qcode::MfAilLockout) - static_cast<uint32_t>(Qcode::Qs137)};
       if (varpool_[static_cast<size_t>(var) + static_cast<size_t>(offset)]) {  // are we using this Malfunction var?
-        g_str[var] = s;
+        g_str[var] = std::move(s);
       }
-    } else if (q >= Qcode::Qs500 && q <= Qcode::Qs513) {
-      if (*g_CfgLCDCdu) {
-        g_str[var] = s;
-        if (*g_CfgCduLScreen) {
-          g_gui.setCduColorLine(var - static_cast<uint32_t>(Qcode::Qs500), s);
-        }
-      }
-    } else if (q >= Qcode::Qs514 && q <= Qcode::Qs527) {
-      if (*g_CfgLCDCdu) {
-        g_str[var] = s;
-        if (*g_CfgCduCScreen) {
-          g_gui.setCduColorLine(var - static_cast<uint32_t>(Qcode::Qs514), s);
-        }
-      }
-    } else if (q >= Qcode::Qs528 && q <= Qcode::Qs541) {
-      if (*g_CfgLCDCdu) {
-        g_str[var] = s;
-        if (*g_CfgCduRScreen) {
-          g_gui.setCduColorLine(var - static_cast<uint32_t>(Qcode::Qs528), s);
-        }
+    } else if (q >= Qcode::Qs328 && q <= Qcode::Qs335) {
+      const auto zone = gf_qcodeNumber(q, Qcode::Qs328);
+      if (weatherZoneRegistered_[zone]) {
+        const auto& fields = kWeatherZones[zone];
+        decodeQsn(s, fields.first, gf_qcodeNumber(fields.last, fields.first) + 1);
       }
     } else {
       switch (q) {
       case Qcode::Qs106:
         if (Qs106_) {
-          FromPSXClient::decodeQs106_108(s, 0, Qcode::L_ActVHFL);
+          decodeQs106_108(q, s);
         }
         break;
       case Qcode::Qs107:
         if (Qs107_) {
-          FromPSXClient::decodeQs106_108(s, 1, Qcode::C_ActVHFL);
+          decodeQs106_108(q, s);
         }
         break;
       case Qcode::Qs108:
         if (Qs108_) {
-          FromPSXClient::decodeQs106_108(s, 2, Qcode::R_ActVHFL);
+          decodeQs106_108(q, s);
         }
         break;
       case Qcode::Qs112:
         decodeQsn(s, Qcode::FreqsAntennaVHF_L, 5U);
         break;
-      case Qcode::Qs117:
-        if (varpool_[var]) {  // are we using this var?
-          g_str[var] = s;
-          (*varpool_[var]).act();   // yes, let it resent its value (representing our hardware state)
-        }
-        break;
       case Qcode::Qs118:
-        if (Qs118_) {
+        if (decodeQs118Enabled_) {
           decodeQs118(s);
         }
         break;
@@ -758,53 +409,33 @@ namespace {
         }
         break;
       case Qcode::Qs124:
-        if (Qs124_) {
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            const auto u{gf_decode_utc(static_cast<int32_t>(*millis / 1'000))};
-            //            g_log.line(format("{}:{} {} {} {}", u.hour, u.min, u.month, u.day, u.year));
-            writeToBuffer({ Qcode::TimeClockL, u.hour * 100 + u.min });
-            writeToBuffer({ Qcode::TimeClockL2, u.month * 100 + u.day });
-            writeToBuffer({ Qcode::TimeClockL3, u.year } );
-          }
-        }
-        break;
       case Qcode::Qs125:
-        if (Qs125_) {
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            const auto u{gf_decode_utc(static_cast<int32_t>(*millis / 1'000))};
-            writeToBuffer({ Qcode::TimeClockR, u.hour * 100 + u.min });
-            writeToBuffer({ Qcode::TimeClockR2, u.month * 100 + u.day });
-            writeToBuffer({ Qcode::TimeClockR3, u.year });
+        if (const bool left = q == Qcode::Qs124; left ? Qs124_ : Qs125_) {
+          if (const auto millis = gt_fromChars<int64_t>(s)) {
+            const auto utc = gf_decode_utc(static_cast<int32_t>(*millis / 1'000));
+            writeToBuffer({left ? Qcode::TimeClockL : Qcode::TimeClockR, utc.hour * 100 + utc.min});
+            writeToBuffer({left ? Qcode::TimeClockL2 : Qcode::TimeClockR2, utc.month * 100 + utc.day});
+            writeToBuffer({left ? Qcode::TimeClockL3 : Qcode::TimeClockR3, utc.year});
           }
         }
         break;
+
       case Qcode::Qs126:
-        if (Qs126_) {
-          g_EtCpBlank = ((s == gkDigit0Str));
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            writeToBuffer({ Qcode::ElapMinsL, static_cast<int32_t>(*millis / 60'000) });
-          }
-        }
-        break;
       case Qcode::Qs127:
-        if (Qs127_) {
-          g_EtFoBlank = (s == gkDigit0Str);
-          if (const auto millis{lf_fromChars<int64_t>(s)}) {
-            writeToBuffer({Qcode::ElapMinsR, static_cast<int32_t>(*millis / 60'000)});
+        if (const bool left = q == Qcode::Qs126; left ? Qs126_ : Qs127_) {
+          auto& blank = left ? g_EtCpBlank : g_EtFoBlank;
+          blank = s == "0";
+          if (const auto millis = gt_fromChars<int64_t>(s)) {
+            writeToBuffer({left ? Qcode::ElapMinsL : Qcode::ElapMinsR, static_cast<int32_t>(*millis / 60'000)});
           }
         }
         break;
+
       case Qcode::Qs128:
-        if (Qs128_) {
-          if (const auto millis{lf_fromChars<int32_t>(s)}) {
-            writeToBuffer({Qcode::ChroSecsL, *millis / 1'000});
-          }
-        }
-        break;
       case Qcode::Qs129:
-        if (Qs129_) {
-          if (const auto millis{lf_fromChars<int32_t>(s)}) {
-            writeToBuffer({Qcode::ChroSecsR, *millis / 1'000});
+        if (const bool left = q == Qcode::Qs128; left ? Qs128_ : Qs129_) {
+          if (const auto millis = gt_fromChars<int32_t>(s)) {
+            writeToBuffer({left ? Qcode::ChroSecsL : Qcode::ChroSecsR, *millis / 1'000});
           }
         }
         break;
@@ -822,55 +453,6 @@ namespace {
       case Qcode::Qs324:
         decodeQsn(s, Qcode::domeLight, 22);
         break;
-
-      case Qcode::Qs328:
-        if (Qs328_) {
-          decodeQsn(s, Qcode::WxB_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs329:
-        if (Qs329_) {
-          decodeQsn(s, Qcode::Wx1_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs330:
-        if (Qs330_) {
-          decodeQsn(s, Qcode::Wx2_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs331:
-        if (Qs331_) {
-          decodeQsn(s, Qcode::Wx3_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs332:
-        if (Qs332_) {
-          decodeQsn(s, Qcode::Wx4_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs333:
-        if (Qs333_) {
-          decodeQsn(s, Qcode::Wx5_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs334:
-        if (Qs334_) {
-          decodeQsn(s, Qcode::Wx6_hiCloudCov, 24);
-        }
-        break;
-
-      case Qcode::Qs335:
-        if (Qs335_) {
-          decodeQsn(s, Qcode::Wx7_hiCloudCov, 24);
-        }
-        break;
-
 
       case Qcode::Qs357:
         if (Qs357T_) {
@@ -944,22 +526,21 @@ namespace {
         break;
 
       case Qcode::Qs438:
-        if (Qs438_) {
-          auto s1{s};
-          s1.at(0) = gkSpaceChar;
-          decodeQsn(s1, Qcode::TankMain1, 11);
+        if (Qs438_ && !s.empty()) {
+          s.front() = ' ';
+          decodeQsn(s, Qcode::TankMain1, 11);
         }
         break;
 
       case Qcode::Qs448:
         if (Qs448_) {
-          decodeQsEfisActL(s);
+          decodeQsEfisAct(s, Qcode::EfisActLhPa, Qcode::EfisActLBaro);
         }
         break;
 
       case Qcode::Qs449:
         if (Qs449_) {
-          decodeQsEfisActR(s);
+          decodeQsEfisAct(s, Qcode::EfisActRhPa, Qcode::EfisActRBaro);
         }
         break;
 
@@ -969,18 +550,12 @@ namespace {
         }
         break;
       case Qcode::Qs458:
-        if (Qs458_) {
-          decodeQs458_460(s, Qcode::RcpLa, Qcode::RcpLs);
-        }
-        break;
       case Qcode::Qs459:
-        if (Qs459_) {
-          decodeQs458_460(s, Qcode::RcpCa, Qcode::RcpCs);
-        }
-        break;
       case Qcode::Qs460:
-        if (Qs460_) {
-          decodeQs458_460(s, Qcode::RcpRa, Qcode::RcpRs);
+        if (rcpDisplayRegistered_[rcp::displayPanel(q)]) {
+          rcp::decodeDisplayFrequencies(q, s, [this](Qcode display, int32_t frequencyKhz) {
+            writeToBuffer({display, frequencyKhz});
+          });
         }
         break;
       case Qcode::Qs480:
@@ -997,8 +572,9 @@ namespace {
       case Qcode::Qs113:
       case Qcode::Qs114:
       case Qcode::Qs115:
+      case Qcode::Qs117:
         if (varpool_[var]) {  // are we using this var?
-          g_str[var] = s;
+          g_str[var] = std::move(s);
           (*varpool_[var]).act();   // yes, let it resent its value (representing our hardware state)
         }
         break;
@@ -1009,28 +585,34 @@ namespace {
     }
   }
 
-  auto FromPSXClient::decodeNonQcode(std::string const& line) -> void {
+  auto FromPSXClient::decodeNonQcode(std::string_view line) -> void {
     if (*g_CfgMONITOR_PSX_IN_NONQ) {
-      g_log.line(kRecv + line);
+      g_log.line(std::format("{}{}", kRecv, line));
     }
     if (line == kexitStr) {
       throw ExitPSXReceivedException();
     }
-    std::smatch m;
-    if (line.front() == gkvChar) {
-      if (const std::regex rv{R"(version=(.+))"}; regex_match(line, m, rv)) {
-        g_gui.setPSXVersion(m[1]);
-      }
+
+    constexpr std::string_view versionPrefix{"version="};
+    if (line.starts_with(versionPrefix) &&
+        line.size() > versionPrefix.size() &&
+        line.find_first_of("\r\n", versionPrefix.size()) == std::string_view::npos) {
+      g_gui.setPSXVersion(std::string(line.substr(versionPrefix.size())));
     }
   }
 
-  auto FromPSXClient::decodeQsnSv(const std::vector<std::string>& sv, const Qcode q) -> void {
-    const auto var{ static_cast<uint32_t>(q) };
-    uint32_t index{ 0 };
-    g_log.newLine();   
+  auto FromPSXClient::decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void {
+    g_log.newLine();
     try {
-      for (auto const& s : sv) {
-       writeToBuffer({static_cast<Qcode>(var + index), str2int32(s)});
+      std::vector<int32_t> values;
+      values.reserve(fields.size());
+      for (const auto field : fields) {
+        values.push_back(str2int32(field));
+      }
+
+      auto index = gf_qcodeIndex(q);
+      for (const auto value : values) {
+        writeToBuffer({static_cast<Qcode>(index), value});
         ++index;
       }
     } catch (...) {
@@ -1039,11 +621,11 @@ namespace {
   }
 
   auto FromPSXClient::decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void {
-    if (const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)}; n == sv.size()) {
-      decodeQsnSv(sv, q);
+    if (const auto fields = splitQsFields(s); n == fields.size()) {
+      decodeQsnSv(fields, q);
     } else {
       if (*g_CfgMONITOR_PSX_IN_Qs) {
-        g_log.line("error: "s + std::string(__func__) + std::format(" var: {}, s: {}, n:{}, sv size:{}", static_cast<uint32_t>(q), s, n, sv.size()));
+        g_log.line("error: "s + std::string(__func__) + std::format(" var: {}, s: {}, n:{}, sv size:{}", static_cast<uint32_t>(q), s, n, fields.size()));
       }
     }
   }
@@ -1066,22 +648,13 @@ namespace {
     baroMode vijfde element
 */
 
-  auto FromPSXClient::decodeQsEfisActL(std::string const& s) -> void {
-    const auto sv = gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar);
-    if (sv.size() >= 5) {
-      writeToBuffer({ Qcode::EfisActLhPa, str2int32(sv[3]) });
-      writeToBuffer({ Qcode::EfisActLBaro, str2int32(sv[4]) });
+  auto FromPSXClient::decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void {
+    const auto fields = splitQsFields(s);
+    if (fields.size() >= 5) {
+      writeToBuffer({hPa, str2int32(fields[3])});
+      writeToBuffer({baroMode, str2int32(fields[4])});
     }
   }
-
-  auto FromPSXClient::decodeQsEfisActR(std::string const& s) -> void {
-    const auto sv = gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar);
-    if (sv.size() >= 5) {
-      writeToBuffer({ Qcode::EfisActRhPa, str2int32(sv.at(3)) });
-      writeToBuffer({ Qcode::EfisActRBaro, str2int32(sv.at(4)) });
-    }
-  }
-
 
   // Qs106 = "MemRcpL"; Mode = ECON; Min = 71; Max = 77;
   // Qs107 = "MemRcpC"; Mode = ECON; Min = 71; Max = 77;
@@ -1112,14 +685,12 @@ namespace {
   //  ... or ...
   //  ... the HF R light is contact closed and amR is not zero
 
-  auto FromPSXClient::decodeQs106_108(std::string const& s, const uint32_t index, const Qcode start) -> void {
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
-    g_amL.at(index) = sv.at(12) != gkDigit0Str;
-    g_amR.at(index) = sv.at(13) != gkDigit0Str;
-    uint32_t i{0};
-    for (const auto& str : sv) {
-      writeToBuffer({ static_cast<Qcode>((static_cast<uint32_t>(start) + i)), str2int32(str) });
-      ++i;
+  auto FromPSXClient::decodeQs106_108(Qcode code, std::string_view payload) -> void {
+    const auto fields = splitQsFields(payload);
+    auto outputIndex = gf_qcodeIndex(g_RcpHfAmModes.applyMemory(code, fields));
+    for (const auto field : fields) {
+      writeToBuffer({static_cast<Qcode>(outputIndex), str2int32(field)});
+      ++outputIndex;
     }
   }
 
@@ -1147,12 +718,12 @@ namespace {
     // Character at position 9 :
     //  L : MD & T test on(all LCD segments on and XPDR FAIL light on)
     //  N : MD & T test off
-    //  E : Transponder fail
 
     //  Character at position 10 :
     //  B : Blank display
     //  P : PASS displayed
     //  N : Normal display
+    //  E : Transponder fail
 
     //  Character at position 11 (this is not relevant to add - ons) :
     //  F : F / L mode on
@@ -1163,36 +734,31 @@ namespace {
     // unit is geselecteerd).Ik heb dit ook aan Hardy gevraagd of dit juist is, en hij bevestigde mij dat ‘E’ inderdaad de
     // FAIL light aangeeft. Hij zal de network documentatie aanpassen.
 
-    g_TcasMDT = s.at(8) == gkLChar;
-    g_TcasBlank = s.at(9) == gkBChar;
-    g_TcasPass = s.at(9) == gkPChar;
-    g_XpdrFail = s.at(9) == gkEChar;
+    constexpr size_t kMdtStatusOffset{8};
+    constexpr size_t kDisplayStatusOffset{9};
+    constexpr char kMdtActive{'L'};
+    constexpr char kDisplayBlank{'B'};
+    constexpr char kDisplayPass{'P'};
+    constexpr char kTransponderFail{'E'};
+    g_TcasMdtActive = s.at(kMdtStatusOffset) == kMdtActive;
+    const auto displayStatus = s.at(kDisplayStatusOffset);
+    g_TcasDisplayBlank = displayStatus == kDisplayBlank;
+    g_TcasDisplayPass = displayStatus == kDisplayPass;
+    g_TcasTransponderFailReported = displayStatus == kTransponderFail;
 
-    auto sq{-1L};
-    if (gkUnderscoreChar == s.at(4)) {
-      g_TcasNumDigits = 0;
-    } else {
-      if (gkUnderscoreChar == s.at(5)) {
-        g_TcasNumDigits = 1;
-      } else if (gkUnderscoreChar == s.at(6)) {
-        g_TcasNumDigits = 2;
-      } else if (gkUnderscoreChar == s.at(7)) {
-        g_TcasNumDigits = 3;
-      } else {
-        g_TcasNumDigits = 4;
-      }
-      sq = str2int32(s.substr(4, g_TcasNumDigits));
-    }
-   writeToBuffer({Qcode::SquawkDispl, sq});
+    constexpr size_t kDisplayedSquawkOffset{4};
+    constexpr size_t kDisplayedSquawkWidth{4};
+    const auto displayedSquawkField = std::string_view{s}.substr(kDisplayedSquawkOffset, kDisplayedSquawkWidth);
+    const auto enteredDigits = displayedSquawkField.substr(0, displayedSquawkField.find('_'));
+    g_TcasEnteredDigitCount = static_cast<int32_t>(enteredDigits.size());
+    const auto squawk = enteredDigits.empty() ? -1 : str2int32(enteredDigits);
+    writeToBuffer({Qcode::SquawkDispl, squawk});
   }
 
   auto FromPSXClient::decodeQs120(std::string const& s) -> void {
-    // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
-    // This is needed if not available items are controlled via USB devices instead of via TCP network.
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
-    const auto ele{str2int32(sv.at(0))};
-    const auto ail{str2int32(sv.at(1))};
-    const auto rud{str2int32(sv.at(2))};
+    const auto fields = splitQsFields(s);
+    const std::array values{str2int32(fields.at(0)), str2int32(fields.at(1)), str2int32(fields.at(2))};
+    const auto& [ele, ail, rud] = values;
     if (ElevatorVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ElevatorVirtual)]).setValue(ele);
     }
@@ -1202,17 +768,8 @@ namespace {
     if (RudderVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::RudderVirtual)]).setValue(rud);
     }
-    if (Qs120_) {
-      if (!Qs120_0_) {
-        g_ElevatorStick = ele;
-      }
-      if (!Qs120_1_) {
-        g_AileronControlW = ail;
-      }
-      if (!Qs120_2_) {
-        g_RudderPedals = rud;
-      }
-      (*varpool_[static_cast<uint32_t>(Qcode::Qs120)]).act();
+    if (auto* collection = varpool_[gf_qcodeIndex(Qcode::Qs120)]) {
+      static_cast<QsControlCollectionVar&>(*collection).applyPsxRow(values);
     }
   }
 
@@ -1238,48 +795,40 @@ namespace {
     //
     // All values are target values. When a value is injected that it not equal to the aircraft's 
     // current value, the aircraft's current value will be smoothly changed to the new target value.
-    auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
-   writeToBuffer({Qcode::PitchRad, str2int32(sv.at(0))});
-   writeToBuffer({Qcode::BankRad, str2int32(sv.at(1))});
-    if (const auto trueHeading{lf_fromChars<float>(sv.at(2))}) {
+    const auto fields = splitQsFields(s);
+    writeToBuffer({Qcode::PitchRad, str2int32(fields.at(0))});
+    writeToBuffer({Qcode::BankRad, str2int32(fields.at(1))});
+    if (const auto trueHeading{gt_fromChars<float>(fields.at(2))}) {
       writeToBuffer({Qcode::TrueHeading, std::bit_cast<int32_t>(*trueHeading)});
     }
-   writeToBuffer({Qcode::Altitude, str2int32(sv.at(3))});
-   writeToBuffer({Qcode::TAS, str2int32(sv.at(4))});
-    if (const auto latitude{lf_fromChars<float>(sv.at(5))}) {
+    writeToBuffer({Qcode::Altitude, str2int32(fields.at(3))});
+    writeToBuffer({Qcode::TAS, str2int32(fields.at(4))});
+    if (const auto latitude{gt_fromChars<float>(fields.at(5))}) {
       writeToBuffer({Qcode::Latitude, std::bit_cast<int32_t>(*latitude)});
     }
-    if (const auto longitude{lf_fromChars<float>(sv.at(6))}) {
+    if (const auto longitude{gt_fromChars<float>(fields.at(6))}) {
       writeToBuffer({Qcode::Longitude, std::bit_cast<int32_t>(*longitude)});
     }
   }
 
   auto FromPSXClient::decodeQs357(std::string const& s) -> void {
-    // For the not available items, save the value, so in the act() it can be re-sent (instead of 0)
-    // This is needed if not available items are controlled via USB devices instead of via TCP network.
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
-    const auto rl{str2int32(sv.at(0))};
-    const auto rr{str2int32(sv.at(1))};
+    const auto fields = splitQsFields(s);
+    const std::array values{str2int32(fields.at(0)), str2int32(fields.at(1))};
+    const auto& [rl, rr] = values;
     if (ToeBrakeLeftVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ToeBrakeLeftVirtual)]).setValue(rl);
     }
     if (ToeBrakeRightVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ToeBrakeRightVirtual)]).setValue(rr);
     }
-    if (Qs357_) {
-      if (!Qs357_0_) {
-        g_ToeBrakeLeft = rl;
-      }
-      if (!Qs357_1_) {
-        g_ToeBrakeRight = rr;
-      }
-      (*varpool_[static_cast<uint32_t>(Qcode::Qs357)]).act();
+    if (auto* collection = varpool_[gf_qcodeIndex(Qcode::Qs357)]) {
+      static_cast<QsControlCollectionVar&>(*collection).applyPsxRow(values);
     }
   }
 
   auto FromPSXClient::decodeQs434(std::string const& s) -> void {
-    if (const auto found{s.find(gkSemiColonChar)}; found != std::string::npos) {
-      const auto ATMode{str2int32(s.substr(0, found))};
+    if (const auto found{s.find(';')}; found != std::string::npos) {
+      const auto ATMode{str2int32(std::string_view(s).substr(0, found))};
       ATActive_ = ((ATMode == 0) || (ATMode == 21L)) ? 0 : 1;
       const auto curval{g_dbp.at(static_cast<uint32_t>(Qcode::ATActive))};
      writeToBuffer({Qcode::ATActive, ATActive_});
@@ -1320,11 +869,11 @@ namespace {
     //  hardware TLA values into Precision Simulator whenever they have changed, 
     //  and do not read the TLA values from Precision Simulator.
     //  The current autothrottle mode can be read from the variable Afds(Qs434).
-    const auto sv{gt_string2Container<std::vector<std::string>>(s, gkSemiColonChar)};
-    const auto tla1{str2int32(sv.at(0))};
-    const auto tla2{str2int32(sv.at(1))};
-    const auto tla3{str2int32(sv.at(2))};
-    const auto tla4{str2int32(sv.at(3))};
+    const auto fields = splitQsFields(s);
+    const auto tla1{str2int32(fields.at(0))};
+    const auto tla2{str2int32(fields.at(1))};
+    const auto tla3{str2int32(fields.at(2))};
+    const auto tla4{str2int32(fields.at(3))};
     if (Tla1Virtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::Tla1Virtual)]).setValue(tla1);
     }
@@ -1485,22 +1034,6 @@ namespace {
   //  Pitch and bank are computed by PSX.
 
 
-  auto FromPSXClient::decodeQs458_460(std::string const& s, Qcode rcpa, Qcode rcps) -> void {
-    //    RCP LCD
-    //    Code : For Qs indices, refer to Variables.txt.
-    //    Name : RcpDispL, RcpDispC, RcpDispR.
-    //    Mode : XECON
-    //    Length : 15 .. 15
-    //    Add - ons can : Read only
-    //    Example :
-    //    18.700 SEN 85;
-    //    Description:
-    //    An RcpDisp std::string is always 15 characters long.The last one is a semicolon.
-    //    The first 7 characters represent the active display, the next 7 characters are for the standby display.
-   writeToBuffer({rcpa, FromPSXClient::decodeRcpDisp(s.substr(0, 7))});
-   writeToBuffer({rcps, FromPSXClient::decodeRcpDisp(s.substr(7, 7))});
-  }
-
   auto FromPSXClient::decodeQs480(std::string const& s) -> void {
     // True aileron, elevator, and rudder surface positions
 
@@ -1531,28 +1064,20 @@ namespace {
     //  9 - Rudder upper(neutral at 32)
     //  10 - Rudder lower(neutral at 32)
 
-    if (s.length() == 20) {
-      if (s.front() != '#') {
-        size_t cnt{0};
-        std::string s1{gkEmptyStr};
-        std::vector<std::string> sv;
-        for (auto const& c : s) {
-          s1.push_back(c);
-          ++cnt;
-          if (cnt % 2 == 0) {
-            sv.push_back(s1);
-            s1.clear();
-          }
-        }
-        if (sv.size() == 10) {
-          decodeQsnSv(sv, Qcode::AilOutbLeft);
-        } else {
-          g_log.line("! Syserror: sv not 10 long "s + std::string(__func__));
-        }
-      }
-    } else {
+    constexpr size_t fieldWidth = 2;
+    std::array<std::string_view, 10> fields;
+    if (s.size() != fields.size() * fieldWidth) {
       g_log.line("QS480 not 20 characters?:"s + s);
+      return;
     }
+    if (s.front() == '#') {
+      return;
+    }
+    const std::string_view payload{s};
+    for (size_t index = 0; index < fields.size(); ++index) {
+      fields[index] = payload.substr(index * fieldWidth, fieldWidth);
+    }
+    decodeQsnSv(fields, Qcode::AilOutbLeft);
   }
 
 //  Code: Qs483
@@ -1576,127 +1101,52 @@ namespace {
 //    6 - Magnetic variation x 10
 
 
-  auto FromPSXClient::decodeRcpDisp(std::string const& s) -> int32_t {
-    auto f{0};
-    if (s.at(3) == gkDotChar) {  // VHF
-      f = (str2int32(s.substr(0, 3)) * 1'000) + str2int32(s.substr(4, 3));
-    } else {
-      if (s.at(2) == gkDotChar) {  // HF
-        f = (str2int32(s.substr(0, 2)) * 1'000) + str2int32(s.substr(3, 3));
-      }
-    }
-    return f;
-  }
-
-
   auto FromPSXClient::handleVirtualVar(QcodeValueData const& e) -> void {
-    //		const auto var{ static_cast<uint32_t>(e.qcode) };
-    switch (e.qcode) {
-    case Qcode::Qh134:
-      if (AutobrVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::AutobrVirtual)]).setValue(e.value);
+    const auto target = virtualQhTargets[gf_qcodeNumber(e.qcode, Qcode::Qh0)];
+    if (target) {
+      if (auto* ptr = varpool_[gf_qcodeIndex(*target)]) {
+        ptr->setValue(e.value);
       }
-      break;
-    case Qcode::Qh169:
-      if (GearLockOvrdVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::GearLockOvrdVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh183:
-      if (LtIndTestVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::LtIndTestVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh267:
-      if (EngStartSw1Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw1Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh268:
-      if (EngStartSw2Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw2Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh269:
-      if (EngStartSw3Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw3Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh270:
-      if (EngStartSw4Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::EngStartSw4Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh275:
-      if (FireEng1Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng1Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh276:
-      if (FireEng2Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng2Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh277:
-      if (FireEng3Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng3Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh278:
-      if (FireEng4Virtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireEng4Virtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh279:
-      if (FireApuVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::FireApuVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh397:
-      if (ParkBrkLevVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::ParkBrkLevVirtual)]).setValue(e.value);
-      }
-      break;
-    case Qcode::Qh413:
-      if (CallPanelVirtual_) {
-        (*varpool_[static_cast<uint32_t>(Qcode::CallPanelVirtual)]).setValue(e.value);
-      }
-      break;
-    default:
-      break;
     }
   }
 
-  auto lf_dominanceWanted(Qcode const& qcode) {
-    return !(
-      (qcode >= Qcode::Qh401 && qcode <= Qcode::Qh403)
-      ||
-      (l_dominanceInterrupted &&
-       ((!*g_cfgPTTSwitchesDominant && (qcode == Qcode::Qh82 || qcode == Qcode::Qh93)) ||
-        (!*g_cfgAutobrakesDominant && qcode == Qcode::Qh134) ||
-        (!*g_cfgParkBrkLevDominant && qcode == Qcode::Qh397) ||
-        (!*g_cfgGearLockOverrideDominant && qcode == Qcode::Qh169) ||
-        (!*g_cfgFireEng1Dominant && qcode == Qcode::Qh275) ||
-        (!*g_cfgFireEng2Dominant && qcode == Qcode::Qh276) ||
-        (!*g_cfgFireEng3Dominant && qcode == Qcode::Qh277) ||
-        (!*g_cfgFireEng4Dominant && qcode == Qcode::Qh278) ||
-        (!*g_cfgFireApuDominant && qcode == Qcode::Qh279) ||
-        (!*g_cfgEngStartersDominant && qcode >= Qcode::Qh267 && qcode <= Qcode::Qh270))
-       )
-      );
+  auto lf_dominanceWanted(Qcode q) -> bool {
+    if (q >= Qcode::Qh401 && q <= Qcode::Qh403) {
+      return false;  // CDU keyboards
+    }
+    if (!l_dominanceInterrupted) {
+      return true;
+    }
+    switch (q) {
+    case Qcode::Qh82:
+    case Qcode::Qh93:  return *g_cfgPTTSwitchesDominant;
+    case Qcode::Qh134: return *g_cfgAutobrakesDominant;
+    case Qcode::Qh169: return *g_cfgGearLockOverrideDominant;
+    case Qcode::Qh267:
+    case Qcode::Qh268:
+    case Qcode::Qh269:
+    case Qcode::Qh270: return *g_cfgEngStartersDominant;
+    case Qcode::Qh275: return *g_cfgFireEng1Dominant;
+    case Qcode::Qh276: return *g_cfgFireEng2Dominant;
+    case Qcode::Qh277: return *g_cfgFireEng3Dominant;
+    case Qcode::Qh278: return *g_cfgFireEng4Dominant;
+    case Qcode::Qh279: return *g_cfgFireApuDominant;
+    case Qcode::Qh397: return *g_cfgParkBrkLevDominant;
+    default:           return true;
+    }
   }
 
   auto FromPSXClient::flushElement(QcodeValueData const& e) -> void {
     const auto var{static_cast<uint32_t>(e.qcode)};
     g_dbp.at(var) = e.value;  // always update database, you never know.
     const auto ptr{varpool_[var]};
-    const auto isQh{e.qcode >= Qcode::Qh0 && e.qcode < Qcode::Qi0};
+    const auto isQh{e.qcode >= Qcode::Qh0 && e.qcode < Qcode::QhSIZE};
     if (isQh) {
       handleVirtualVar(e);
     }
     if (ptr) {  // are we using this var?
       if (isQh) {
-        if (lf_dominanceWanted(e.qcode)) {
+        if (*g_cfgDominance && lf_dominanceWanted(e.qcode)) {
           (*ptr).act();  // re-send, momentary action switches too, except for the keyboard vars above
         }
       } else {  // Qi or Qs exp
@@ -1705,10 +1155,8 @@ namespace {
         } // else: the object will check against the value in g_dbp[e.qcode];
       }
     }
-    if (lf_isQiLeadingCtrlVar(var - static_cast<uint32_t>(Qcode::Qi0))) {
-      if (const auto ptr2{varpool_[var + 3'000U]}; ptr2) {
-        (*ptr2).act();  // send SIOC value   (use has been tested earlier)
-      }
+    if (const auto control = leadingQiControl(e.qcode); control && *g_cfgQiDominance) {
+      control->act();  // Re-send the SIOC control value after updating the database.
     }
   }
 }

@@ -3,20 +3,23 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "TCPIPclients.hpp"
+#include "qcode.hpp"
+
+#include <cstdint>
+#include <string>
 
 namespace nwk {
 	class ToPSXClient final : public ToTCPIPClient {
 	public:
 		ToPSXClient();
 		~ToPSXClient() = default;
-		auto demandForQi(uint32_t num) const -> void;
-		auto demandForQs(uint32_t num) const -> void;
+		auto demandFor(Qcode q) const -> void;
 		auto exit() -> void override;
 
 	protected:
@@ -24,12 +27,8 @@ namespace nwk {
 		auto endOfFlush() -> void override;
 
 	private:
-		const QcodeSet switchesWithInfoElements_;
-		const QcodeSet fireswitches_;
-		auto sendQh(const uint32_t var, const int32_t value) -> void;
-		auto sendQi(const uint32_t var, const int32_t value) -> void;
-		auto sendQs(const uint32_t var) -> void;
+		template<typename T>
+		auto appendQMessage(char type, uint32_t num, const T& value) -> void;
 		std::string flushbuf_;
-
 	};
 }

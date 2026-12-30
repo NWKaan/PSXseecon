@@ -1,11 +1,12 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "BCDfies.hpp"
 
 namespace nwk {
 	// signed
@@ -14,19 +15,15 @@ namespace nwk {
 		if (i >= 0) {
 			return gf_ui2BCD3b(static_cast<uint32_t>(i));
 		}
-		const auto ii{ static_cast<uint32_t>(-i) };
-		const auto d0{ ii % gkTenU };
-		auto d1{ (ii % gkHundredU) / gkTenU };
-		auto d2{ (ii % gkThousandU) / gkHundredU };
-		if (0 != d2) {
+		if (i < -99) {  // A minus sign leaves room for two digits.
 			throw std::runtime_error(std::format("gf_i2BCD3bn: negative var to big: {}", i));
 		}
-		if (0 == d1) {  // shift minus to middle digit
-			d1 = gkElevenU;
-			d2 = gkTenU;
-		} else {
-			d2 = gkElevenU;
+		const auto magnitude{ static_cast<uint32_t>(-i) };
+		const auto units{ magnitude % 10U };
+		const auto tens{ magnitude / 10U };
+		if (tens == 0) {
+			return units + gkBcdMinusDigit * 0x10U + gkBcdBlankDigit * 0x100U;
 		}
-		return d0 + (d1 * gk16) + (d2 * gk256);
+		return units + tens * 0x10U + gkBcdMinusDigit * 0x100U;
 	}
 }

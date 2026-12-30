@@ -1,11 +1,15 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "ssifilereader.hpp"
+#include "exceptions.hpp"
+
+#include <share.h>
 
 namespace nwk {
 	constexpr auto k_r_grabaRecordSize = 400U;
@@ -35,7 +39,13 @@ namespace nwk {
 		uint8_t vers;   // version
 		int32_t contador;
 		char des[120];
-		uint8_t tipo;  // 0=variable, 1=line of commands
+		// In the SSI format version 4 files tested, the on-disk tipo is at byte offset 129
+		// (0 = variable, 1 = command). The Pascal string des includes a length byte,
+		// so this C++ field is at offset 128.
+		// Command records repeated numbers from variable records in those files.
+		// Registration does not filter by tipo because the set already removes duplicates
+		// and the offset has not been verified for other SSI versions.
+		uint8_t tipo;
 		c_var v;
 		char dummy4[140];    // make it fit 400 bytes
 	};
@@ -100,50 +110,45 @@ namespace nwk {
 #endif
 	}
 
-	SsiFileReader::~SsiFileReader() {
-		closeFile();
-	}
-
 	auto SsiFileReader::openFile(std::filesystem::path const& ssi_file) noexcept -> bool {
-		auto b{ false };
-		try {
-			file_.open(ssi_file.string().c_str(), std::ios_base::in | std::ios_base::binary);
-			b = file_.is_open();
-			if (!b) {
-				file_.clear();
-			}
-		} catch (...) {
-			gf_logUnexpectedAndUnhandledException(__func__);
+		if (!file_) {
+			file_.reset(_wfsopen(ssi_file.c_str(), L"rb", _SH_DENYNO));
 		}
-		return b;
+		return static_cast<bool>(file_);
 	}
 
 	auto SsiFileReader::closeFile() noexcept -> void {
-		try {
-			if (file_.is_open()) {
-				file_.close();
-			}
-		} catch (...) {
-			gf_logUnexpectedAndUnhandledException(__func__);
-		}
-	};
+		file_.reset();
+	}
 
 	auto SsiFileReader::collectStaticVarNumbers() -> void {
-		// get length of file:
-		file_.seekg(static_cast<std::streamoff>(0), std::ios::end);
-		const auto length{ static_cast<uint32_t>(file_.tellg()) };
-		int32_t previousvar{99'999};
-		for (auto icur{ 0U }; icur < length; icur += k_r_grabaRecordSize) {
-			static_cast<void>(file_.seekg(static_cast<std::streamoff>(icur), std::ios::beg));
-			r_graba record;
-			static_cast<void>(file_.read(reinterpret_cast<char*>(&record), static_cast<std::streamsize>(k_r_grabaRecordSize)));
+		static_vars_.clear();
+		auto* const file = file_.get();
+		if (file == nullptr || std::fseek(file, 0, SEEK_SET) != 0) {
+			throw UserErrorException(20, "Cannot read SSI file");
+		}
+		std::clearerr(file);
+
+		QcodeSet staticVars;
+		int32_t previousvar{ 99'999 };
+		r_graba record;
+		std::size_t bytesRead;
+		while ((bytesRead = std::fread(&record, 1, k_r_grabaRecordSize, file)) == k_r_grabaRecordSize) {
 			if (const auto var = record.v.nvar; var < 0 && var != previousvar) {
 				previousvar = var;
-				const auto usvar{ static_cast<uint32_t>(-var) }; // static var numbers are negative!
+				const auto usvar{ static_cast<uint32_t>(-static_cast<int64_t>(var)) }; // static var numbers are negative!
 				if (usvar >= static_cast<uint32_t>(static_var_from_) && usvar <= static_cast<uint32_t>(static_var_to_)) {
-					static_vars_.insert(static_cast<Qcode>(usvar));
+					staticVars.insert(static_cast<Qcode>(usvar));
 				}
 			}
 		}
+
+		if (std::ferror(file) || !std::feof(file)) {
+			throw UserErrorException(20, "Cannot read SSI file");
+		}
+		if (bytesRead != 0) {
+			throw UserErrorException(20, std::format("Incomplete SSI record ({} of {} bytes)", bytesRead, k_r_grabaRecordSize));
+		}
+		static_vars_ = std::move(staticVars);
 	}
 }  

@@ -1,11 +1,19 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "winapi.hpp"
+#include "configuration.hpp"
+#include "main.hpp"
+
+#include <expected>
+#include <shlobj.h>
+
+#include <gsl/util>
 
 namespace nwk {
   using namespace std::literals;
@@ -56,9 +64,7 @@ namespace nwk {
 
   auto gf_postWindowsMessage(const UINT m) noexcept -> void {
     if (g_gui.getMainWindow()) {
-      constexpr WPARAM wp{ 0 };
-      constexpr LPARAM lp{ 0 };
-      PostMessage(g_gui.getMainWindow(), m, wp, lp);
+      PostMessage(g_gui.getMainWindow(), m, 0, 0);
     }
   }
 

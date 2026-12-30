@@ -1,11 +1,21 @@
 //
 // Nico Kaan
 // The Netherlands
-// copyright (c) 2007-2026
+// copyright (c) 2007-2027
 //
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "constants.hpp"
+#include "exceptions.hpp"
+#include "siocparameters.hpp"
+#include "support.hpp"
+#include "txtfileio.hpp"
+#include "utf8win.hpp"
+#include "winapi.hpp"
+
+#include <list>
+#include <set>
 
 namespace nwk {
   using namespace std::literals;  
@@ -20,18 +30,26 @@ namespace nwk {
     std::set<char> l_valid_driveletters;
     std::filesystem::path l_pathToSIOCFolder;
 
-    [[nodiscard]] auto lf_findSIOCFolderRecursive(std::filesystem::path const& directory, std::filesystem::path& result) {
-      auto r{ false };
-      for (auto it{ std::filesystem::recursive_directory_iterator(directory) }; it != std::filesystem::recursive_directory_iterator(); ++it) {
-        // file object contains absolute path in the case of recursive iterators
-        auto const& file{ it->path() };
-        if (const auto matches_mask = [](std::filesystem::path const& file) -> bool {return regex_search(file.filename().string(), std::regex("^SIOC$"s)); }; is_directory(file) && matches_mask(file)) {
+    auto lf_readIocpPort(TxtFileReader& reader, Uint16Par& port) -> void {
+      if (const auto value{ gt_fromChars<uint16_t>(reader.findArgNumber(port.text_)) }; value && *value != 0) {
+        port.value_ = *value;
+        port.isSet_ = true;
+      }
+    }
+
+    [[nodiscard]] auto lf_findSIOCFolderRecursive(
+        std::filesystem::path const& directory, std::filesystem::path& result, std::stop_token stop) {
+      for (auto const& entry : std::filesystem::recursive_directory_iterator(directory)) {
+        if (stop.stop_requested()) {
+          return false;
+        }
+        auto const& file{entry.path()};
+        if (file.filename() == kSIOCPath && std::filesystem::is_directory(file)) {
           result = file;
-          r = true;
-          break;
+          return true;
         }
       }
-      return r;
+      return false;
     }
 
     [[nodiscard]] auto lf_tryDrives(std::filesystem::path const& pathtosiocfolder) {
@@ -85,11 +103,14 @@ namespace nwk {
       return t;
     }
 
-    [[nodiscard]] auto lf_getSIOCFolderSlow() {
+    [[nodiscard]] auto lf_getSIOCFolderSlow(std::stop_token stop) {
       std::filesystem::path res;
       std::list<std::string> drives;
       const auto driveletters{ "CDEFGHIJKLMNOPQRSTUVWXYZ"s };
       for (const auto c : driveletters) {
+        if (stop.stop_requested()) {
+          return std::filesystem::path{};
+        }
         std::string d{ R"(?:\)" };
         d.erase(0, 1);
         d.insert(0, 1, c);
@@ -100,14 +121,15 @@ namespace nwk {
           drives.push_back(ds);
         }
       }
-#pragma warning(push)
-#pragma warning(push)
-#pragma warning(disable:4834)
-#pragma warning(disable:6031)
-      std::ranges::find_if(std::as_const(drives), [&res](auto const& d) -> auto {
-        return lf_findSIOCFolderRecursive(std::filesystem::path(d), res) && exists(res / std::filesystem::path(kSiociniStr)); });
-#pragma warning(pop)
-#pragma warning(pop)
+      for (auto const& drive : drives) {
+        if (stop.stop_requested()) {
+          return std::filesystem::path{};
+        }
+        if (lf_findSIOCFolderRecursive(std::filesystem::path(drive), res, stop)
+            && exists(res / kSiociniStr)) {
+          break;
+        }
+      }
       return res;
     }
 
@@ -153,27 +175,14 @@ namespace nwk {
     siocpars_.hostaddress.value_ = "127.0.0.1"s;  // by default, if sioc found at same pc as your program
     siocpars_.hostaddress.isSet_ = true;
 
-    const auto p{ findArgNumber(siocpars_.port.text_) };
-    if (!p.empty()) {
-      try {
-        siocpars_.port.value_ = static_cast<uint16_t>(str2int32(p));
-        siocpars_.port.isSet_ = true;
-      } catch (...) {
-        siocpars_.port.value_ = 0;
-        siocpars_.port.isSet_ = false;
-      }
-    }
+    lf_readIocpPort(*this, siocpars_.port);
 
-    if (auto temp{ findArgString(siocpars_.configfile.text_) }; !temp.empty()) {
-      if (const auto loc{ temp.find(R"(.\)") }; loc != std::string::npos) {
-        temp.erase(loc, static_cast<size_t>(2U));
-        siocpars_.configfile.value_ = (pathtosiocfolder_ / std::filesystem::path(temp)).string();
-      } else if (temp.find(R"(:\)", static_cast<size_t>(0)) != std::string::npos) {
-        // take what the user has supplied, it is probably a full file name already
-        siocpars_.configfile.value_ = temp;
-      } else {
-        siocpars_.configfile.value_ = (pathtosiocfolder_ / std::filesystem::path(temp)).string();
+    if (const auto value{ findArgString(siocpars_.configfile.text_) }; !value.empty()) {
+      auto configfile{ std::filesystem::path(value) };
+      if (configfile.is_relative()) {
+        configfile = (pathtosiocfolder_ / configfile).lexically_normal();
       }
+      siocpars_.configfile.value_ = configfile.string();
       siocpars_.configfile.isSet_ = true;
     }
     return siocpars_;
@@ -202,19 +211,12 @@ namespace nwk {
   };
 
   [[nodiscard]] auto PSXseeconCfgFileReader::readParameters() -> SiocParameters const& {
-    if (const auto h{ findArgIPaddress(siocpars_.hostaddress.text_) }; !h.empty()) {  // hard coded hostaddress (ip_address)
+    if (const auto h{ findArgIPaddress(siocpars_.hostaddress.text_) };
+        !h.empty() && inet_addr(h.c_str()) != INADDR_NONE) {
       siocpars_.hostaddress.value_ = h;
       siocpars_.hostaddress.isSet_ = true;
     }
-    if (const auto p{ findArgNumber(siocpars_.port.text_) }; !p.empty()) {
-      try {
-        siocpars_.port.value_ = static_cast<uint16_t>(str2int32(p));
-        siocpars_.port.isSet_ = true;
-      } catch (...) {
-        siocpars_.port.value_ = 0;
-        siocpars_.port.isSet_ = false;
-      }
-    }
+    lf_readIocpPort(*this, siocpars_.port);
     if (const auto s{ findArgString(siocpars_.configfile.text_) }; !s.empty()) {
       siocpars_.configfile.value_ = s;
       siocpars_.configfile.isSet_ = true;
@@ -232,6 +234,22 @@ namespace nwk {
       return " has no "s + kSsiExt + " or "s + kLstExt + " extension"s;
     }
 
+    auto lf_normalizeConfigFile(StringPar& configfile) -> bool {
+      if (!configfile.isSet_) {
+        return false;
+      }
+      auto path{ std::filesystem::path(configfile.value_) };
+      const auto extension{ path.extension() };
+      if (extension == kSsiExt) {
+        return true;
+      }
+      if (extension != kLstExt) {
+        return false;
+      }
+      configfile.value_ = path.replace_extension(kSsiExt).string();
+      return true;
+    }
+
     auto lf_complete(SiocParameters& p, std::string const& file) {
       if (!p.hostaddress.isSet_) {
         throw UserErrorException(14, p.hostaddress.text_ + lf_InfoIsMissing(file));
@@ -242,81 +260,72 @@ namespace nwk {
       if (!p.configfile.isSet_) {
         throw UserErrorException(16, p.configfile.text_ + lf_InfoIsMissing(file));
       }
-      if (!p.configfile.value_.ends_with(kSsiExt)) {
-        const auto loc(p.configfile.value_.find(kLstExt));
-        if (loc == std::string::npos) {
-          throw UserErrorException(17, p.configfile.value_ + lf_WrongExtension());
-        }
-        p.configfile.value_.replace(loc, 4, kSsiExt);
+      if (!lf_normalizeConfigFile(p.configfile)) {
+        throw UserErrorException(17, p.configfile.value_ + lf_WrongExtension());
       }
     }
 
     [[nodiscard]] auto lf_fullAndFineCfg(SiocParameters& s) {
-      auto r{ false };
-      if (s.hostaddress.isSet_ && s.port.isSet_ && s.configfile.isSet_) {
-        r = true;
-        if (!s.configfile.value_.ends_with(kSsiExt)) {
-          const auto loc{ s.configfile.value_.find(kLstExt) };
-          if (loc == std::string::npos) {
-            throw UserErrorException(17, s.configfile.value_ + lf_WrongExtension());
-          }
-          s.configfile.value_.replace(loc, 4, kSsiExt);
-        }
-      }
-      return r;
+      return s.hostaddress.isSet_ && s.port.isSet_ && lf_normalizeConfigFile(s.configfile);
     }
 
-    auto lf_merge(SiocParameters& cfgpar, SiocParameters const& siocpar) {
-      // DESIGN: values in PSXsecon.cfg take precedence over the ones in sioc.ini
+    auto lf_merge(SiocParameters& cfgpar, SiocParameters& siocpar) {
+      // Valid values from PSXseecon.cfg take precedence over sioc.ini.
       if (!cfgpar.hostaddress.isSet_) {
         cfgpar.hostaddress = siocpar.hostaddress;
       }
       if (siocpar.port.isSet_ && !cfgpar.port.isSet_) {
         cfgpar.port = siocpar.port;
       }
-      if (siocpar.configfile.isSet_ && !cfgpar.configfile.isSet_) {
+      if (!lf_normalizeConfigFile(cfgpar.configfile) && lf_normalizeConfigFile(siocpar.configfile)) {
         cfgpar.configfile = siocpar.configfile;
       }
     }
 
     [[nodiscard]] auto lf_get(IniFileReaders& ir, std::filesystem::path const& file) {
-      SiocParametersPtr p{ nullptr };
       if (ir.openFile(file)) {
-        auto const& par{ ir.readParameters() };
-        p = std::make_shared<SiocParameters>();
-        (*p) = par;
+        return std::make_unique<SiocParameters>(ir.readParameters());
       }
-      return p;
+      return SiocParametersPtr{};
     }
   } // namespace unnamed
 
-  [[nodiscard]] auto gf_determineSiocParameters() -> SiocParametersPtr {
+  [[nodiscard]] auto gf_determineSiocParameters(std::stop_token stop,
+      std::optional<std::filesystem::path> siocFolder) -> SiocParametersPtr {
+    if (stop.stop_requested()) {
+      return {};
+    }
     SiocParametersPtr result = nullptr;
     PSXseeconCfgFileReader cfg;
     auto cfgptr{ lf_get(cfg, gkProductNameCfgPath) };
     if (cfgptr && lf_fullAndFineCfg(*cfgptr)) {
-      result = cfgptr; // don't look further for sioc.ini, because cfg has priority over sioc.ini
+      result = std::move(cfgptr); // don't look further for sioc.ini, because cfg has priority over sioc.ini
     } else {
-      auto t{ lf_getSIOCFolderQuick() };
-      if (t.empty()) {
-        t = lf_getSIOCFolderSlow();
+      if (!siocFolder) {
+        siocFolder = lf_getSIOCFolderQuick();
+        if (siocFolder->empty() && !stop.stop_requested()) {
+          siocFolder = lf_getSIOCFolderSlow(stop);
+        }
       }
-      SiocIniFileReader sio(t);
-      auto sioptr{ lf_get(sio, t / std::filesystem::path(kSiociniStr)) };
+      if (stop.stop_requested()) {
+        return {};
+      }
+      SiocIniFileReader sio(*siocFolder);
+      auto sioptr{ lf_get(sio, *siocFolder / std::filesystem::path(kSiociniStr)) };
       if ((!cfgptr) && (!sioptr)) {
-        throw UserErrorException(11, kSiociniStr + " and "s + gkProductNameCfgStr + " not found"s);
+        throw UserErrorException(11, kSiociniStr + " and "s + gkProductNameCfgPath.string() + " not found"s);
       }
       if (!cfgptr) {
         lf_complete(*sioptr, kSiociniStr);
-        result = sioptr;
+        result = std::move(sioptr);
       } else if (!sioptr) {
-        lf_complete(*cfgptr, gkProductNameCfgStr);
-        result = cfgptr;
+        lf_complete(*cfgptr, gkProductNameCfgPath.string());
+        result = std::move(cfgptr);
       } else {
         lf_merge(*cfgptr, *sioptr);
-        const std::string mergestring{ "merge of "s + kSiociniStr + " and  "s + gkProductNameCfgStr };
+        const std::string mergestring{ "merge of "s + kSiociniStr + " and  "s + gkProductNameCfgPath.string() };
         lf_complete(*cfgptr, mergestring);
-        result = cfgptr;
+        result = std::move(cfgptr);
       }
     }
     return result;
