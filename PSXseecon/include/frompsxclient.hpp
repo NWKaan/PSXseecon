@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <span>
 
 //
@@ -11,6 +12,7 @@
 //
 
 #include "stdafx.hpp"
+#include "rcp_display.hpp"
 
 namespace nwk {
 	class FromPSXClient final : public FromTCPIPClient {
@@ -109,8 +111,7 @@ namespace nwk {
   inline constinit bool g_EtCpBlank{ true };
   inline constinit bool g_EtFoBlank{ true };
   inline constinit bool g_gearUp{ false };
-  // Indexed by LCR panel, separately for the two HF radios.
-  inline constinit std::array<bool, 3> g_RcpHfLeftAmActive{};
-  inline constinit std::array<bool, 3> g_RcpHfRightAmActive{};
+  // The receiver publishes both HF modes together for each LCR panel.
+  inline constinit std::array<std::atomic<rcp::HfAmModes>, 3> g_RcpHfAmModes{};
 
 }  // namespace nwk

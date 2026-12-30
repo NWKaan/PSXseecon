@@ -21,6 +21,12 @@ namespace nwk {
     inline constexpr std::int32_t kHfLeftContactMask{ 1 << 3 };
     inline constexpr std::int32_t kHfRightContactMask{ 1 << 5 };
 
+    struct HfAmModes {
+      bool left{};
+      bool right{};
+    };
+
+    auto formatIndicators(std::int32_t status, bool powered, HfAmModes amModes) noexcept -> std::int32_t;
     auto decodeFrequency(std::string_view field) -> std::int32_t;
     auto formatFrequency(std::uint32_t frequencyKhz, std::int32_t status, bool powered) noexcept -> std::uint32_t;
   }

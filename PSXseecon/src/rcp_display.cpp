@@ -9,6 +9,28 @@
 #include "rcp_display.hpp"
 
 namespace nwk::rcp {
+  auto formatIndicators(const std::int32_t status, const bool powered, const HfAmModes amModes) noexcept -> std::int32_t {
+    constexpr std::int32_t kVhfHfOtlLampTestMask{ 0b11'1111 << 14 };  // SIOC bits 14–19
+    if (mdtLampTestActive(status)) {
+      return status | kVhfHfOtlLampTestMask;
+    }
+    if (!powered) {
+      return status;
+    }
+
+    constexpr std::int32_t kAmLampMask{ 1 << 20 };
+    constexpr std::int32_t kVhfAndHfLeftContactMask{ kVhfContactMask | kHfLeftContactMask };
+    constexpr std::int32_t kHfRightAndOtlContactMask{ kHfRightContactMask | (1 << 6) };
+    constexpr int kVhfAndHfLeftShift{ 14 };
+    constexpr int kHfRightAndOtlShift{ 13 };
+    // Input bit 4 has no lamp output, so bits 5 and 6 shift one place less.
+    const auto vhfAndHfLeft = (status & kVhfAndHfLeftContactMask) << kVhfAndHfLeftShift;
+    const auto hfRightAndOtl = (status & kHfRightAndOtlContactMask) << kHfRightAndOtlShift;
+    const bool am = ((status & kHfLeftContactMask) != 0 && amModes.left) ||
+                    ((status & kHfRightContactMask) != 0 && amModes.right);
+    return status | vhfAndHfLeft | hfRightAndOtl | (am ? kAmLampMask : 0);
+  }
+
   auto decodeFrequency(std::string_view field) -> std::int32_t {
     constexpr std::size_t kVhfDecimalPointPosition{ 3 };
     constexpr std::size_t kHfDecimalPointPosition{ 2 };

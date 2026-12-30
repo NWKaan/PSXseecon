@@ -1356,29 +1356,10 @@ namespace nwk {
 		static_assert(gf_qcodeNumber(Qcode::Qi92, Qcode::Qi92) == static_cast<uint32_t>(LCR::left));
 		static_assert(gf_qcodeNumber(Qcode::Qi93, Qcode::Qi92) == static_cast<uint32_t>(LCR::center));
 		static_assert(gf_qcodeNumber(Qcode::Qi94, Qcode::Qi92) == static_cast<uint32_t>(LCR::right));
-		auto v = psxValueForOwnCode();
-		if (mdtLampTestActive(v)) {
-			constexpr int32_t kVhfHfOtlLampTestMask{ 0b11'1111 << 14 };  // SIOC bits 14–19
-			v += kVhfHfOtlLampTestMask;
-		} else if (psxValue(volt_) > 0) {
-			constexpr int32_t kAmLampMask{1 << 20};
-			constexpr int32_t kVhfAndHfLeftContactMask{rcp::kVhfContactMask | rcp::kHfLeftContactMask};
-			constexpr int32_t kHfRightAndOtlContactMask{rcp::kHfRightContactMask | (1 << 6)};
-			constexpr int kVhfAndHfLeftShift{14};
-			constexpr int kHfRightAndOtlShift{13};
-			// Input bit 4 has no lamp output, so bits 5 and 6 shift one place less.
-			const auto vhf_and_hf_left = (v & kVhfAndHfLeftContactMask) << kVhfAndHfLeftShift;
-			const auto hf_right_and_otl = (v & kHfRightAndOtlContactMask) << kHfRightAndOtlShift;
-			const bool hf_left_contact_closed = (v & rcp::kHfLeftContactMask) != 0;
-			const bool hf_right_contact_closed = (v & rcp::kHfRightContactMask) != 0;
-			v += vhf_and_hf_left | hf_right_and_otl;
-			const auto panel_index = gf_qcodeNumber(qcode_, Qcode::Qi92);
-			if ((hf_left_contact_closed && g_RcpHfLeftAmActive.at(panel_index)) ||
-				(hf_right_contact_closed && g_RcpHfRightAmActive.at(panel_index))) {
-				v += kAmLampMask;
-			}
-		}
-		checkAct(v);
+		const auto status = psxValueForOwnCode();
+		const auto panelIndex = gf_qcodeNumber(qcode_, Qcode::Qi92);
+		const auto amModes = g_RcpHfAmModes.at(panelIndex).load(std::memory_order_relaxed);
+		checkAct(rcp::formatIndicators(status, psxValue(volt_) > 0, amModes));
 	}
 
 	auto RCPIndicatorLights::getType() const -> std::string {

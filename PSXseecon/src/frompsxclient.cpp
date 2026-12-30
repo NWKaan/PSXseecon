@@ -712,8 +712,8 @@ namespace {
     constexpr size_t kHfRightAmField{13};
     const auto fields = splitQsFields(s);
     const auto panelIndex = static_cast<size_t>(panel);
-    g_RcpHfLeftAmActive.at(panelIndex) = fields.at(kHfLeftAmField) != "0";
-    g_RcpHfRightAmActive.at(panelIndex) = fields.at(kHfRightAmField) != "0";
+    const rcp::HfAmModes amModes{ fields.at(kHfLeftAmField) != "0", fields.at(kHfRightAmField) != "0" };
+    g_RcpHfAmModes.at(panelIndex).store(amModes, std::memory_order_relaxed);
     auto outputIndex = gf_qcodeIndex(firstOutputCode);
     for (const auto field : fields) {
       writeToBuffer({static_cast<Qcode>(outputIndex), str2int32(field)});
