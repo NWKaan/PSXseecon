@@ -19,24 +19,11 @@ namespace nwk {
 		if (TxtFileReader t; t.openFile(gkProductNameCfgPath)) {
 			std::list<std::string> li;
 			t.toStringList(li);
-			auto found{false};
-			for (auto& line : li) {
+			li.remove_if([&arg](std::string_view line) {
 				const auto separator{line.find('=')};
-				if (separator == std::string::npos) {
-					continue;
-				}
-
-				const auto key{gf_removeLeadTrailSpaces(
-					std::string_view{line}.substr(0, separator))};
-				if (key == arg) {
-					line = newPar;
-					found = true;
-					break;
-				}
-			}
-			if (!found) {  // add at the end
-				li.push_back(newPar);
-			}
+				return separator != std::string_view::npos && gf_matchesConfigKey(line.substr(0, separator), arg);
+			});
+			li.push_back(newPar);
 			t.closeFile();
 			li.sort();
 			li.unique();

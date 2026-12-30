@@ -77,6 +77,15 @@ namespace nwk {
 		}
 	}
 
+	auto gf_matchesConfigKey(std::string_view key, std::string_view argument) noexcept -> bool {
+		const auto keyStart{key.find_first_not_of(kWhitespace)};
+		if (keyStart == std::string_view::npos) {
+			return false;
+		}
+		key = key.substr(keyStart, key.find_last_not_of(kWhitespace) - keyStart + 1);
+		return std::ranges::equal(key, argument, {}, lf_asciiLower, lf_asciiLower);
+	}
+
 	auto TxtFileReader::findArg(std::string_view argument, bool trimTrailing,
 		bool (*accept)(std::string_view)) -> std::string {
 		gotoBeginOfFile();
@@ -88,13 +97,7 @@ namespace nwk {
 				continue;
 			}
 
-			auto key{std::string_view{line}.substr(0, separator)};
-			const auto keyStart{key.find_first_not_of(kWhitespace)};
-			if (keyStart == std::string_view::npos) {
-				continue;
-			}
-			key = key.substr(keyStart, key.find_last_not_of(kWhitespace) - keyStart + 1);
-			if (!std::ranges::equal(key, argument, {}, lf_asciiLower, lf_asciiLower)) {
+			if (!gf_matchesConfigKey(std::string_view{line}.substr(0, separator), argument)) {
 				continue;
 			}
 
