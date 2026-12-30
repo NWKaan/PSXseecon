@@ -11,8 +11,6 @@
 #include "stdafx.hpp"
 
 namespace nwk {
-	class VarPoolImpl;
-
 	class VarPool final {
 	public:
 		VarPool();
@@ -20,8 +18,8 @@ namespace nwk {
 		VarPool(const VarPool& v) = delete;
 		auto operator=(const VarPool& v) -> VarPool& = delete;
 
-		auto preparePool(QcodeSet& vars_found_in_configfile) const -> void;
-		auto configurePool(QcodeSet const& vars_found_in_configfile) const -> void;
+		auto preparePool(QcodeSet& vars_found_in_configfile) -> void;
+		auto configurePool(QcodeSet const& vars_found_in_configfile) -> void;
 		auto preInitAllVars() const -> void;
 		auto getInicio() const noexcept -> QcodeSet const&;
 		auto getInicioPsx() const noexcept -> QcodeSet const&;
@@ -35,6 +33,7 @@ namespace nwk {
 #endif
 
 	private:
-		const std::unique_ptr<VarPoolImpl> pImpl_;
+		class Impl;
+		const std::unique_ptr<Impl> pImpl_;
 	};
 }
