@@ -41,6 +41,13 @@ namespace nwk {
 	bool g_CfgCduScreen{ false };
 
 	auto gf_initReadCfg() -> void {
+		l_Qh_VarList.clear();
+		l_Qi_VarList.clear();
+		l_Qs_VarList.clear();
+		g_blacklist_vars.clear();
+		g_whitelist_vars.clear();
+		g_CfgCduScreen = false;
+
 		g_CfgCduLScreen = { "CDU_L"s, false };
 		g_CfgCduCScreen = { "CDU_C"s, false };
 		g_CfgCduRScreen = { "CDU_R"s, false };
@@ -150,48 +157,34 @@ namespace nwk {
 	auto lf_forEachListNumber(std::string const& s, Handler&& handle) -> void {
 		std::istringstream input{s};
 		for (std::string field; std::getline(input, field, ','); ) {
-			if (!field.empty()) {
-				handle(str2int32(field));
+			const auto token{gf_removeLeadTrailSpaces(field)};
+			if (token.empty()) {
+				continue;
+			}
+			if (const auto value{gt_fromChars<int32_t>(token)}; value && *value >= 0) {
+				handle(static_cast<uint32_t>(*value));
+			} else {
+				g_log.line(std::format("Invalid configuration list entry: {}", token));
 			}
 		}
 	}
 
 	auto lf_string2QcodeSet(std::string const& s, QcodeSet& svars) -> void {
-		lf_forEachListNumber(s, [&svars](int32_t iv) {
-			svars.emplace(static_cast<Qcode>(static_cast<uint32_t>(iv)));
+		lf_forEachListNumber(s, [&svars](uint32_t number) {
+			svars.emplace(static_cast<Qcode>(number));
 		});
 	}
 
-	auto lf_string2QihVarnumSet(const Qcode qcode, std::string const& comment, std::string const& s, std::set<uint32_t>& svars) -> void {
-		lf_forEachListNumber(s, [qcode, &comment, &svars](int32_t iv) {
-			if (iv >= 0) {
-				if (const auto num1{ static_cast<uint32_t>(iv) + static_cast<uint32_t>(qcode) }; (num1 >= static_cast<uint32_t>(Qcode::Qh0)) && (num1 < static_cast<uint32_t>(Qcode::QhSIZE))) {
-					svars.emplace(static_cast<uint32_t>(iv));
-				} else {
-					g_log.line(std::format("{} varlist processing: {} is not a {} var", comment, static_cast<uint32_t>(iv), comment));
-				}
+	auto lf_string2MonitorVarSet(Qcode first, Qcode end, std::string_view type,
+		std::string const& s, std::set<uint32_t>& svars) -> void {
+		const auto count{gf_qcodeNumber(end, first)};
+		lf_forEachListNumber(s, [count, type, &svars](uint32_t number) {
+			if (number < count) {
+				svars.emplace(number);
+			} else {
+				g_log.line(std::format("{} varlist processing: {} is not a {} var", type, number, type));
 			}
 		});
-	}
-
-	auto lf_string2QhVarnumSet(std::string const& s, std::set<uint32_t>& svars) -> void {
-		lf_string2QihVarnumSet(Qcode::Qh0, "Qh"s, s, svars);
-	}
-
-	auto lf_string2QsVarnumSet(std::string const& s, std::set<uint32_t>& svars) -> void {
-		lf_forEachListNumber(s, [&svars](int32_t iv) {
-			if (iv >= 0) {
-				if (const auto num{ static_cast<uint32_t>(iv) }; (num >= static_cast<uint32_t>(Qcode::Qs0)) && (num < static_cast<uint32_t>(Qcode::QsSIZE))) {
-					svars.emplace(num);
-				} else {
-					g_log.line(std::format("Qs varlist processing: {} is not a Qs var", num));
-				}
-			}
-		});
-	}
-
-	auto lf_string2QiVarnumSet(std::string const& s, std::set<uint32_t>& svars) -> void {
-		lf_string2QihVarnumSet(Qcode::Qi0, "Qi"s, s, svars);
 	}
 
 	auto gf_getCfgData() -> void {
@@ -226,7 +219,7 @@ namespace nwk {
 				g_CfgInvertAbsStbyIasBug1.readValue();
 
 				g_CfgInvertAbsStbyIasBug2.readValue();
-				g_CfgInvertAbsStbyIasBug2.readValue();
+				g_CfgInvertAbsStbyIasBug3.readValue();
 				g_CfgInvertEcpMinsCp.readValue();
 				g_CfgInvertEcpBaroCp.readValue();
 				g_CfgInvertEcpMinsFo.readValue();
@@ -269,17 +262,17 @@ namespace nwk {
 				CfgString lCfgQhVarList{ "Qh_VarList"s, "" };
 				lCfgQhVarList.readValue();
 				if (!lCfgQhVarList.value_.empty()) {
-					lf_string2QhVarnumSet(*lCfgQhVarList, l_Qh_VarList);
+					lf_string2MonitorVarSet(Qcode::Qh0, Qcode::QhSIZE, "Qh", *lCfgQhVarList, l_Qh_VarList);
 				}
 				CfgString lCfgQiVarList{ "Qi_VarList"s, "" };
 				lCfgQiVarList.readValue();
 				if (!lCfgQiVarList.value_.empty()) {
-					lf_string2QiVarnumSet(*lCfgQiVarList, l_Qi_VarList);
+					lf_string2MonitorVarSet(Qcode::Qi0, Qcode::QiSIZE, "Qi", *lCfgQiVarList, l_Qi_VarList);
 				}
 				CfgString lCfgQsVarList{ "Qs_VarList"s, "" };
 				lCfgQsVarList.readValue();
 				if (!lCfgQsVarList.value_.empty()) {
-					lf_string2QsVarnumSet(*lCfgQsVarList, l_Qs_VarList);
+					lf_string2MonitorVarSet(Qcode::Qs0, Qcode::QsSIZE, "Qs", *lCfgQsVarList, l_Qs_VarList);
 				}
 
 				CfgString lCfgBvars{ "BLACKLIST"s, "" };
@@ -295,7 +288,7 @@ namespace nwk {
 				}
 
 				if (TxtFileReader r2; r2.openFile(gkProductNameCfgPath)) {
-					if (auto h{ r2.findArgNumber("OCCDU"s) }; (!h.empty()) && (str2int32(h) == 0)) {
+					if (gt_fromChars<int32_t>(r2.findArgNumber("OCCDU"s)) == 0) {
 						g_log.line("\nOCCDU=0\nSearching for USB-Keys definitions..."s);
 						auto error = false;
 						CDUArray codes;
