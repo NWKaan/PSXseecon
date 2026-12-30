@@ -94,16 +94,6 @@ namespace nwk {
      return gsl::narrow_cast<int32_t>(FALSE);
    }
 
-   // Controleer en maak de directory als deze niet bestaat
-   try {
-     if (!std::filesystem::exists(g_ProductName)) {
-       std::filesystem::create_directories(g_ProductName);
-     }
-   } catch (const std::filesystem::filesystem_error& e) {
-     g_log.line(std::format("Failed to create directory: {}", e.what()));
-     return gsl::narrow_cast<int32_t>(FALSE);
-   }
-
    gf_postWindowsMessage(MSG_START);
 
    MSG msg;
