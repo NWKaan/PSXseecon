@@ -165,6 +165,7 @@
     <ClCompile Include="..\PSXseecon\src\TCPIPclients.cpp" />
     <ClCompile Include="..\PSXseecon\src\topsxclient.cpp" />
     <ClCompile Include="..\PSXseecon\src\txtfileio.cpp" />
+    <ClCompile Include="..\PSXseecon\src\varcatalog.cpp" />
     <ClCompile Include="..\PSXseecon\src\varpool.cpp" />
     <ClCompile Include="..\PSXseecon\src\vars.cpp" />
     <ClCompile Include="..\PSXseecon\src\stdafx.cpp">

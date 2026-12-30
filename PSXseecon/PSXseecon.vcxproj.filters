@@ -72,6 +72,9 @@
     <ClCompile Include="src/topsxclient.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src/varcatalog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src/varpool.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -159,6 +162,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/readcfg.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src/varpool_impl.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/varpool.hpp">
