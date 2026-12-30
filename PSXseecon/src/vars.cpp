@@ -179,11 +179,11 @@ namespace nwk {
 	}
 
 	auto ControlVar::sendToPSX() const -> void {
-		(*toPSXPtr_).writeToBuffer(qcode_);
+		toPSX_.writeToBuffer(qcode_);
 	}
 
 	auto ControlVar::sendToPSX(const int32_t value) const -> void {
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(qcode_, value));
+		toPSX_.writeToBuffer(QcodeValueData(qcode_, value));
 	}
 
 	auto ControlVar::getControllingCollection(const VarPool& pool, Qcode q) -> CollectionVar* {
@@ -308,7 +308,7 @@ namespace nwk {
 	}
 
 	auto ExpControlVar::sendToPSX(const int32_t value) const -> void {
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(expqcode_, value));
+		toPSX_.writeToBuffer(QcodeValueData(expqcode_, value));
 	}
 
 	auto ExpControlVar::act() -> void {
@@ -377,7 +377,7 @@ namespace nwk {
 		g_str[eqi] = res;
 		ExpControlVar::sendToPSX(eqi);
 		// send Qi130 MfEvent;
-		(*toPSXPtr_).writeToBuffer(QcodeValueData(Qcode::Qi130, 1));
+		toPSX_.writeToBuffer(QcodeValueData(Qcode::Qi130, 1));
 	}
 
 	auto MalFunctionControlVar::getType() const -> std::string {
@@ -1294,7 +1294,7 @@ namespace nwk {
 
 	auto InfoVar::setValue(const int32_t v) -> void {
 		val_ = v;
-		tosiocptr_->writeToBuffer(QcodeValueData{qcode_, val_});
+		toSIOC_.writeToBuffer(QcodeValueData{qcode_, val_});
 	}
 
 	auto InfoVar::act() -> void {

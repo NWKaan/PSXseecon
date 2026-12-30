@@ -26,11 +26,11 @@ namespace nwk {
     constinit bool l_siocInicioStarted{ false };
     constinit std::atomic<bool> l_reading_ssifile{ false };
 
-    // Declare the pool before the clients so it outlives them.
+    // The senders outlive the pool, and the pool outlives the receivers.
+    const auto l_toSIOCPtr{ std::make_unique<ToSiocClient>() };
+    const auto l_toPSXPtr{ std::make_unique<ToPSXClient>() };
     const auto l_varpoolPtr{ std::make_unique<VarPool>() };
-    const auto l_toSIOCPtr{ std::make_shared<ToSiocClient>() };
     const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>(*l_toSIOCPtr) };
-    const auto l_toPSXPtr{ std::make_shared<ToPSXClient>() };
     const auto l_fromPSXPtr{ std::make_shared<FromPSXClient>() };
 
     enum class ExitReason {
@@ -59,8 +59,8 @@ namespace nwk {
 
   } // namespace unnamed
 
-  const std::shared_ptr<Client> InfoVar::tosiocptr_{ l_toSIOCPtr };
-  const std::shared_ptr<Client> ControlVar::toPSXPtr_{ l_toPSXPtr };
+  Client& InfoVar::toSIOC_{ *l_toSIOCPtr };
+  Client& ControlVar::toPSX_{ *l_toPSXPtr };
 
 
   namespace {

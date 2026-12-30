@@ -23,12 +23,12 @@ namespace nwk {
       std::vector<Output> output_;
     };
 
-    const auto testSioc = std::make_shared<RecordingClient>("Test SIOC");
-    const auto testPsx = std::make_shared<RecordingClient>("Test PSX");
+    RecordingClient testSioc{ "Test SIOC" };
+    RecordingClient testPsx{ "Test PSX" };
   }
 
-  const std::shared_ptr<Client> InfoVar::tosiocptr_{ testSioc };
-  const std::shared_ptr<Client> ControlVar::toPSXPtr_{ testPsx };
+  Client& InfoVar::toSIOC_{ testSioc };
+  Client& ControlVar::toPSX_{ testPsx };
   constinit bool ControlVar::syncPhase_{ true };
 
   auto gf_sendCDUClearDelayed(const Qcode) -> void {
@@ -69,11 +69,11 @@ namespace nwk {
   }
 
   auto test::DisplayReceiveFixture::takePsxOutput() -> std::vector<Output> {
-    return testPsx->takeOutput();
+    return testPsx.takeOutput();
   }
 
   auto test::DisplayReceiveFixture::takeSiocOutput() -> std::vector<Output> {
-    return testSioc->takeOutput();
+    return testSioc.takeOutput();
   }
 
   auto test::DisplayReceiveFixture::pool() const -> const VarPool& {

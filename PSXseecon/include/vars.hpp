@@ -110,7 +110,7 @@ namespace nwk {
 	protected:
 		ControlVar(const Qcode q, std::string const& name);
 		static auto getControllingCollection(const VarPool& pool, Qcode q) -> CollectionVar*;
-		static const std::shared_ptr<Client> toPSXPtr_;
+		static Client& toPSX_;
 	};
 
 	class MomentaryActionSwitch : public ControlVar {
@@ -577,7 +577,7 @@ namespace nwk {
 		InfoVar(const Qcode q, std::string const& name);
 		auto checkAct(const int32_t panelVal) -> void;
 		[[nodiscard]] auto psxValueForOwnCode() const -> int32_t;
-		const static std::shared_ptr<Client> tosiocptr_;
+		static Client& toSIOC_;
 	};
 
 	class IndicatorLightNotIntegrated : public InfoVar {
