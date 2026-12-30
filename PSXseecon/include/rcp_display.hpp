@@ -7,6 +7,8 @@
 // www.lekseecon.nl
 //
 
+#include "qcode.hpp"
+
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -14,8 +16,6 @@
 #include <string_view>
 
 namespace nwk {
-  enum class Qcode : std::uint32_t;
-
   constexpr auto mdtLampTestActive(std::int32_t status) noexcept -> bool {
     constexpr std::uint32_t kMdtLampTestMask{ 1U << 13 };
     return (status & kMdtLampTestMask) != 0;
@@ -41,7 +41,35 @@ namespace nwk {
     };
 
     auto formatIndicators(std::int32_t status, bool powered, HfAmModes amModes) noexcept -> std::int32_t;
+    struct DisplaySources {
+      Qcode status;
+      Qcode frequencies;
+      Qcode active;
+      Qcode standby;
+    };
+
+    // Both the Qi status and Qs frequency codes run consecutively in panel order.
+    inline constexpr std::array kDisplaySources{
+      DisplaySources{ Qcode::Qi92, Qcode::Qs458, Qcode::RcpLa, Qcode::RcpLs },
+      DisplaySources{ Qcode::Qi93, Qcode::Qs459, Qcode::RcpCa, Qcode::RcpCs },
+      DisplaySources{ Qcode::Qi94, Qcode::Qs460, Qcode::RcpRa, Qcode::RcpRs }
+    };
+
+    [[nodiscard]] constexpr auto displayPanel(const Qcode frequencyCode) noexcept -> std::size_t {
+      return gf_qcodeNumber(frequencyCode, kDisplaySources.front().frequencies);
+    }
+
     auto decodeFrequency(std::string_view field) -> std::int32_t;
+
+    template<typename Write>
+    auto decodeDisplayFrequencies(const Qcode frequencyCode, std::string_view payload, Write&& write) -> void {
+      // Qs458–Qs460 place the 7-character active field before the standby field.
+      constexpr std::size_t kFrequencyFieldWidth{ 7 };
+      const auto& sources = kDisplaySources.at(displayPanel(frequencyCode));
+      write(sources.active, decodeFrequency(payload.substr(0, kFrequencyFieldWidth)));
+      write(sources.standby, decodeFrequency(payload.substr(kFrequencyFieldWidth, kFrequencyFieldWidth)));
+    }
+
     auto formatFrequency(std::uint32_t frequencyKhz, std::int32_t status, bool powered) noexcept -> std::uint32_t;
   }
 }

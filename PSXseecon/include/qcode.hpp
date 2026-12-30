@@ -8,6 +8,14 @@
 // www.lekseecon.nl
 //
 
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
 namespace nwk {
 	enum class Qcode : uint32_t {
 		Qs0 = 0U, Qs1, Qs2, Qs3, Qs4, Qs5, Qs6, Qs7, Qs8, Qs9,
