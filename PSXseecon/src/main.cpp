@@ -640,7 +640,7 @@ namespace nwk {
           g_gui.line("Cannot close now, wait till result of reading .ssi file ..."s);
         } else {
           g_log.line("");
-          GuiBase::userClosedApp();
+          Gui::userClosedApp();
           lf_requestExit(ExitReason::UserClose);
         }
         break;

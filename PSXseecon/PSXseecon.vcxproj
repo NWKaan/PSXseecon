@@ -145,7 +145,6 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src/exceptions.cpp" />
-    <ClCompile Include="src/guibase.cpp" />
     <ClCompile Include="src/support.cpp" />
     <ClCompile Include="src/txtfileio.cpp" />
     <ClCompile Include="src/winapi.cpp" />
@@ -156,6 +155,7 @@
     <ClCompile Include="src/TCPIPclients.cpp" />
     <ClCompile Include="src/frompsxclient.cpp" />
     <ClCompile Include="src/gui.cpp" />
+    <ClCompile Include="src/gui_cdu.cpp" />
     <ClCompile Include="src/main.cpp" />
     <ClCompile Include="src/readcfg.cpp" />
     <ClCompile Include="src/BCDfies.cpp" />
@@ -171,7 +171,6 @@
   <ItemGroup>
     <ClInclude Include="include/constants.hpp" />
     <ClInclude Include="include/exceptions.hpp" />
-    <ClInclude Include="include/guibase.hpp" />
     <ClInclude Include="include/stdafx.hpp" />
     <ClInclude Include="include/support.hpp" />
     <ClInclude Include="include/txtfileio.hpp" />

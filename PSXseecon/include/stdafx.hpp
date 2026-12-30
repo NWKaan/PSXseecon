@@ -64,7 +64,6 @@
 #include "exceptions.hpp"
 #include "winapi.hpp"
 #include "CfgPar.hpp"
-#include "guibase.hpp"
 #include "support.hpp"
 #include "mypar.hpp"
 #include "qcode.hpp"

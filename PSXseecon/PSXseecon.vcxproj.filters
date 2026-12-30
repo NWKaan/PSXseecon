@@ -18,9 +18,6 @@
     <ClCompile Include="src/exceptions.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src/guibase.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src/support.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -49,6 +46,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src/gui.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src/gui_cdu.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src/main.cpp">
@@ -81,9 +81,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/exceptions.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="include/guibase.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="include/stdafx.hpp">
