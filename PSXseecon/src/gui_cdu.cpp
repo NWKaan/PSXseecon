@@ -168,14 +168,8 @@ namespace nwk {
 		const std::lock_guard mut(mutex2_);
 		if (updating_.empty()) {  // A repaint with no updates, such as after moving the window.
 			if (cduScreen_.blanked()) {
-#ifdef TRACE_CDU
-				g_log.line("Paint blank screen");
-#endif
 				FillRect(hdc_, &r_cdu_, kBlackBrush_);
 			} else {
-#ifdef TRACE_CDU
-				g_log.line("Paint WriteCduScreen");
-#endif
 				writeCduScreen(state);
 			}
 			return;
@@ -191,20 +185,11 @@ namespace nwk {
 				FillRect(hdc_, &r_cdu_, kBlackBrush_);
 				break;
 			case cdu::Redraw::full:
-#ifdef TRACE_CDU
-				g_log.line("WriteCduScreen");
-#endif
 				writeCduScreen(state);
 				break;
 			case cdu::Redraw::line: {
 				const auto& line = cduScreen_.line(change.row);
 				writeCduLine(state, change.row, cduScreen_.blankLine());
-#ifdef TRACE_CDU
-				const bool isTextUpdate = update.num < cdu::kScreenRows;
-				const auto& text = isTextUpdate ? line.text : update.text;
-				const auto& color = isTextUpdate ? update.color : line.color;
-				g_log.line(std::format("WriteCduLINE {}={}, colors:{}", update.num, text, color));
-#endif
 				writeCduLine(state, change.row, line);
 				break;
 			}
@@ -278,9 +263,6 @@ namespace nwk {
 	auto Gui::writeCduScreen(CduDrawState& state) -> void {
 		for (auto i{ 0U }; i < cdu::kScreenRows; i++) {
 			const auto& line = cduScreen_.line(i);
-#ifdef TRACE_CDU
-			g_log.line("WriteCduScreen line " + std::format("{}", i) + line.text + ", colors: "s + line.color);
-#endif
 			writeCduLine(state, i, line);
 		}
 	}

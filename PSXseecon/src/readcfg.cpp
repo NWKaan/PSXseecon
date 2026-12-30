@@ -13,6 +13,7 @@ namespace nwk {
 
 #pragma warning(push)
 #pragma warning(disable:26426)
+	CfgBool g_CfgListSiocVars;
 	CfgBool g_CfgCduBold, g_CfgCduBorder, g_CfgCduLScreen, g_CfgCduCScreen, g_CfgCduRScreen, g_CfgInvertHfSensL, g_CfgLCDCdu,
 		
 		g_CfgInvertBigFreqKnobL, g_CfgInvertSmallFreqKnobL, g_CfgInvertHfSensC, g_CfgInvertBigFreqKnobC, g_CfgInvertSmallFreqKnobC,
@@ -58,6 +59,7 @@ namespace nwk {
 		g_CfgkWindowY = { "MAIN_WINDOW_Y"s, 20, -30'000, 30'000 };
 
 		g_CfgPSXHostAddress = { "PSX_HOSTADDRESS"s, "" };
+		g_CfgListSiocVars = { "LIST_SIOC_VARS"s, false };
 
 		g_CfgPSXseeconAsCduWindowWidth = { "PSXSEECON_AS_CDU_WIDTH"s, 900, 600, 1200 };
 		g_CfgPSXseeconAsCduWindowHeight = { "PSXSEECON_AS_CDU_HEIGHT"s, 650, 400, 900 };
@@ -194,6 +196,7 @@ namespace nwk {
 			g_CfgPSXHostAddress.value_ = kLocalHostIPAddressStr;
 		} else {
 			try {
+				g_CfgListSiocVars.readValue();
 
 				g_CfgMONITOR_PSX_IN_Qh.readValue();
 				g_CfgMONITOR_PSX_IN_Qi.readValue();

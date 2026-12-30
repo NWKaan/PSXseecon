@@ -20,14 +20,12 @@ namespace nwk {
 			bool right;
 		};
 
-#ifdef LIST_SIOC_VARS
 		struct SiocListRow {
 			std::string sort_code;
 			std::string text;
 
 			auto operator<=>(const SiocListRow&) const = default;
 		};
-#endif
 
 		Impl() = default;
 		~Impl();
@@ -40,9 +38,7 @@ namespace nwk {
 		auto configurePool(QcodeSet const& vars_found_in_configfile) -> void;
 		auto createPsxseeconVars(RcpModes rcp) -> void;
 		auto preInitAllVars(const VarPool& pool) const -> void;
-#ifdef LIST_SIOC_VARS
 		auto appendSiocListRows(std::vector<SiocListRow>& rows) const -> void;
-#endif
 		[[nodiscard]] auto getVarPtr(Qcode q) const -> Var*;
 
 		uint32_t total_vars_ = 0;

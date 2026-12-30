@@ -327,10 +327,11 @@ namespace nwk {
         if (lf_exitRequested() || stop.stop_requested()) {
           return;
         }
-#ifdef LIST_SIOC_VARS
-        (*l_varpoolPtr).generateSIOCVarsList();
-        lf_requestExit(ExitReason::SiocListComplete);
-#else
+        if (*g_CfgListSiocVars) {
+          l_varpoolPtr->generateSIOCVarsList();
+          lf_requestExit(ExitReason::SiocListComplete);
+          return;
+        }
         auto parameters = gf_determineSiocParameters(stop);
         if (lf_exitRequested() || stop.stop_requested()) {
           return;
@@ -348,7 +349,6 @@ namespace nwk {
         }
         lf_initFromClients();
         l_startupResult.parameters = std::move(parameters);
-#endif
       } catch (const std::exception&) {
         l_startupResult.error = std::current_exception();
       }

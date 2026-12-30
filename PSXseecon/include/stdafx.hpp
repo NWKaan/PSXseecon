@@ -13,8 +13,6 @@
 // are changed infrequently
 //
 
-#include "condcomp.hpp"
-
 // minimum platform definitions:
 #include "targetver.hpp"
 

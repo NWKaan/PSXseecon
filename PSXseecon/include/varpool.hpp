@@ -27,10 +27,7 @@ namespace nwk {
 		[[nodiscard]] auto getVarPtr(Qcode q) const -> Var*;
 		auto getNumberOfVars() const noexcept -> uint32_t;
 		auto getVarNumbersForLog() const noexcept -> const std::list<std::string>&;
-
-#ifdef LIST_SIOC_VARS
-    auto generateSIOCVarsList() -> void;
-#endif
+		auto generateSIOCVarsList() -> void;
 
 	private:
 		class Impl;

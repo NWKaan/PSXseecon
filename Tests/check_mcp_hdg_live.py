@@ -161,7 +161,7 @@ def check_encoder(executable, builds, encoder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    executable = Path(__file__).resolve().parents[1] / "x64" / "Development" / "PSXseecon.exe"
+    executable = Path(__file__).resolve().parents[1] / "x64" / "Production" / "PSXseecon.exe"
     parser.add_argument("--psxseecon", type=Path, default=executable)
     parser.add_argument(
         "--encoders", choices=tuple(ENCODERS), nargs="+", default=("HDG",),

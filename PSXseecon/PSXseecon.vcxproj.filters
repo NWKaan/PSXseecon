@@ -125,9 +125,6 @@
     <ClInclude Include="include/TCPIPclients.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="include/condcomp.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="include/frompsxclient.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>

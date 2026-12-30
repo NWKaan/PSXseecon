@@ -14,6 +14,7 @@ namespace nwk {
 	extern QcodeSet g_blacklist_vars, g_whitelist_vars;
 
 	extern bool g_CfgCduScreen;
+	extern CfgBool g_CfgListSiocVars;
 
 	extern CfgBool g_CfgCduBold, g_CfgCduBorder, g_CfgCduLScreen, g_CfgCduCScreen, g_CfgCduRScreen, g_CfgInvertHfSensL, g_CfgLCDCdu,
 		

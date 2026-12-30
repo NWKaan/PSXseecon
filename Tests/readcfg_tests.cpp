@@ -16,6 +16,7 @@ namespace nwk {
 
       void expectStartupDefaults() const {
         EXPECT_EQ(*g_CfgPSXHostAddress, "127.0.0.1");
+        EXPECT_FALSE(*g_CfgListSiocVars);
         EXPECT_FALSE(*g_CfgMONITOR_PSX_IN_Qh);
         EXPECT_FALSE(*g_CfgMONITOR_PSX_IN_Qi);
         EXPECT_FALSE(*g_CfgMONITOR_PSX_IN_Qs);
@@ -58,6 +59,24 @@ namespace nwk {
 
       expectStartupDefaults();
       EXPECT_EQ(readFile(gkProductNameCfgPath), "");
+    }
+
+    TEST_F(ReadCfgTest, ReadsSiocVariableListSettingAsAnOptIn) {
+      writeConfig("LIST_SIOC_VARS=1\n");
+      gf_getCfgData();
+      EXPECT_TRUE(*g_CfgListSiocVars);
+
+      writeConfig("LIST_SIOC_VARS=0\n");
+      gf_getCfgData();
+      EXPECT_FALSE(*g_CfgListSiocVars);
+
+      writeConfig("LIST_SIOC_VARS=1\n");
+      gf_getCfgData();
+      ASSERT_TRUE(*g_CfgListSiocVars);
+
+      writeConfig("LIST_SIOC_VARS=yes\n");
+      gf_getCfgData();
+      EXPECT_FALSE(*g_CfgListSiocVars);
     }
 
     TEST_F(ReadCfgTest, ReadsHostMonitoringDominanceAndEncoderSettings) {

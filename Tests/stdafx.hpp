@@ -2,7 +2,6 @@
 
 // Provide the headers needed by the production files compiled by this test project.
 // The application's stdafx.hpp also instantiates its process-wide GUI and logger.
-#include "condcomp.hpp"
 
 #include <array>
 #include <atomic>

@@ -79,7 +79,6 @@ namespace nwk {
 		}
 	}
 
-#ifdef LIST_SIOC_VARS
 	auto VarPool::Impl::appendSiocListRows(std::vector<SiocListRow>& rows) const -> void {
 		for (auto const& [q, var] : pool_) {
 			if (q < Qcode::Qh0 || isInternalQhVar(q)) {
@@ -102,7 +101,6 @@ namespace nwk {
 				lf_addSp(info ? "" : type, 11U) + ", " + (info ? type : "")});
 		}
 	}
-#endif
 
 	auto VarPool::Impl::createInicioVars() -> void {
     std::ranges::for_each(std::as_const(pool_), [this](auto const& sp) -> auto {	
@@ -159,7 +157,6 @@ namespace nwk {
 
 	VarPool::~VarPool() = default;
 
-#ifdef LIST_SIOC_VARS
 	auto VarPool::generateSIOCVarsList() -> void {
 		std::vector<Impl::SiocListRow> rows;
 		for (const bool dual : {true, false}) {
@@ -171,15 +168,16 @@ namespace nwk {
 		rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
 
 		const auto file = std::filesystem::path("SIOC_variables_by_Qcode.txt"s);
-		if (TxtFileWriter w; w.openFile(file)) {
-			w.line(std::format("[{} SIOC variables for PSX, by Qcode, version {}]", rows.size(), VER_FILEVERSION_STR));
-			for (auto const& row : rows) {
-				w.line(row.text);
-			}
-			g_log.line(std::format("{} written, with {} SIOC variables.", file.string(), rows.size()));
+		TxtFileWriter w;
+		if (!w.openFile(file)) {
+			throw std::runtime_error(std::format("Could not write {}", file.string()));
 		}
+		w.line(std::format("[{} SIOC variables for PSX, by Qcode, version {}]", rows.size(), VER_FILEVERSION_STR));
+		for (auto const& row : rows) {
+			w.line(row.text);
+		}
+		g_log.line(std::format("{} written, with {} SIOC variables.", file.string(), rows.size()));
 	}
-#endif
 
 
 	auto VarPool::preparePool(QcodeSet& vars_found_in_configfile) -> void {
