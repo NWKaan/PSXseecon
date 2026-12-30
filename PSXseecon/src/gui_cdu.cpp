@@ -255,10 +255,10 @@ namespace nwk {
 			updates_.clear();
 			updates_.emplace_back(CduLine{ .num = kBlankScreen, .text{""}, .color{""} });
 			for (auto i{ 0U }; i < kCDULines; ++i) {
-				updates_.emplace_back(CduLine{ .num = i, .text{composeCduScreenLine(g_str[
+				updates_.emplace_back(CduLine{ .num = i, .text{cdu::composeScreenLine(g_str[
 				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs62 : (*g_CfgCduCScreen ? Qcode::Qs76 : Qcode::Qs90))) + static_cast<size_t>(i)], i)},
 				  .color{*g_CfgLCDCdu ? "" :
-				  Gui::composeCduColorLine(g_str[
+				  cdu::composeColorLine(g_str[
 				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs500 : (*g_CfgCduCScreen ? Qcode::Qs514 : Qcode::Qs528))) + static_cast<size_t>(i)])} });
 			}
 			updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{""}, .color{""} });
@@ -272,13 +272,13 @@ namespace nwk {
 	}
 
 	auto Gui::setCduTextLine(const uint32_t linenumber, std::string s) -> void {
-		CduLine update{ .num = linenumber, .text{composeCduScreenLine(std::move(s), linenumber)}, .color{} };
+		CduLine update{ .num = linenumber, .text{cdu::composeScreenLine(std::move(s), linenumber)}, .color{} };
 		const std::lock_guard mut(mutex_);
 		updates_.push_back(std::move(update));
 	}
 
 	auto Gui::setCduColorLine(const uint32_t linenumber, std::string s) -> void {
-		CduLine update{ .num = linenumber + kCDULines, .text{}, .color{composeCduColorLine(std::move(s))} };
+		CduLine update{ .num = linenumber + kCDULines, .text{}, .color{cdu::composeColorLine(std::move(s))} };
 		const std::lock_guard mut(mutex_);
 		updates_.push_back(std::move(update));
 	}
@@ -306,15 +306,15 @@ namespace nwk {
 	}
 
 	auto Gui::writeCduLine(CduDrawState& state, const uint32_t i) -> void {
-		static const auto kCharWidth{ *g_CfgCduScreenWidth / static_cast<int32_t>(kCDUNumScreenChars) };
+		static const auto kCharWidth{ *g_CfgCduScreenWidth / static_cast<int32_t>(cdu::kScreenColumns) };
 		const auto& l{ cdu_screen_line_.at(i) };
 		const auto& lc{ cdu_screen_color_.at(i) };
 		const auto verticalpos{ (static_cast<int32_t>(i) * CDULineDistance_) + *g_CfgCduScreenY };
 		auto x{ *g_CfgCduScreenX };
-		for (auto ii{ 0U }; ii < kCDUNumScreenChars; ++ii) {
+		for (auto ii{ 0U }; ii < cdu::kScreenColumns; ++ii) {
 			const char c{ l.at(ii) };
 			const char cc{ lc.empty() ? 'w' : lc.at(ii) };
-			const auto font{ ('+' == l.at(static_cast<size_t>(ii) + static_cast<size_t>(kCDUNumScreenChars))) };
+			const auto font{ ('+' == l.at(static_cast<size_t>(ii) + static_cast<size_t>(cdu::kScreenColumns))) };
 			selectFont(font);
 			myTextOutCh(state, x, verticalpos + (!font ? *g_CfgSmallFontYOffset : 0), c, cc);
 			x += kCharWidth;
@@ -328,60 +328,5 @@ namespace nwk {
 #endif
 			writeCduLine(state, i);
 		}
-	}
-
-	auto Gui::composeCduScreenLine(std::string l, const int32_t i) -> std::string {
-		const bool big_all{ 0 == (i % 2U) || 13U == i};
-		if (l.empty()) {
-			l = kBlankCduLine;
-		} else if (l.length() < kCDUNumScreenChars) {
-			// scratchpad, add spaces
-			const uint32_t n{ kCDUNumScreenChars - static_cast<uint32_t>(l.length()) };
-			for (auto ii{ 0U }; ii < n; ++ii) {
-				l.push_back('_');
-			}
-			l.append(kCDUNumScreenChars, '+');
-		} else if (l.length() == kCDUNumScreenChars) {
-			l.append(kCDUNumScreenChars, big_all ? '+' : '-');
-		} else if (l.length() < (2 * kCDUNumScreenChars)) {
-			// repeat last char up to the end
-			const char c{ l.back() };
-			const uint32_t n{ (2 * kCDUNumScreenChars) - static_cast<uint32_t>(l.length()) };
-			for (auto iii{ 0U }; iii < n; ++iii) {
-				l.push_back(c);
-			}
-		}
-		for (auto ii{ 0U }; ii < kCDUNumScreenChars; ++ii) {
-			const char c{l.at(ii)};
-			if ('_' == c) {
-				l.at(ii) = ' ';      // space
-			} else if ('b' == c) {  // box
-				l.at(ii) = 'c';
-			} else if ('t' == c) {  // triangle
-				l.at(ii) = 'n';
-			} else if ('u' == c) {  // up arrow
-				l.at(ii) = '^';
-			} else if ('l' == c) {  // left arrow
-				l.at(ii) = '_';
-			} else if ('r' == c) {  // right arrow
-				l.at(ii) = 'e';
-			} else if ('o' == c) {  // degree
-				l.at(ii) = 'b';
-			}                           // d = down arrow = d
-		}
-		return l;
-	}
-
-	auto Gui::composeCduColorLine(std::string l) -> std::string {
-		if (!l.empty()) {
-			if (l.length() < kCDUNumScreenChars) {
-				const auto lastchar{ l.back() };
-				const uint32_t n{ kCDUNumScreenChars - static_cast<uint32_t>(l.length()) };
-				for (auto ii{ 0U }; ii < n; ++ii) {
-					l.push_back(lastchar);
-				}
-			}
-		}
-		return l;
 	}
 }

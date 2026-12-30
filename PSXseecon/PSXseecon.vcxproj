@@ -189,6 +189,7 @@
     <ClInclude Include="include/topsxclient.hpp" />
     <ClInclude Include="include/configuration.hpp" />
     <ClInclude Include="include/gui.hpp" />
+    <ClInclude Include="include/cdu_lines.hpp" />
     <ClInclude Include="include/main.hpp" />
     <ClInclude Include="include/readcfg.hpp" />
     <ClInclude Include="include/varpool.hpp" />

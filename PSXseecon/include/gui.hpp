@@ -7,6 +7,8 @@
 // www.lekseecon.nl
 //
 
+#include "cdu_lines.hpp"
+
 namespace nwk {
 
 	class Gui final {
@@ -79,11 +81,10 @@ namespace nwk {
 
 	private:
 		static constexpr uint32_t kCDULines{ 14U };
-		static constexpr uint32_t kCDUNumScreenChars{ 24U };
 		static constexpr uint32_t kBlankScreen{ 98U };
 		static constexpr uint32_t kWriteScreen{ 99U };
 		// Construct the string before allocating GDI handles.
-		const std::string kBlankCduLine = std::string(kCDUNumScreenChars, ' ') + std::string(kCDUNumScreenChars, '+');
+		const std::string kBlankCduLine = cdu::blankScreenLine();
 
 		static constexpr int32_t kIndent{ 20 };
 		static constexpr int32_t x1i = x1 + kIndent;
@@ -179,8 +180,6 @@ namespace nwk {
 		auto myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void;
 		auto writeCduLine(CduDrawState& state, const uint32_t i) -> void;
 		auto writeCduScreen(CduDrawState& state) -> void;
-		auto composeCduScreenLine(std::string l, const int32_t i) -> std::string;
-		static auto composeCduColorLine(std::string l) -> std::string;
 		auto upgrade() -> bool;
 		auto upgrade2() -> void;
 		auto updateScreen(CduDrawState& state) -> void;
