@@ -1,11 +1,12 @@
 #include <stdafx.hpp>
-
-#include <gtest/gtest.h>
+#include "txtfileio.hpp"
 
 #include <chrono>
 #include <forward_list>
 #include <iterator>
 #include <list>
+
+#include <gtest/gtest.h>
 
 namespace nwk {
   namespace {

@@ -8,7 +8,10 @@
 // www.lekseecon.nl
 //
 
+#include "qcode.hpp"
+
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 
 namespace nwk {

@@ -10,6 +10,22 @@
 #define NOMINMAX
 #endif
 
+#include "targetver.hpp"
+
+#include <windows.h>
+
+#include <cstdio>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <io.h>
+#include <iostream>
+#include <locale>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
 namespace nwk {
 
 // ===== UTF-8 <-> UTF-16 =====

@@ -6,6 +6,11 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "topsxclient.hpp"
+#include "frompsxclient.hpp"
+#include "main.hpp"
+#include "readcfg.hpp"
+#include "vars.hpp"
 
 namespace nwk {
 	using namespace std::literals;

@@ -8,6 +8,13 @@
 // www.lekseecon.nl
 //
 
+#include "targetver.hpp"
+
+#include <windows.h>
+
+#include <cstdint>
+#include <filesystem>
+
 namespace nwk {
 	[[nodiscard]] auto gf_myProgramFilesPath() -> std::filesystem::path;
 	[[nodiscard]] auto gf_myProgramFilesX86Path() -> std::filesystem::path;

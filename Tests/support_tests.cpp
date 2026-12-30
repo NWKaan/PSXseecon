@@ -1,6 +1,8 @@
 #include <stdafx.hpp>
-
-#include <gtest/gtest.h>
+#include "configuration.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
+#include "support.hpp"
 
 #include <chrono>
 #include <ctime>
@@ -9,6 +11,9 @@
 #include <iterator>
 #include <limits>
 #include <list>
+
+#include <gsl/util>
+#include <gtest/gtest.h>
 
 namespace nwk {
   namespace {

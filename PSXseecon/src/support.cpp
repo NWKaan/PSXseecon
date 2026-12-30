@@ -5,6 +5,12 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "support.hpp"
+#include "configuration.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
+
+#include <cassert>
 
 namespace nwk {
 	using namespace std::literals;

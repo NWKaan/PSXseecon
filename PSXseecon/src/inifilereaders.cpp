@@ -6,6 +6,16 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "constants.hpp"
+#include "exceptions.hpp"
+#include "siocparameters.hpp"
+#include "support.hpp"
+#include "txtfileio.hpp"
+#include "utf8win.hpp"
+#include "winapi.hpp"
+
+#include <list>
+#include <set>
 
 namespace nwk {
   using namespace std::literals;  

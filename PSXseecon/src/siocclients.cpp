@@ -6,6 +6,13 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "siocclients.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
+#include "readcfg.hpp"
+#include "support.hpp"
+#include "varpool.hpp"
+#include "vars.hpp"
 
 namespace nwk {
 	using namespace std::literals;

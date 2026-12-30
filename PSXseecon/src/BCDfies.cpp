@@ -6,6 +6,7 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "BCDfies.hpp"
 
 namespace nwk {
 	// signed

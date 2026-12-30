@@ -8,6 +8,21 @@
 // www.lekseecon.nl
 //
 
+#include <atomic>
+#include <charconv>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <filesystem>
+#include <forward_list>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+
 namespace nwk {
 	extern std::atomic<int32_t> g_nr_threads; // ? in support
 

@@ -6,6 +6,14 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "winapi.hpp"
+#include "configuration.hpp"
+#include "main.hpp"
+
+#include <expected>
+#include <shlobj.h>
+
+#include <gsl/util>
 
 namespace nwk {
   using namespace std::literals;

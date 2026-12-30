@@ -1,4 +1,4 @@
-FturnS//
+//
 // Nico Kaan
 // The Netherlands
 // copyright (c) 2007-2027
@@ -6,9 +6,19 @@ FturnS//
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "vars.hpp"
+#include "BCDfies.hpp"
+#include "exceptions.hpp"
+#include "frompsxclient.hpp"
+#include "main.hpp"
 #include "rcp_display.hpp"
+#include "readcfg.hpp"
+#include "support.hpp"
+#include "varpool.hpp"
+
 #include <algorithm>
 #include <iterator>
+#include <queue>
 
 namespace nwk {
 	using namespace std::literals;

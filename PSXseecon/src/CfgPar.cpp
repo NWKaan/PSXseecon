@@ -6,6 +6,10 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "CfgPar.hpp"
+#include "main.hpp"
+
+#include <list>
 
 namespace nwk {
 	auto gft_logline(std::string const& s) -> void {

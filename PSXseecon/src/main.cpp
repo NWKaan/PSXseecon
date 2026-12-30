@@ -6,8 +6,26 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "main.hpp"
+#include "configuration.hpp"
+#include "constants.hpp"
+#include "exceptions.hpp"
+#include "frompsxclient.hpp"
+#include "readcfg.hpp"
+#include "siocclients.hpp"
+#include "ssifilereader.hpp"
+#include "support.hpp"
+#include "topsxclient.hpp"
+#include "varpool.hpp"
+#include "vars.hpp"
+#include "winapi.hpp"
+
+#include <condition_variable>
 #include <stdexcept>
+#include <tchar.h>
 #include <thread>
+
+#include <gsl/util>
 
 namespace nwk {
   using namespace::std::literals;

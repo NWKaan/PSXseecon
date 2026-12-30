@@ -7,6 +7,8 @@
 //
 
 #include "stdafx.hpp"
+#include "txtfileio.hpp"
+#include "support.hpp"
 
 namespace nwk {
 	TxtFileReader::~TxtFileReader() noexcept {

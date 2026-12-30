@@ -8,6 +8,8 @@
 // www.lekseecon.nl
 //
 
+#include <cstdint>
+
 namespace nwk {
 
   // === BCD ===

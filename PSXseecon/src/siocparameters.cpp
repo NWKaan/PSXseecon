@@ -6,6 +6,7 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "siocparameters.hpp"
 
 namespace nwk {
   auto SiocParameters::toString() const -> std::string {

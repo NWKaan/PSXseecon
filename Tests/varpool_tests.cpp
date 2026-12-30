@@ -1,4 +1,8 @@
 #include <stdafx.hpp>
+#include "exceptions.hpp"
+#include "readcfg.hpp"
+#include "varpool.hpp"
+#include "vars.hpp"
 
 #include <gtest/gtest.h>
 

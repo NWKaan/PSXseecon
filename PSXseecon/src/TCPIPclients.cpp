@@ -6,6 +6,13 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "TCPIPclients.hpp"
+#include "constants.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
+#include "support.hpp"
+
+#include <gsl/util>
 
 namespace nwk {
 	using namespace std::literals;

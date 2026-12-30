@@ -7,6 +7,13 @@
 //
 #include "stdafx.hpp"
 #include "varpool.hpp"
+#include "configuration.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
+#include "readcfg.hpp"
+#include "vars.hpp"
+
+#include <list>
 
 namespace nwk {
 	using namespace std::literals;

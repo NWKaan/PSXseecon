@@ -6,6 +6,8 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
+#include "ssifilereader.hpp"
+#include "exceptions.hpp"
 
 #include <share.h>
 

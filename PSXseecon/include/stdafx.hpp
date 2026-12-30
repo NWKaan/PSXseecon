@@ -8,73 +8,18 @@
 // www.lekseecon.nl
 //
 
-// stdafx.hpp : include file for standard system include files,
-// or project specific include files that are used frequently, but
-// are changed infrequently
-//
-
-// minimum platform definitions:
+// Precompiled platform and standard library headers used across the application.
 #include "targetver.hpp"
 
-#include <windows.h>
-
-// C related files
-
-#include <tchar.h>
-
 #define _WINSOCK_DEPRECATED_NO_WARNINGS 1
-#define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING 1   // For TextFileReaderW
+#include <windows.h>
 #include <winsock2.h>
-#include <shlobj.h>
-#include <crtdbg.h>      // For _ASSERTE()
 
-// C++ related files
-#include <cstdint>
-#include <string>
+#include <algorithm>
 #include <array>
-#include <cassert>
-#include <charconv>
-#include <bit>
-#include <condition_variable>
+#include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <fstream>
-#include <fcntl.h>
-#include <io.h>
-#include <iostream>
-#include <codecvt>
-#include <list>
-#include <numeric>
-#include <optional>
-#include <queue>
-#include <random>
-#include <set>
+#include <format>
+#include <string>
 #include <vector>
-#include <numbers>
-#include <expected>
-
-#include <gsl/gsl>
-
-
-#include "constants.hpp"
-#include "txtfileio.hpp"
-#include "exceptions.hpp"
-#include "winapi.hpp"
-#include "CfgPar.hpp"
-#include "support.hpp"
-#include "mypar.hpp"
-#include "qcode.hpp"
-#include "configuration.hpp"
-#include "utf8win.hpp"
-#include "BCDfies.hpp"
-#include "readcfg.hpp"
-#include "ssifilereader.hpp"
-#include "TCPIPclients.hpp"
-#include "vars.hpp"
-#include "siocparameters.hpp"   
-#include "varpool.hpp"         
-#include "gui.hpp"              
-#include "topsxclient.hpp"       
-#include "frompsxclient.hpp"      
-#include "siocclients.hpp" 
-#include "main.hpp"

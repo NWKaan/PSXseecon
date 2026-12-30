@@ -7,6 +7,8 @@
 //
 #include "stdafx.hpp"
 #include "rcp_display.hpp"
+#include "BCDfies.hpp"
+#include "support.hpp"
 
 namespace nwk::rcp {
   auto HfAmState::applyMemory(const Qcode code, std::span<const std::string_view> fields) -> Qcode {

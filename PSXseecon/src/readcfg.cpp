@@ -7,6 +7,13 @@
 //
 
 #include "stdafx.hpp"
+#include "readcfg.hpp"
+#include "main.hpp"
+#include "support.hpp"
+#include "vars.hpp"
+
+#include <set>
+#include <sstream>
 
 namespace nwk {
 	using namespace std::literals;

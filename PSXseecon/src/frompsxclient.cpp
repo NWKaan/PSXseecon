@@ -7,8 +7,17 @@
 //
 //
 #include "stdafx.hpp"
-#include "rcp_display.hpp"
+#include "frompsxclient.hpp"
+#include "exceptions.hpp"
+#include "main.hpp"
 #include "qs_fields.hpp"
+#include "rcp_display.hpp"
+#include "readcfg.hpp"
+#include "support.hpp"
+#include "varpool.hpp"
+#include "vars.hpp"
+
+#include <bit>
 
 namespace nwk {
   using namespace std::literals;

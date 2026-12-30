@@ -7,6 +7,13 @@
 //
 //
 #include "stdafx.hpp"
+#include "frompsxclient.hpp"
+#include "gui.hpp"
+#include "main.hpp"
+#include "readcfg.hpp"
+#include "vars.hpp"
+
+#include <gsl/util>
 
 namespace nwk {
 	using namespace std::literals;

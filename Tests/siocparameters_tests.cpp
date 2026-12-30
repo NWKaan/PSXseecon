@@ -1,4 +1,5 @@
 #include <stdafx.hpp>
+#include "siocparameters.hpp"
 
 #include <gtest/gtest.h>
 
