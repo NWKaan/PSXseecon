@@ -43,7 +43,9 @@ namespace nwk {
 	// Note: Parmeters in the <productname>.ini file (if found) have priority 
 	// over parameters found in sioc.ini.
 	//
+	// An explicitly supplied SIOC folder replaces automatic folder discovery.
 	// Returns an empty pointer when the search is cancelled.
-	auto gf_determineSiocParameters(std::stop_token stop) -> SiocParametersPtr;
+	auto gf_determineSiocParameters(std::stop_token stop,
+		std::optional<std::filesystem::path> siocFolder = std::nullopt) -> SiocParametersPtr;
 } // namespace nwk
 
