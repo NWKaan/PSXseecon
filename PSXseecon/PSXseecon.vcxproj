@@ -191,6 +191,7 @@
     <ClInclude Include="include/gui.hpp" />
     <ClInclude Include="include/cdu_lines.hpp" />
     <ClInclude Include="include/cdu_screen.hpp" />
+    <ClInclude Include="include/cdu_selection.hpp" />
     <ClInclude Include="include/main.hpp" />
     <ClInclude Include="include/readcfg.hpp" />
     <ClInclude Include="include/varpool.hpp" />

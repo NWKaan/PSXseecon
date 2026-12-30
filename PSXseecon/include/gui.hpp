@@ -7,7 +7,7 @@
 // www.lekseecon.nl
 //
 
-#include "cdu_screen.hpp"
+#include "cdu_selection.hpp"
 
 namespace nwk {
 
@@ -27,8 +27,7 @@ namespace nwk {
 
 		auto setCdu(const bool onoff) -> void;
 		auto setCduBlankWrite(LCR screen, bool blank) -> void;
-		auto setCduTextLine(const uint32_t linenumber, std::string s) -> void;
-		auto setCduColorLine(const uint32_t linenumber, std::string s) -> void;
+		auto setCduLine(Qcode code, std::string value, bool isTextLine) -> void;
 		auto areThereCduChanges() -> void;
 
 		auto setPSXStatus(const bool connected) noexcept -> void;
@@ -205,7 +204,7 @@ namespace nwk {
 		bool PSX_status_ = false;
 		std::string Sim_version_;
 		std::string PSX_version_;
-		std::array<bool, 3> cduBlank_{};
+		cdu::Selection cduSelection_;
 	};
 
 } // namespace nwk

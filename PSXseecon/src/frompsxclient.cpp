@@ -12,7 +12,6 @@ namespace nwk {
   using namespace std::literals;
  
 namespace {
-  constexpr std::array cduScreens{&g_CfgCduLScreen, &g_CfgCduCScreen, &g_CfgCduRScreen};
   constinit auto l_dominanceInterrupted{false};
 
   struct RcpDisplaySources {
@@ -355,9 +354,7 @@ namespace {
   auto FromPSXClient::decodeQi(Qcode q, int32_t value) -> void {
     if (q >= Qcode::Qi89 && q <= Qcode::Qi91) {
       const auto screen = gf_qcodeNumber(q, Qcode::Qi89);
-      if (**cduScreens[screen]) {
-        g_gui.setCduBlankWrite(static_cast<LCR>(screen), value > 0);
-      }
+      g_gui.setCduBlankWrite(static_cast<LCR>(screen), value > 0);
     }
 
     const bool neededReceiverSelection = q >= Qcode::Qi106 && q <= Qcode::Qi108 &&
@@ -389,20 +386,7 @@ namespace {
       if (!isTextLine && !*g_CfgLCDCdu) {
         return;
       }
-      constexpr auto linesPerCdu = gf_qcodeNumber(Qcode::Qs76, Qcode::Qs62);
-      const auto offset = gf_qcodeNumber(q, isTextLine ? Qcode::Qs62 : Qcode::Qs500);
-      const auto& screen = *cduScreens[offset / linesPerCdu];
-      if (*screen) {
-        g_str[var] = s;
-        const auto line = offset % linesPerCdu;
-        if (isTextLine) {
-          g_gui.setCduTextLine(line, std::move(s));
-        } else {
-          g_gui.setCduColorLine(line, std::move(s));
-        }
-      } else {
-        g_str[var] = std::move(s);
-      }
+      g_gui.setCduLine(q, std::move(s), isTextLine);
     } else if (q >= Qcode::Qs137 && q <= Qcode::Qs320) {
       constexpr auto offset{static_cast<uint32_t>(Qcode::MfAilLockout) - static_cast<uint32_t>(Qcode::Qs137)};
       if (varpool_[static_cast<size_t>(var) + static_cast<size_t>(offset)]) {  // are we using this Malfunction var?

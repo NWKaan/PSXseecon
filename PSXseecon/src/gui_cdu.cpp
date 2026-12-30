@@ -132,6 +132,7 @@ namespace nwk {
 				}
 				g_log.line(g_ProductName + " window changed into CDU screen."s);
 				cduActive_ = true;
+				changeCdu();
 			} else {
 				RECT r;
 				GetWindowRect(main_window_, &r);
@@ -218,44 +219,24 @@ namespace nwk {
 		updates_.clear();
 	}
 
-	//
-	// The next 4 functions work on the same variable updates_, so  it is being protected by a mutex
-	//
+	// These functions and upgrade() use updates_, protected by mutex_.
 
 	auto Gui::changeCdu() -> void {
 		const std::lock_guard mut(mutex_);
 		if (cduActive_) {
-			const auto screen = *g_CfgCduLScreen ? LCR::left : (*g_CfgCduCScreen ? LCR::center : LCR::right);
-			const bool blank = cduBlank_[static_cast<size_t>(screen)];
-			updates_.clear();
-			updates_.emplace_back(cdu::LineUpdate{ .num = cdu::kBlankScreen, .text{""}, .color{""} });
-			for (auto i{ 0U }; i < cdu::kScreenRows; ++i) {
-				updates_.emplace_back(cdu::LineUpdate{ .num = i, .text{cdu::composeScreenLine(g_str[
-				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs62 : (*g_CfgCduCScreen ? Qcode::Qs76 : Qcode::Qs90))) + static_cast<size_t>(i)], i)},
-				  .color{*g_CfgLCDCdu ? "" :
-				  cdu::composeColorLine(g_str[
-				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs500 : (*g_CfgCduCScreen ? Qcode::Qs514 : Qcode::Qs528))) + static_cast<size_t>(i)])} });
-			}
-			updates_.emplace_back(cdu::LineUpdate{ .num = blank ? cdu::kBlankScreen : cdu::kWriteScreen, .text{""}, .color{""} });
+			const auto panel = *g_CfgCduLScreen ? LCR::left : (*g_CfgCduCScreen ? LCR::center : LCR::right);
+			cduSelection_.select(static_cast<size_t>(panel), g_str, *g_CfgLCDCdu, updates_);
 		}
 	}
 
 	auto Gui::setCduBlankWrite(LCR screen, bool blank) -> void {
 		const std::lock_guard mut(mutex_);
-		cduBlank_[static_cast<size_t>(screen)] = blank;
-		updates_.emplace_back(cdu::LineUpdate{ .num = blank ? cdu::kBlankScreen : cdu::kWriteScreen, .text{""}, .color{""} });
+		cduSelection_.setBlanked(static_cast<size_t>(screen), blank, updates_);
 	}
 
-	auto Gui::setCduTextLine(const uint32_t linenumber, std::string s) -> void {
-		cdu::LineUpdate update{ .num = linenumber, .text{cdu::composeScreenLine(std::move(s), linenumber)}, .color{} };
+	auto Gui::setCduLine(Qcode code, std::string value, bool isTextLine) -> void {
 		const std::lock_guard mut(mutex_);
-		updates_.push_back(std::move(update));
-	}
-
-	auto Gui::setCduColorLine(const uint32_t linenumber, std::string s) -> void {
-		cdu::LineUpdate update{ .num = linenumber + cdu::kScreenRows, .text{}, .color{cdu::composeColorLine(std::move(s))} };
-		const std::lock_guard mut(mutex_);
-		updates_.push_back(std::move(update));
+		cduSelection_.setLine(code, std::move(value), isTextLine, g_str, updates_);
 	}
 
 	auto Gui::upgrade() -> bool {
