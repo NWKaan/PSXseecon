@@ -14,6 +14,9 @@ namespace nwk::test {
     void TearDown() override;
     void receive(std::initializer_list<std::string_view> messages);
     auto flushAndCheckDisplays() -> std::vector<Output>;
+    auto takePsxOutput() -> std::vector<Output>;
+    auto takeSiocOutput() -> std::vector<Output>;
+    auto pool() const -> const VarPool&;
     void expectDisplays(std::span<const std::int32_t> expected) const;
 
     FromPSXClient receiver_;

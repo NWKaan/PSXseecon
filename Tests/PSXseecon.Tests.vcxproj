@@ -133,6 +133,9 @@
     <ClCompile Include="varpool_tests.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="vars_tests.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="..\PSXseecon\src\BCDfies.cpp" />
     <ClCompile Include="..\PSXseecon\src\CfgPar.cpp" />
     <ClCompile Include="..\PSXseecon\src\exceptions.cpp" />

@@ -5,9 +5,9 @@ namespace nwk {
     using test::Output;
 
     // The test executable supplies the wiring normally owned by WinMain.
-    class RecordingSiocClient final : public Client {
+    class RecordingClient final : public Client {
     public:
-      RecordingSiocClient() : Client("Test SIOC") {}
+      explicit RecordingClient(std::string name) : Client(std::move(name)) {}
 
       auto takeOutput() -> std::vector<Output> {
         flushBuffer();
@@ -23,7 +23,8 @@ namespace nwk {
       std::vector<Output> output_;
     };
 
-    const auto testSioc = std::make_shared<RecordingSiocClient>();
+    const auto testSioc = std::make_shared<RecordingClient>("Test SIOC");
+    const auto testPsx = std::make_shared<RecordingClient>("Test PSX");
     const VarPool* testVarPool = nullptr;
 
     auto findTestVar(const Qcode code) -> SharedVarPtr {
@@ -36,7 +37,7 @@ namespace nwk {
   const RefToSharedVarPtrFunctionWithQcodePar ControlVar::varptrfie_{ &findTestVar };
   const RefToSharedVarPtrFunctionWithQcodePar InfoVar::varptrfie_{ &findTestVar };
   const std::shared_ptr<Client> InfoVar::tosiocptr_{ testSioc };
-  const std::shared_ptr<Client> ControlVar::toPSXPtr_{};
+  const std::shared_ptr<Client> ControlVar::toPSXPtr_{ testPsx };
   constinit bool ControlVar::syncPhase_{ true };
 
   auto gf_sendCDUClearDelayed(const Qcode) -> void {
@@ -60,7 +61,8 @@ namespace nwk {
   void test::DisplayReceiveFixture::TearDown() {
     testVarPool = nullptr;
     g_dbp = savedValues_;
-    testSioc->takeOutput();
+    EXPECT_TRUE(takePsxOutput().empty());
+    takeSiocOutput();
   }
 
   void test::DisplayReceiveFixture::receive(std::initializer_list<std::string_view> messages) {
@@ -74,7 +76,19 @@ namespace nwk {
     for (const auto& display : displays_) {
       display->check();
     }
+    return takeSiocOutput();
+  }
+
+  auto test::DisplayReceiveFixture::takePsxOutput() -> std::vector<Output> {
+    return testPsx->takeOutput();
+  }
+
+  auto test::DisplayReceiveFixture::takeSiocOutput() -> std::vector<Output> {
     return testSioc->takeOutput();
+  }
+
+  auto test::DisplayReceiveFixture::pool() const -> const VarPool& {
+    return pool_;
   }
 
   void test::DisplayReceiveFixture::expectDisplays(std::span<const std::int32_t> expected) const {
