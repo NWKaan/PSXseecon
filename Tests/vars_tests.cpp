@@ -23,6 +23,59 @@ namespace nwk {
       FromSiocClient fromSioc_{ std::weak_ptr<ToSiocClient>{} };
     };
 
+    class CollectionVarsTest : public VarsTest {
+    protected:
+      void SetUp() override {
+        g_str.fill({});
+        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_, {}));
+      }
+
+      void TearDown() override {
+        while (const auto delta = gf_getDCVData()) {
+          ADD_FAILURE() << "Unsent collection delta for " << gf_var2Qcode(delta->qcode);
+        }
+        g_str = std::move(savedStrings_);
+        VarsTest::TearDown();
+      }
+
+      void updateControls(std::initializer_list<Output> changes) {
+        std::string message = "Arn.Resp:";
+        for (const auto& [code, value] : changes) {
+          std::format_to(std::back_inserter(message), "{}={}:", gf_qcodeIndex(code), value);
+        }
+        message += "\r\n";
+        receiveSioc(message);
+      }
+
+      void flushPsxUpdates() {
+        for (const auto& [code, value] : takePsxOutput()) {
+          sender_->writeToBuffer({ code, value });
+        }
+        sender_->flushBuffer();
+      }
+
+      void flushPsxDeltas() {
+        // The application sends at most one collection delta per tick.
+        while (auto delta = gf_getDCVData()) {
+          g_str.at(gf_qcodeIndex(delta->qcode)) = std::move(delta->val);
+          sender_->writeToBuffer(delta->qcode);
+          sender_->flushBuffer();
+        }
+      }
+
+      auto finishPsxWire() -> std::string {
+        sender_->exit();
+        EXPECT_FALSE(sender_->hasPendingSend());
+        sender_.reset();
+        return connection_.readUntilClosed();
+      }
+
+    private:
+      decltype(g_str) savedStrings_{ g_str };
+      test::TcpLoopbackConnection connection_;
+      std::unique_ptr<ToPSXClient> sender_ = std::make_unique<ToPSXClient>();
+    };
+
     TEST_F(VarsTest, ForwardsMaintainedSwitchChangesAndIgnoresInvalidPositions) {
       ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::Qh6 }));
       const auto stormLight = pool().getVarPtr(Qcode::Qh6);
@@ -211,6 +264,130 @@ namespace nwk {
 
       EXPECT_EQ(psxConnection.readUntilClosed(), "Qh6=1\r\nQi0=4\r\nQh6=0\r\nexit\r\n");
       EXPECT_EQ(siocConnection.readUntilClosed(), "Arn.Resp:2219=-45:2219=23:\r\nArn.Fin:\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, RoutesBothMomentaryContactsToEachQhControllerInOrder) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({
+        Qcode::ThrustDiscLeft, Qcode::ThrustDiscRight, Qcode::ThrustTOGALeft, Qcode::ThrustTOGARight
+      }));
+      const auto restoreSync = gsl::finally([previous = ControlVar::syncPhase_] { ControlVar::syncPhase_ = previous; });
+      ControlVar::syncPhase_ = true;
+
+      updateControls({ { Qcode::ThrustDiscLeft, 1 }, { Qcode::ThrustTOGARight, 0 } });
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      ControlVar::syncPhase_ = false;
+      updateControls({
+        { Qcode::ThrustDiscLeft, 1 }, { Qcode::ThrustTOGARight, 1 }, { Qcode::ThrustDiscRight, 1 },
+        { Qcode::ThrustTOGALeft, 0 }, { Qcode::ThrustDiscRight, 2 }, { Qcode::ThrustDiscLeft, 0 }
+      });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qh386=1\r\nQh387=2\r\nQh386=2\r\nQh387=1\r\nQh386=1\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, CombinesAnEvacHornPulseWithTheHeldTestSwitchOnQh423) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::EvacHornPush, Qcode::EvacTestPress }));
+      const auto restoreSync = gsl::finally([previous = ControlVar::syncPhase_] { ControlVar::syncPhase_ = previous; });
+      ControlVar::syncPhase_ = false;
+
+      updateControls({
+        { Qcode::EvacTestPress, 1 }, { Qcode::EvacHornPush, 1 }, { Qcode::EvacTestPress, 1 },
+        { Qcode::EvacTestPress, 0 }, { Qcode::EvacHornPush, 1 }
+      });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qh423=2\r\nQh423=3\r\nQh423=2\r\nQh423=0\r\nQh423=1\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, CombinesEvacSignalSwitchesAndPreservesPsxStatusBitsOnQh424) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::EvacSigPilot, Qcode::EvacSigFA }));
+      const auto restoreDominance = gsl::finally([previous = *g_cfgDominance] { g_cfgDominance.value_ = previous; });
+      g_cfgDominance.value_ = false;
+      receive({ "Qh424=6\r\n" });
+      receiver_.flushBuffer();
+      ASSERT_TRUE(takePsxOutput().empty());
+
+      updateControls({
+        { Qcode::EvacSigPilot, 1 }, { Qcode::EvacSigFA, 1 }, { Qcode::EvacSigPilot, 0 }, { Qcode::EvacSigFA, 0 }
+      });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qh424=7\r\nQh424=15\r\nQh424=14\r\nQh424=6\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, IsolatesInterleavedAdfRadarAndTcasSwitchUpdates) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({
+        Qcode::EcpAdfLCpOnL, Qcode::EcpAdfLCpOnR, Qcode::WxCp, Qcode::WxTFo, Qcode::GCCp, Qcode::GCFo,
+        Qcode::TcasPanR, Qcode::TcasPanTA, Qcode::TcasPanBe
+      }));
+
+      updateControls({ { Qcode::EcpAdfLCpOnL, 1 }, { Qcode::WxCp, 1 }, { Qcode::TcasPanR, 1 } });
+      flushPsxUpdates();
+      updateControls({ { Qcode::TcasPanTA, 1 }, { Qcode::EcpAdfLCpOnR, 1 }, { Qcode::WxTFo, 1 } });
+      flushPsxUpdates();
+      updateControls({ { Qcode::WxCp, 0 }, { Qcode::EcpAdfLCpOnL, 0 }, { Qcode::TcasPanR, 0 }, { Qcode::GCCp, 1 } });
+      flushPsxUpdates();
+      updateControls({ { Qcode::TcasPanBe, 1 }, { Qcode::GCFo, 1 }, { Qcode::EcpAdfLCpOnR, 0 } });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(),
+        "Qh13=-1\r\nQs104=FwTMGAREfWTMG\r\nQs117=0;1;0;0\r\n"
+        "Qs117=0;1;0;2\r\nQh13=-1\r\nQs104=FwTMGAREFWtMG\r\n"
+        "Qh13=1\r\nQs104=FwTMgAREFWtMG\r\n"
+        "Qs117=0;1;2;2\r\nQs104=FwTMgAREFWtMg\r\nQh13=0\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, AppliesBothCircuitBreakersToQs4OnceThePsxRowIsComplete) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::P71A_01, Qcode::P71A_03 }));
+
+      updateControls({ { Qcode::P71A_01, 1 }, { Qcode::P71A_03, 1 } });
+      EXPECT_TRUE(takePsxOutput().empty());
+      receive({ "Qs4=nYb\r\n" });
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qs4=nYbNybnnnnnnn\r\n" });
+      flushPsxUpdates();
+      updateControls({ { Qcode::P71A_03, 0 } });
+      flushPsxUpdates();
+      receive({ "Qs4=nybnybnnnnnnn\r\n" });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qs4=NYBNybnnnnnnn\r\nQs4=NYbNybnnnnnnn\r\nQs4=Nybnybnnnnnnn\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, MergesTwoSiocAxesWithTheUnregisteredPsxAxisOnQs120) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::ElevatorStick, Qcode::RudderPedals }));
+
+      updateControls({ { Qcode::ElevatorStick, -123 }, { Qcode::RudderPedals, 310 } });
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qs120=2;97;89\r\n" });
+      flushPsxUpdates();
+      updateControls({ { Qcode::RudderPedals, -450 } });
+      flushPsxUpdates();
+      receive({ "Qs120=1;-77;2\r\n" });
+      flushPsxUpdates();
+      updateControls({ { Qcode::ElevatorStick, 250 } });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(),
+        "Qs120=-123;97;310\r\nQs120=-123;97;-450\r\nQs120=-123;-77;-450\r\nQs120=250;-77;-450\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, SendsEachQueuedRcpEncoderDeltaOnTheRightQsCodeAndField) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({
+        Qcode::BigFreqKnobL, Qcode::SmallFreqKnobL, Qcode::HFSensL, Qcode::BigFreqKnobC
+      }));
+
+      updateControls({
+        { Qcode::BigFreqKnobL, -2 }, { Qcode::SmallFreqKnobL, 3 }, { Qcode::BigFreqKnobC, 4 },
+        { Qcode::HFSensL, -10 }, { Qcode::BigFreqKnobL, 0 }, { Qcode::SmallFreqKnobL, -1 }
+      });
+      EXPECT_TRUE(takePsxOutput().empty());
+      flushPsxDeltas();
+
+      EXPECT_EQ(finishPsxWire(), "Qs109=0;2;0\r\nQs109=0;0;-3\r\nQs110=0;-4;0\r\nQs109=8;0;0\r\nQs109=0;0;1\r\nexit\r\n");
     }
   }
 }
