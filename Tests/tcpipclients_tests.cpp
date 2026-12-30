@@ -123,9 +123,8 @@ namespace nwk {
     class TcpIpClientTest : public testing::Test {
     protected:
       void SetUp() override {
-        receiver_ = std::make_shared<RecordingReceiver>();
         sender_ = std::make_unique<TestTcpSender>();
-        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_, receiver_));
+        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_));
 
         const auto deadline = steady_clock::now() + seconds{ 2 };
         while (steady_clock::now() < deadline) {
@@ -162,7 +161,7 @@ namespace nwk {
         ASSERT_GE(available, bytes.size());
 
         while (available != 0 && steady_clock::now() < deadline) {
-          sender_->receive();
+          sender_->receive(receiver_);
           ASSERT_EQ(ioctlsocket(clientSocket_, FIONREAD, &available), 0) << WSAGetLastError();
         }
         EXPECT_EQ(available, 0U);
@@ -200,33 +199,33 @@ namespace nwk {
       }
 
       test::TcpLoopbackConnection connection_;
-      std::shared_ptr<RecordingReceiver> receiver_;
+      RecordingReceiver receiver_;
       std::unique_ptr<TestTcpSender> sender_;
       SOCKET clientSocket_ = INVALID_SOCKET;
     };
 
     TEST_F(TcpIpClientTest, ReassemblesACrlfLineAcrossSeparateReads) {
-      sender_->receive();
-      EXPECT_TRUE(receiver_->lines.empty());
+      sender_->receive(receiver_);
+      EXPECT_TRUE(receiver_.lines.empty());
 
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("Arn.Resp:1078="));
-      EXPECT_TRUE(receiver_->lines.empty());
+      EXPECT_TRUE(receiver_.lines.empty());
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("-1:\r"));
-      EXPECT_TRUE(receiver_->lines.empty());
+      EXPECT_TRUE(receiver_.lines.empty());
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("\n"));
 
       const std::vector<std::string> expected{ "Arn.Resp:1078=-1:\r\n" };
-      EXPECT_EQ(receiver_->lines, expected);
+      EXPECT_EQ(receiver_.lines, expected);
     }
 
     TEST_F(TcpIpClientTest, DeliversCompleteLinesAndKeepsTheTrailingFragment) {
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("first\r\nsecond\npart"));
       const std::vector<std::string> complete{ "first\r\n", "second\n" };
-      EXPECT_EQ(receiver_->lines, complete);
+      EXPECT_EQ(receiver_.lines, complete);
 
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("ial\n\n"));
       const std::vector<std::string> expected{ "first\r\n", "second\n", "partial\n", "\n" };
-      EXPECT_EQ(receiver_->lines, expected);
+      EXPECT_EQ(receiver_.lines, expected);
     }
 
     TEST_F(TcpIpClientTest, ReassemblesALineLargerThanTheReceiveBuffer) {
@@ -234,12 +233,12 @@ namespace nwk {
       const std::string second(32'768, 'b');
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive(first));
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive(second));
-      EXPECT_TRUE(receiver_->lines.empty());
+      EXPECT_TRUE(receiver_.lines.empty());
 
       ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("tail\r\n"));
-      ASSERT_EQ(receiver_->lines.size(), 1U);
-      EXPECT_EQ(receiver_->lines.front().size(), first.size() + second.size() + 6);
-      EXPECT_TRUE(receiver_->lines.front() == first + second + "tail\r\n");
+      ASSERT_EQ(receiver_.lines.size(), 1U);
+      EXPECT_EQ(receiver_.lines.front().size(), first.size() + second.size() + 6);
+      EXPECT_TRUE(receiver_.lines.front() == first + second + "tail\r\n");
     }
 
     TEST_F(TcpIpClientTest, SendsMessagesInOrderAndStopsAcceptingWritesAfterStopSending) {

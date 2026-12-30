@@ -93,12 +93,11 @@ namespace nwk {
     auto connectToServer(const HWND mainwindow,            // HANDLE to main window of the application using ToTCPIPClient.
                          std::string const& hostaddress,   // IOCP_HOSTADDRESS (IP address of PC running SIOC)
                          const uint16_t port,               // IOCP_Port number
-                         const unsigned int windows_msg,   // WINSOCK windows message code
-                         const std::shared_ptr<FromTCPIPClient> fromTCPIPClientPtr) -> void; // pointer to a fromSIOCClient for decoding (and buffering) received values
+                         const unsigned int windows_msg) -> void; // WINSOCK windows message code
     auto sendData(std::string const& str) const -> void;
     auto retrySendPending() const -> void;
     [[nodiscard]] auto hasPendingSend() const -> bool;
-    auto receive() -> void;      // should be called when there is new data received at the socket
+    auto receive(FromTCPIPClient& decoder) -> void; // Call when data is available on the socket.
     auto stopSending() noexcept -> void;
     virtual auto exit() -> void = 0;
     [[nodiscard]] auto shouldHandleEvent(int event, int error) const -> bool;
@@ -120,7 +119,6 @@ namespace nwk {
     mutable size_t tracked_send_bytes_{ 0 };
     mutable std::optional<std::chrono::steady_clock::time_point> tracked_send_time_;
     std::string pending_receive_;
-    std::shared_ptr<FromTCPIPClient> FromTCPIPClientPtr_{ nullptr };
     bool sending_{ false };
     int32_t WSAStart_error_num_{ 0 };
     SOCKET socket_{ INVALID_SOCKET };

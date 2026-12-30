@@ -321,7 +321,7 @@ namespace nwk {
       g_gui.line("connecting to PSX ..."s);
       if (!lf_exitRequested()) {
         (*l_toPSXPtr).connectToServer(g_gui.getMainWindow(), *g_CfgPSXHostAddress, lkPSXport,
-                                      static_cast<unsigned int>(MSG_PSX_WINSOCK), l_fromPSXPtr);
+                                      static_cast<unsigned int>(MSG_PSX_WINSOCK));
       }
     }
 
@@ -329,7 +329,7 @@ namespace nwk {
       g_gui.line("connecting to SIOC ..."s);
       if (!lf_exitRequested()) {
         (*l_toSIOCPtr).connectToServer(g_gui.getMainWindow(), (*g_siocparameters).hostaddress.value_,
-                                       (*g_siocparameters).port.value_, static_cast<unsigned int>(MSG_IOCP_WINSOCK), l_fromSIOCPtr);
+                                       (*g_siocparameters).port.value_, static_cast<unsigned int>(MSG_IOCP_WINSOCK));
       }
     }
 
@@ -427,7 +427,7 @@ namespace nwk {
 
       case FD_READ:    // Winsock ready for read
         if (!lf_exitRequested()) {
-          l_toSIOCPtr->receive();
+          l_toSIOCPtr->receive(*l_fromSIOCPtr);
         }
         break;
 
@@ -458,7 +458,7 @@ namespace nwk {
 
       case FD_READ:    // Winsock ready for read
         if (!lf_exitRequested()) {
-          l_toPSXPtr->receive();
+          l_toPSXPtr->receive(*l_fromPSXPtr);
         }
         break;
 

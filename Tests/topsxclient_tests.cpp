@@ -7,7 +7,7 @@ namespace nwk {
       void SetUp() override {
         g_CfgMONITOR_PSX_OUT.value_ = false;
         sender_ = std::make_unique<ToPSXClient>();
-        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_, {}));
+        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_));
       }
 
       void TearDown() override {

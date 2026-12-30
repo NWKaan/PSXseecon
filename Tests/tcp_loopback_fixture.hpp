@@ -26,7 +26,7 @@ namespace nwk::test {
       }
     }
 
-    void connect(ToTCPIPClient& client, const std::shared_ptr<FromTCPIPClient>& receiver) {
+    void connect(ToTCPIPClient& client) {
       WSADATA winsock{};
       ASSERT_EQ(WSAStartup(gkSocketVersion22, &winsock), 0);
       winsockStarted_ = true;
@@ -47,7 +47,7 @@ namespace nwk::test {
 
       int addressSize = sizeof(address);
       ASSERT_EQ(getsockname(listener_, reinterpret_cast<sockaddr*>(&address), &addressSize), 0) << WSAGetLastError();
-      client.connectToServer(window_, "127.0.0.1", ntohs(address.sin_port), MSG_IOCP_WINSOCK, receiver);
+      client.connectToServer(window_, "127.0.0.1", ntohs(address.sin_port), MSG_IOCP_WINSOCK);
 
       fd_set readable{};
       FD_SET(listener_, &readable);

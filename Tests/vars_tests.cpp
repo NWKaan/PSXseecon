@@ -27,7 +27,7 @@ namespace nwk {
     protected:
       void SetUp() override {
         g_str.fill({});
-        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_, {}));
+        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_));
       }
 
       void TearDown() override {
@@ -257,8 +257,8 @@ namespace nwk {
       test::TcpLoopbackConnection siocConnection;
       auto toPsx = std::make_unique<ToPSXClient>();
       auto toSioc = std::make_unique<ToSiocClient>();
-      ASSERT_NO_FATAL_FAILURE(psxConnection.connect(*toPsx, {}));
-      ASSERT_NO_FATAL_FAILURE(siocConnection.connect(*toSioc, {}));
+      ASSERT_NO_FATAL_FAILURE(psxConnection.connect(*toPsx));
+      ASSERT_NO_FATAL_FAILURE(siocConnection.connect(*toSioc));
 
       // Pass the updates captured at each outbound buffer to its real protocol sender.
       for (const auto& [code, value] : takePsxOutput()) {

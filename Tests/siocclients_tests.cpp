@@ -119,7 +119,7 @@ namespace nwk {
         sender_ = std::make_shared<ToSiocClient>();
         fromSioc_ = std::make_shared<FromSiocClient>(sender_);
         fromSioc_->initInicio({ Qcode::Qh78 });
-        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_, fromSioc_));
+        ASSERT_NO_FATAL_FAILURE(connection_.connect(*sender_));
       }
 
       void TearDown() override {

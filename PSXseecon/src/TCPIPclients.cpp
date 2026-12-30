@@ -94,8 +94,7 @@ namespace nwk {
 	}
 
 
-	auto ToTCPIPClient::connectToServer(HWND mainwindow, std::string const& hostaddress, const uint16_t port, const unsigned int windows_msg, const std::shared_ptr<FromTCPIPClient> fromTCPIPClientPtr) -> void {
-		FromTCPIPClientPtr_ = fromTCPIPClientPtr;
+	auto ToTCPIPClient::connectToServer(HWND mainwindow, std::string const& hostaddress, const uint16_t port, const unsigned int windows_msg) -> void {
 		// test what happened in the constructor first:
 		if (0 != WSAStart_error_num_) {
 			throw std::runtime_error(__func__ + " "s + clientName_ + std::format(" WSA startup error: {}", WSAStart_error_num_));
@@ -202,7 +201,7 @@ namespace nwk {
 		sending_ = false;
 	}
 
-	auto ToTCPIPClient::receive() -> void {
+	auto ToTCPIPClient::receive(FromTCPIPClient& decoder) -> void {
 		const auto newbytes = recv(socket_, recv_buffer_, static_cast<int>(sizeof(recv_buffer_)), 0);
 		if (newbytes == SOCKET_ERROR) {
 			const auto error = WSAGetLastError();
@@ -222,7 +221,7 @@ namespace nwk {
 		for (auto end = received.find('\n'); end != std::string_view::npos; end = received.find('\n', consumed)) {
 			const auto message = received.substr(consumed, end + 1 - consumed);
 			consumed = end + 1;  // A decoder exception also consumes the delivered line.
-			FromTCPIPClientPtr_->decodeMessage(message);
+			decoder.decodeMessage(message);
 		}
 	}
 
