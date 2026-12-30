@@ -157,6 +157,9 @@ namespace nwk {
 					pendingVar.reset();
 				}
 			}
+			if (pendingVar) {
+				throw std::invalid_argument(std::format("missing SIOC value for variable {}", gf_qcodeIndex(*pendingVar)));
+			}
 		} catch (const FinReceivedException&) {
 			throw;  // re-throw,  main will handle this
 		} catch (const std::exception& e) {
