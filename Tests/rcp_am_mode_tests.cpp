@@ -1,6 +1,10 @@
-#include "stdafx.hpp"
+#include "qcode.hpp"
 #include "qs_fields.hpp"
 #include "rcp_display.hpp"
+
+#include <stdexcept>
+#include <string>
+#include <string_view>
 
 #include <gtest/gtest.h>
 

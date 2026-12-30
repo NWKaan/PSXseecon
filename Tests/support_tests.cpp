@@ -1,16 +1,29 @@
-#include <stdafx.hpp>
 #include "configuration.hpp"
 #include "exceptions.hpp"
 #include "main.hpp"
 #include "support.hpp"
 
+#include <windows.h>
+
+#include <array>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <ctime>
+#include <filesystem>
 #include <format>
 #include <forward_list>
+#include <fstream>
 #include <iterator>
 #include <limits>
 #include <list>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 #include <gsl/util>
 #include <gtest/gtest.h>

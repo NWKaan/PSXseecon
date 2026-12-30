@@ -1,10 +1,20 @@
-#include <stdafx.hpp>
+#include "targetver.hpp"
 #include "txtfileio.hpp"
 
+#include <windows.h>
+
 #include <chrono>
+#include <filesystem>
+#include <format>
 #include <forward_list>
+#include <fstream>
 #include <iterator>
 #include <list>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 

@@ -1,9 +1,18 @@
-#include "stdafx.hpp"
+#include "exceptions.hpp"
+#include "qcode.hpp"
+#include "ssifilereader.hpp"
+#include "targetver.hpp"
 
+#include <windows.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <fstream>
+#include <system_error>
 
 #include <gtest/gtest.h>
-#include <windows.h>
 
 namespace nwk {
   namespace {

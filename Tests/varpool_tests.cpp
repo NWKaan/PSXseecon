@@ -1,5 +1,5 @@
-#include <stdafx.hpp>
 #include "exceptions.hpp"
+#include "qcode.hpp"
 #include "readcfg.hpp"
 #include "varpool.hpp"
 #include "vars.hpp"

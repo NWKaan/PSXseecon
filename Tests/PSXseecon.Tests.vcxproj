@@ -169,7 +169,6 @@
     </ClCompile>
     <ClInclude Include="config_test_fixture.hpp" />
     <ClInclude Include="display_test_fixture.hpp" />
-    <ClInclude Include="stdafx.hpp" />
     <ClInclude Include="tcp_loopback_fixture.hpp" />
     <None Include="check_mcp_hdg_live.py" />
     <None Include="packages.config" />
