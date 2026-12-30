@@ -10,6 +10,14 @@ PSXseecon connects Aerowinx Precision Simulator 10 (PSX) to OpenCockpits SIOC. I
 
 Extract the ZIP to a folder and run `Start PSXseecon.exe`. The launcher starts PSXseecon directly if the installed Microsoft Visual C++ x64 Runtime meets the build's minimum version. Otherwise, it offers to download and install the official Microsoft package. Windows may ask for administrator permission to install the runtime.
 
+## Regression tests
+
+The GoogleTest regression suite is part of the `PSXseecon.Tests` project in `PSXseecon.sln`. Restore the solution's NuGet packages and build the test project in **Development | x64**. From a PowerShell prompt at the repository root, run the executable on its own for the full suite or use `--gtest_filter` to select one test. See the [test project README](Tests/README.md) for prerequisites.
+
+```powershell
+.\x64\Development\PSXseecon.Tests.exe --gtest_filter=CduIndicatorLightsTest.MapsEachOfTheFiveContactsToItsOwnSiocBit
+```
+
 ## Configuration
 
 You can configure PSXseecon further with a `PSXseecon.cfg` file. See the [manual](PSXseecon/docs/PSXseecon_Manual.pdf) for the available settings and instructions. The local configuration file is excluded from Git.
