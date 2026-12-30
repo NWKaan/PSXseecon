@@ -15,7 +15,7 @@ namespace nwk {
 
 	auto gf_saveUpto2GenerationsOf(std::filesystem::path file) -> void;
 
-	[[nodiscard]] auto gf_isWin10OrLater() noexcept -> bool;
+//	[[nodiscard]] auto gf_isWin10OrLater() noexcept -> bool;
 
 	auto gf_openLog() -> void;
 	auto gf_logUnexpectedAndUnhandledException(std::string const& s) noexcept -> void;
