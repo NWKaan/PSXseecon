@@ -22,7 +22,6 @@
 // info for resource building, can therefor not be replaced by const strings ...
 
 #define VER_ORIGFILENAME_STR "PSXseecon.exe"
-#define VER_PRODUCTNAME_STR "PSXseecon"
 #define VER_PRODUCTNAME_STR64 "PSXseecon 64bit"
 #define VER_DESCRIPTION_STR "PSX <=> SIOC bridge"
 #define VER_COPYRIGHT_STR "(c) 2007-2027 Nico Kaan"

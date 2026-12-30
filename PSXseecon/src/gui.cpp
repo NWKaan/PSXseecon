@@ -31,30 +31,19 @@ namespace nwk {
 		x3{ kWindowMiddle + x1 },
 		x2{ (x1 + x3) / 2 },
 		x4{ x3 + (x2 - x1) },
-		x5{ x4 + (x2 - x1) / 2 },
-		x12{ (x1 + x2) / 2 },
-		x23{ (x2 + x3) / 2 },
-		x34{ (x3 + x4) / 2 },
-		x45{ x4 + (x34 - x23) / 2 },
 		r_header_{ 0, 0, kWindowWidth, kRowHeight },
 		r_config_{ 0, r_header_.bottom, kWindowWidth, r_header_.bottom + kConfigRows * kRowHeight },
 		r_data_{ 0, r_config_.bottom, kWindowWidth, r_config_.bottom + kDataRows * kRowHeight },
 		r_msgs_{ 0, r_data_.bottom, kWindowWidth, r_data_.bottom + kRowHeight },
 		r_middle_border_left_block_({ kWindowMiddle - kRowHeight, r_config_.top + 1 , kWindowMiddle, r_data_.bottom + 1 }),
 		r_middle_border_right_block_({ kWindowMiddle, r_config_.top + 1 , kWindowMiddle + kRowHeight, r_data_.bottom + 1 }),
-		kWhiteBrush_{ CreateSolidBrush(kColWhite) },
 		kRedBrush_{ CreateSolidBrush(kColRed) },
 		kBlueBrush_{ CreateSolidBrush(kColBlue) },
 		kBlackBrush_{ CreateSolidBrush(kColBlack) },
-		kGrayBrush_{ CreateSolidBrush(kColGray) },
 		kGreenBrush_{ CreateSolidBrush(kColGreen) },
-		kYellowBrush_{ CreateSolidBrush(kColYellow) },
 		kWhitePen_{ CreatePen(PS_SOLID, 1, kColWhite) },
-		kBlackPen_{ CreatePen(PS_SOLID, 1, kColBlack) },
-		kGrayPen_{ CreatePen(PS_SOLID, 1, kColGray) },
 		p_config_({ POINT{0, r_config_.top}, POINT{kWindowWidth, r_config_.top} }),
 		p_data_up_({ POINT{0, r_data_.top + 1}, POINT{kWindowWidth, r_data_.top + 1} }),
-		p_msgs_({ POINT{0, r_msgs_.top + 1}, POINT{kWindowWidth, r_msgs_.top + 1} }),
 		r_cdu_({ 0, 0, 0, 0 }),
 		cdu_green_{ RGB(50, 205, 50) } {
 		initialised_.store(true, std::memory_order_relaxed);
@@ -69,16 +58,11 @@ namespace nwk {
 		if (hFontLarge_) {
 			DeleteObject(hFontLarge_);
 		}
-		DeleteObject(kWhiteBrush_);
 		DeleteObject(kRedBrush_);
 		DeleteObject(kBlueBrush_);
 		DeleteObject(kBlackBrush_);
-		DeleteObject(kGrayBrush_);
 		DeleteObject(kGreenBrush_);
-		DeleteObject(kYellowBrush_);
 		DeleteObject(kWhitePen_);
-		DeleteObject(kBlackPen_);
-		DeleteObject(kGrayPen_);
 	}
 
 	auto Gui::initInstance(HINSTANCE hInstance, WCHAR const* szTitle) -> bool {
@@ -237,7 +221,6 @@ namespace nwk {
 	auto Gui::error(std::string_view message) -> void {
 		const std::lock_guard mut(l_msgs_mutex_);
 		info_message_.clear();
-		secondOfLastMessage_ = 0;
 		error_message_ = message;
 		g_log.line("Error "s + error_message_);
 		paintErrorMessageLine();
@@ -249,7 +232,6 @@ namespace nwk {
 		if (error_message_.empty()) {
 			error_message_.clear();
 			info_message_ = message;
-			secondOfLastMessage_ = message.empty() ? 0 : (seconds_ > 0 ? seconds_ : 1);
 			if (!message.empty()) {
 				g_log.line(info_message_);
 			}
