@@ -30,8 +30,8 @@ namespace nwk {
     const auto l_toSIOCPtr{ std::make_unique<ToSiocClient>() };
     const auto l_toPSXPtr{ std::make_unique<ToPSXClient>() };
     const auto l_varpoolPtr{ std::make_unique<VarPool>() };
-    const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>(*l_toSIOCPtr) };
-    const auto l_fromPSXPtr{ std::make_shared<FromPSXClient>() };
+    const auto l_fromSIOCPtr{ std::make_unique<FromSiocClient>(*l_toSIOCPtr) };
+    const auto l_fromPSXPtr{ std::make_unique<FromPSXClient>() };
 
     enum class ExitReason {
       None, UserClose, SiocClose, PsxClose, PsxExit, SiocFin, SystemError, SiocListComplete
