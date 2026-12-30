@@ -14,19 +14,15 @@ namespace nwk {
 		if (i >= 0) {
 			return gf_ui2BCD3b(static_cast<uint32_t>(i));
 		}
-		const auto ii{ static_cast<uint32_t>(-i) };
-		const auto d0{ ii % 10U };
-		auto d1{ (ii % 100U) / 10U };
-		auto d2{ (ii % 1'000U) / 100U };
-		if (0 != d2) {
+		if (i < -99) {  // A minus sign leaves room for two digits.
 			throw std::runtime_error(std::format("gf_i2BCD3bn: negative var to big: {}", i));
 		}
-		if (0 == d1) {  // shift minus to middle digit
-			d1 = gkBcdMinusDigit;
-			d2 = gkBcdBlankDigit;
-		} else {
-			d2 = gkBcdMinusDigit;
+		const auto magnitude{ static_cast<uint32_t>(-i) };
+		const auto units{ magnitude % 10U };
+		const auto tens{ magnitude / 10U };
+		if (tens == 0) {
+			return units + gkBcdMinusDigit * 0x10U + gkBcdBlankDigit * 0x100U;
 		}
-		return d0 + (d1 * 0x10) + (d2 * 0x100);
+		return units + tens * 0x10U + gkBcdMinusDigit * 0x100U;
 	}
 }
