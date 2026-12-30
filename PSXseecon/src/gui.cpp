@@ -49,10 +49,6 @@ namespace nwk {
 		p_data_up_({ POINT{0, r_data_.top + 1}, POINT{kWindowWidth, r_data_.top + 1} }),
 		p_msgs_({ POINT{0, r_msgs_.top + 1}, POINT{kWindowWidth, r_msgs_.top + 1} }),
 		r_cdu_({ 0, 0, 0, 0 }),
-		cdu_screen_line_(),
-		previous_cdu_screen_line_(),
-		cdu_screen_color_(),
-		previous_cdu_screen_color_(),
 		cdu_green_{ RGB(50, 205, 50) } {
 		initialised_.store(true, std::memory_order_relaxed);
 	}

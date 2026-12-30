@@ -7,7 +7,7 @@
 // www.lekseecon.nl
 //
 
-#include "cdu_lines.hpp"
+#include "cdu_screen.hpp"
 
 namespace nwk {
 
@@ -80,11 +80,8 @@ namespace nwk {
 		};
 
 	private:
-		static constexpr uint32_t kCDULines{ 14U };
-		static constexpr uint32_t kBlankScreen{ 98U };
-		static constexpr uint32_t kWriteScreen{ 99U };
-		// Construct the string before allocating GDI handles.
-		const std::string kBlankCduLine = cdu::blankScreenLine();
+		// Construct the screen strings before allocating GDI handles.
+		cdu::Screen cduScreen_;
 
 		static constexpr int32_t kIndent{ 20 };
 		static constexpr int32_t x1i = x1 + kIndent;
@@ -178,7 +175,7 @@ namespace nwk {
 		auto writePSX() -> void;
 		auto selectFont(const bool big) noexcept -> void;  // true = big, false = small
 		auto myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void;
-		auto writeCduLine(CduDrawState& state, const uint32_t i) -> void;
+		auto writeCduLine(CduDrawState& state, const uint32_t i, const cdu::ScreenLine& line) -> void;
 		auto writeCduScreen(CduDrawState& state) -> void;
 		auto upgrade() -> bool;
 		auto upgrade2() -> void;
@@ -195,18 +192,8 @@ namespace nwk {
 		int32_t fonttype_{ -1 };  // -1 = default, 0 = small, 1 = big
 		std::mutex mutex_;
 		std::mutex mutex2_;
-		struct CduLine {
-			uint32_t num;
-			std::string text;
-			std::string color;  // in NG FMC: if empty white, if not NG FMC: default green
-		};
-		auto fill(CduLine& cduline) -> void;
-		std::vector<CduLine> updates_;
-		std::vector<CduLine> updating_;
-		std::array<std::string, kCDULines> cdu_screen_line_;
-		std::array<std::string, kCDULines> previous_cdu_screen_line_;
-		std::array<std::string, kCDULines> cdu_screen_color_;
-		std::array<std::string, kCDULines> previous_cdu_screen_color_;
+		std::vector<cdu::LineUpdate> updates_;
+		std::vector<cdu::LineUpdate> updating_;
 		COLORREF cdu_green_;
 		COLORREF lcd_cdu_amber_{ RGB(255, 0, 255) };
 		COLORREF lcd_cdu_blue_{ RGB(0, 0, 255) };
@@ -218,7 +205,6 @@ namespace nwk {
 		bool PSX_status_ = false;
 		std::string Sim_version_;
 		std::string PSX_version_;
-		bool blanked_ = true;
 		std::array<bool, 3> cduBlank_{};
 	};
 

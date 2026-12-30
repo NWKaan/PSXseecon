@@ -140,6 +140,9 @@
     <ClInclude Include="include/cdu_lines.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="include/cdu_screen.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="include/main.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>

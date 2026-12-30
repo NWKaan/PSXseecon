@@ -115,7 +115,7 @@ namespace nwk {
 				r_cdu_ = { 0, 0, static_cast<LONG>(*g_CfgPSXseeconAsCduWindowWidth), static_cast<LONG>(*g_CfgPSXseeconAsCduWindowHeight) };
 				SetWindowPos(main_window_, nullptr, *l_cduX, *l_cduY, *g_CfgPSXseeconAsCduWindowWidth, *g_CfgPSXseeconAsCduWindowHeight, SWP_SHOWWINDOW);
 				FillRect(hdc_, &r_cdu_, kBlackBrush_);
-				CDULineDistance_ = *g_CfgCduScreenHeight / static_cast<int32_t>(kCDULines);
+				CDULineDistance_ = *g_CfgCduScreenHeight / static_cast<int32_t>(cdu::kScreenRows);
 				cdu_green_ = RGB(*g_CfgCduColorR, *g_CfgCduColorG, *g_CfgCduColorB);
 				// Note FW_BOLD has no effect on Aerowinx fonts...ANTIALIASED_QUALITY has...
 				hFontSmall_ = CreateFont(-*g_CfgFontSize, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, ANTIALIASED_QUALITY, 0, TEXT("AEROWINX MCDU SMALL"));
@@ -126,14 +126,7 @@ namespace nwk {
 				if (!hFontLarge_) {
 					g_log.line("? hFontLarge_  == NULL"s);
 				}
-				for (auto& line : cdu_screen_line_) {
-					line = kBlankCduLine;
-				}
-				if (*g_CfgLCDCdu) {
-					for (auto& line : cdu_screen_color_) {
-						line.clear();
-					}
-				}
+				cduScreen_.resetDisplay(*g_CfgLCDCdu);
 				if (!*g_CfgCduBorder) {
 					SetWindowLongPtr(main_window_, GWL_STYLE, GetWindowLongPtr(main_window_, GWL_STYLE) & ~(WS_BORDER | WS_DLGFRAME | WS_THICKFRAME));
 				}
@@ -168,73 +161,55 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::fill(CduLine& cduline) -> void {
-		if (cduline.num < kCDULines) {   // old green cdu line or NG text version
-			auto& text = cdu_screen_line_.at(cduline.num);
-			text = std::move(cduline.text);
-			if (*g_CfgLCDCdu) {
-				previous_cdu_screen_line_.at(cduline.num) = text;
-				cdu_screen_color_.at(cduline.num) = previous_cdu_screen_color_.at(cduline.num);
-			}
-		} else {  // must be NG color version
-			const auto i{ cduline.num - kCDULines };
-			auto& color = cdu_screen_color_.at(i);
-			color = std::move(cduline.color);
-			previous_cdu_screen_color_.at(i) = color;
-			cdu_screen_line_.at(i) = previous_cdu_screen_line_.at(i);
-		}
-	}
-
-	// the next two functions work on updating_ protected by mutex2
+	// The next two functions work on updating_, protected by mutex2_.
 
 	auto Gui::updateScreen(CduDrawState& state) -> void {
 		const std::lock_guard mut(mutex2_);
-		if (updating_.empty()) {  // caused by windows paint message window due to resizing/repositioning, and some more ...?
-			if (blanked_) {
+		if (updating_.empty()) {  // A repaint with no updates, such as after moving the window.
+			if (cduScreen_.blanked()) {
 #ifdef TRACE_CDU
 				g_log.line("Paint blank screen");
 #endif
-				FillRect(hdc_, &r_cdu_, kBlackBrush_);  // repeat
+				FillRect(hdc_, &r_cdu_, kBlackBrush_);
 			} else {
 #ifdef TRACE_CDU
 				g_log.line("Paint WriteCduScreen");
 #endif
 				writeCduScreen(state);
 			}
-		} else {
-			for (auto& cduline : updating_) {
-				if (kBlankScreen == cduline.num) {
-					g_log.line("BLANK screen");
-					blanked_ = true;
-					FillRect(hdc_, &r_cdu_, kBlackBrush_);
-				} else if (kWriteScreen == cduline.num) {
-#ifdef TRACE_CDU
-					g_log.line("WriteCduScreen");
-#endif
-					blanked_ = false;
-					writeCduScreen(state);
-				} else if (blanked_) {
-					// fill while blanked
-					fill(cduline);
-				} else {
-					const auto i{ (*g_CfgLCDCdu && cduline.num >= kCDULines) ? cduline.num - kCDULines : cduline.num };
-					cdu_screen_line_.at(i) = kBlankCduLine;  // clean the line first
-					if (*g_CfgLCDCdu) {
-						cdu_screen_color_.at(i).clear();
-					}
-					writeCduLine(state, i);
-					fill(cduline);
-#ifdef TRACE_CDU
-					const bool isTextUpdate = cduline.num < kCDULines;
-					const auto& text = isTextUpdate ? cdu_screen_line_.at(i) : cduline.text;
-					const auto& color = isTextUpdate ? cduline.color : cdu_screen_color_.at(i);
-					g_log.line(std::format("WriteCduLINE {}={}, colors:{}", cduline.num, text, color));
-#endif
-					writeCduLine(state, i);
-				}
-			}
-			updating_.clear();
+			return;
 		}
+
+		for (auto& update : updating_) {
+			const auto change = cduScreen_.apply(std::move(update), *g_CfgLCDCdu);
+			switch (change.redraw) {
+			case cdu::Redraw::none:
+				break;
+			case cdu::Redraw::blank:
+				g_log.line("BLANK screen");
+				FillRect(hdc_, &r_cdu_, kBlackBrush_);
+				break;
+			case cdu::Redraw::full:
+#ifdef TRACE_CDU
+				g_log.line("WriteCduScreen");
+#endif
+				writeCduScreen(state);
+				break;
+			case cdu::Redraw::line: {
+				const auto& line = cduScreen_.line(change.row);
+				writeCduLine(state, change.row, cduScreen_.blankLine());
+#ifdef TRACE_CDU
+				const bool isTextUpdate = update.num < cdu::kScreenRows;
+				const auto& text = isTextUpdate ? line.text : update.text;
+				const auto& color = isTextUpdate ? update.color : line.color;
+				g_log.line(std::format("WriteCduLINE {}={}, colors:{}", update.num, text, color));
+#endif
+				writeCduLine(state, change.row, line);
+				break;
+			}
+			}
+		}
+		updating_.clear();
 	}
 
 	auto Gui::upgrade2() -> void {
@@ -253,32 +228,32 @@ namespace nwk {
 			const auto screen = *g_CfgCduLScreen ? LCR::left : (*g_CfgCduCScreen ? LCR::center : LCR::right);
 			const bool blank = cduBlank_[static_cast<size_t>(screen)];
 			updates_.clear();
-			updates_.emplace_back(CduLine{ .num = kBlankScreen, .text{""}, .color{""} });
-			for (auto i{ 0U }; i < kCDULines; ++i) {
-				updates_.emplace_back(CduLine{ .num = i, .text{cdu::composeScreenLine(g_str[
+			updates_.emplace_back(cdu::LineUpdate{ .num = cdu::kBlankScreen, .text{""}, .color{""} });
+			for (auto i{ 0U }; i < cdu::kScreenRows; ++i) {
+				updates_.emplace_back(cdu::LineUpdate{ .num = i, .text{cdu::composeScreenLine(g_str[
 				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs62 : (*g_CfgCduCScreen ? Qcode::Qs76 : Qcode::Qs90))) + static_cast<size_t>(i)], i)},
 				  .color{*g_CfgLCDCdu ? "" :
 				  cdu::composeColorLine(g_str[
 				  static_cast<size_t>(static_cast<uint32_t>(*g_CfgCduLScreen ? Qcode::Qs500 : (*g_CfgCduCScreen ? Qcode::Qs514 : Qcode::Qs528))) + static_cast<size_t>(i)])} });
 			}
-			updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{""}, .color{""} });
+			updates_.emplace_back(cdu::LineUpdate{ .num = blank ? cdu::kBlankScreen : cdu::kWriteScreen, .text{""}, .color{""} });
 		}
 	}
 
 	auto Gui::setCduBlankWrite(LCR screen, bool blank) -> void {
 		const std::lock_guard mut(mutex_);
 		cduBlank_[static_cast<size_t>(screen)] = blank;
-		updates_.emplace_back(CduLine{ .num = blank ? kBlankScreen : kWriteScreen, .text{""}, .color{""} });
+		updates_.emplace_back(cdu::LineUpdate{ .num = blank ? cdu::kBlankScreen : cdu::kWriteScreen, .text{""}, .color{""} });
 	}
 
 	auto Gui::setCduTextLine(const uint32_t linenumber, std::string s) -> void {
-		CduLine update{ .num = linenumber, .text{cdu::composeScreenLine(std::move(s), linenumber)}, .color{} };
+		cdu::LineUpdate update{ .num = linenumber, .text{cdu::composeScreenLine(std::move(s), linenumber)}, .color{} };
 		const std::lock_guard mut(mutex_);
 		updates_.push_back(std::move(update));
 	}
 
 	auto Gui::setCduColorLine(const uint32_t linenumber, std::string s) -> void {
-		CduLine update{ .num = linenumber + kCDULines, .text{}, .color{cdu::composeColorLine(std::move(s))} };
+		cdu::LineUpdate update{ .num = linenumber + cdu::kScreenRows, .text{}, .color{cdu::composeColorLine(std::move(s))} };
 		const std::lock_guard mut(mutex_);
 		updates_.push_back(std::move(update));
 	}
@@ -305,16 +280,14 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::writeCduLine(CduDrawState& state, const uint32_t i) -> void {
+	auto Gui::writeCduLine(CduDrawState& state, const uint32_t i, const cdu::ScreenLine& line) -> void {
 		static const auto kCharWidth{ *g_CfgCduScreenWidth / static_cast<int32_t>(cdu::kScreenColumns) };
-		const auto& l{ cdu_screen_line_.at(i) };
-		const auto& lc{ cdu_screen_color_.at(i) };
 		const auto verticalpos{ (static_cast<int32_t>(i) * CDULineDistance_) + *g_CfgCduScreenY };
 		auto x{ *g_CfgCduScreenX };
 		for (auto ii{ 0U }; ii < cdu::kScreenColumns; ++ii) {
-			const char c{ l.at(ii) };
-			const char cc{ lc.empty() ? 'w' : lc.at(ii) };
-			const auto font{ ('+' == l.at(static_cast<size_t>(ii) + static_cast<size_t>(cdu::kScreenColumns))) };
+			const char c{ line.text.at(ii) };
+			const char cc{ line.color.empty() ? 'w' : line.color.at(ii) };
+			const auto font{ ('+' == line.text.at(ii + cdu::kScreenColumns)) };
 			selectFont(font);
 			myTextOutCh(state, x, verticalpos + (!font ? *g_CfgSmallFontYOffset : 0), c, cc);
 			x += kCharWidth;
@@ -322,11 +295,12 @@ namespace nwk {
 	}
 
 	auto Gui::writeCduScreen(CduDrawState& state) -> void {
-		for (auto i{ 0U }; i < kCDULines; i++) {
+		for (auto i{ 0U }; i < cdu::kScreenRows; i++) {
+			const auto& line = cduScreen_.line(i);
 #ifdef TRACE_CDU
-			g_log.line("WriteCduScreen line " + std::format("{}", i) + cdu_screen_line_.at(i) + ", colors: "s + cdu_screen_color_.at(i));
+			g_log.line("WriteCduScreen line " + std::format("{}", i) + line.text + ", colors: "s + line.color);
 #endif
-			writeCduLine(state, i);
+			writeCduLine(state, i, line);
 		}
 	}
 }
