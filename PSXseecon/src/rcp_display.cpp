@@ -50,6 +50,15 @@ namespace nwk::rcp {
     return status | vhfAndHfLeft | hfRightAndOtl | (am ? kAmLampMask : 0);
   }
 
+  auto displaySourcesForWindow(const Qcode window) -> const DisplaySources& {
+    for (const auto& sources : kDisplaySources) {
+      if (window == sources.active || window == sources.standby) {
+        return sources;
+      }
+    }
+    throw std::invalid_argument{ "Not an RCP frequency display Qcode" };
+  }
+
   auto decodeFrequency(std::string_view field) -> std::int32_t {
     constexpr std::size_t kVhfDecimalPointPosition{ 3 };
     constexpr std::size_t kHfDecimalPointPosition{ 2 };

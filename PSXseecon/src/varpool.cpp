@@ -423,8 +423,8 @@ namespace nwk {
 			storeVarPtr(std::make_shared<ExpQscodeInfo>(q, name, exp_qcode, ExpQscodeInfo::Type::QcodeValue));
 		}
 
-		auto is_RcpDispl(const Qcode q, std::string const& name, const Qcode exp_qcode, const Qcode indicatorlightvar, const Qcode volt) -> void {
-			storeVarPtr(std::make_shared<RcpDispl>(q, name, exp_qcode, indicatorlightvar, volt));
+		auto is_RcpDispl(const Qcode q, std::string const& name) -> void {
+			storeVarPtr(std::make_shared<RcpDispl>(q, name));
 		}
 
     auto is_SquawkDispl(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
@@ -1862,12 +1862,12 @@ namespace nwk {
     is_ExpQcodeInfo(Qcode::CompWndSpd, "CompWndSpd"s, Qcode::Qs483);
     is_ExpQcodeInfo(Qcode::MagVar, "MagVar"s, Qcode::Qs483);
 
-		is_RcpDispl(Qcode::RcpLa, "RcpLa"s, Qcode::Qs458, Qcode::Qi92, Qcode::gR7737d);
-		is_RcpDispl(Qcode::RcpLs, "RcpLs"s, Qcode::Qs458, Qcode::Qi92, Qcode::gR7737d);
-		is_RcpDispl(Qcode::RcpCa, "RcpCa"s, Qcode::Qs459, Qcode::Qi93, Qcode::gDivAislePnlT144);
-		is_RcpDispl(Qcode::RcpCs, "RcpCs"s, Qcode::Qs459, Qcode::Qi93, Qcode::gDivAislePnlT144);
-		is_RcpDispl(Qcode::RcpRa, "RcpRa"s, Qcode::Qs460, Qcode::Qi94, Qcode::gDivAislePnlT144);
-		is_RcpDispl(Qcode::RcpRs, "RcpRs"s, Qcode::Qs460, Qcode::Qi94, Qcode::gDivAislePnlT144);
+		is_RcpDispl(Qcode::RcpLa, "RcpLa"s);
+		is_RcpDispl(Qcode::RcpLs, "RcpLs"s);
+		is_RcpDispl(Qcode::RcpCa, "RcpCa"s);
+		is_RcpDispl(Qcode::RcpCs, "RcpCs"s);
+		is_RcpDispl(Qcode::RcpRa, "RcpRa"s);
+		is_RcpDispl(Qcode::RcpRs, "RcpRs"s);
 
 
 	}

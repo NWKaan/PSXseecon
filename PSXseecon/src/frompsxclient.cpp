@@ -329,9 +329,7 @@ namespace {
                                          receiverSelectionNeeded_[gf_qcodeNumber(q, Qcode::Qi106)];
     const bool neededCallSource = q >= Qcode::Qi98 && q <= Qcode::Qi104 &&
                                   callSourceNeeded_[gf_qcodeNumber(q, Qcode::Qi98)];
-    const auto firstRcpStatus = rcp::kDisplaySources.front().status;
-    const bool neededForRcpDisplay = q >= firstRcpStatus && q <= rcp::kDisplaySources.back().status &&
-                                     rcpDisplayRegistered_[gf_qcodeNumber(q, firstRcpStatus)];
+    const bool neededForRcpDisplay = rcp::displayNeedsStatus(q, rcpDisplayRegistered_);
     const bool neededForEtChrono = (q == Qcode::Qi124 && Qs126_) || (q == Qcode::Qi125 && Qs127_);
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || leadingQiControl(q) ||
                              neededReceiverSelection || neededCallSource || neededForRcpDisplay || neededForEtChrono ||

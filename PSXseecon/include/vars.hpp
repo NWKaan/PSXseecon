@@ -803,15 +803,11 @@ namespace nwk {
 
 	class RcpDispl final : public ExpQscodeInfoVar {
 	public:
-		RcpDispl(const Qcode q, std::string const& name, const Qcode expqcode, const Qcode indicatorlightvar, const Qcode volt);
+		RcpDispl(Qcode q, std::string const& name);
 		~RcpDispl() = default;
 
 		auto check() -> void override;
 		auto getType() const -> std::string override;
-
-	private:
-		const Qcode indicatorlightvar_;
-		const Qcode volt_;
 	};
 
   class SquawkDispl final : public ExpQscodeInfoVar {

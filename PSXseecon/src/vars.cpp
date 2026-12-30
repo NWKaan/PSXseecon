@@ -2084,17 +2084,13 @@ namespace nwk {
 
 
 
-	RcpDispl::RcpDispl(const Qcode q, std::string const& name, const Qcode expqcode, const Qcode indicatorlightvar, const Qcode volt)
+	RcpDispl::RcpDispl(const Qcode q, std::string const& name)
 		:
-		ExpQscodeInfoVar(q, name, expqcode),
-		indicatorlightvar_{ indicatorlightvar },
-		volt_{ volt } {
+		ExpQscodeInfoVar(q, name, rcp::displaySourcesForWindow(q).frequencies) {
 	}
 
 	auto RcpDispl::check() -> void {
-		const auto status = psxValue(indicatorlightvar_);
-		const auto frequencyKhz = static_cast<uint32_t>(psxValueForOwnCode());
-		checkAct(rcp::formatFrequency(frequencyKhz, status, psxValue(volt_) != 0));
+		checkAct(rcp::formatDisplay(qcode_, psxValue));
 	}
 
 	auto RcpDispl::getType() const -> std::string {
