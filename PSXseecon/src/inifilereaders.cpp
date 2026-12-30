@@ -273,13 +273,10 @@ namespace nwk {
     }
 
     [[nodiscard]] auto lf_get(IniFileReaders& ir, std::filesystem::path const& file) {
-      SiocParametersPtr p{ nullptr };
       if (ir.openFile(file)) {
-        auto const& par{ ir.readParameters() };
-        p = std::make_shared<SiocParameters>();
-        (*p) = par;
+        return std::make_unique<SiocParameters>(ir.readParameters());
       }
-      return p;
+      return SiocParametersPtr{};
     }
   } // namespace unnamed
 
@@ -292,7 +289,7 @@ namespace nwk {
     PSXseeconCfgFileReader cfg;
     auto cfgptr{ lf_get(cfg, gkProductNameCfgPath) };
     if (cfgptr && lf_fullAndFineCfg(*cfgptr)) {
-      result = cfgptr; // don't look further for sioc.ini, because cfg has priority over sioc.ini
+      result = std::move(cfgptr); // don't look further for sioc.ini, because cfg has priority over sioc.ini
     } else {
       if (!siocFolder) {
         siocFolder = lf_getSIOCFolderQuick();
@@ -310,15 +307,15 @@ namespace nwk {
       }
       if (!cfgptr) {
         lf_complete(*sioptr, kSiociniStr);
-        result = sioptr;
+        result = std::move(sioptr);
       } else if (!sioptr) {
         lf_complete(*cfgptr, gkProductNameCfgPath.string());
-        result = cfgptr;
+        result = std::move(cfgptr);
       } else {
         lf_merge(*cfgptr, *sioptr);
         const std::string mergestring{ "merge of "s + kSiociniStr + " and  "s + gkProductNameCfgPath.string() };
         lf_complete(*cfgptr, mergestring);
-        result = cfgptr;
+        result = std::move(cfgptr);
       }
     }
     return result;

@@ -32,7 +32,7 @@ namespace nwk {
 		StringPar configfile = { {"?"}, "CONFIG_FILE" };
 	};
 
-	using SiocParametersPtr = std::shared_ptr<SiocParameters>;
+	using SiocParametersPtr = std::unique_ptr<SiocParameters>;
 
 	//
 	// gf_determineSiocParameters 
