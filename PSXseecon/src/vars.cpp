@@ -16,7 +16,6 @@
 #include "support.hpp"
 #include "varpool.hpp"
 
-#include <algorithm>
 #include <iterator>
 #include <queue>
 
