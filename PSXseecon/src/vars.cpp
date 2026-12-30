@@ -154,7 +154,7 @@ namespace nwk {
 		Var(q, name) {
 	}
 
-	auto ControlVar::preInitialise() -> void {
+	auto ControlVar::preInitialise(const VarPool&) -> void {
 	}
 
 	auto ControlVar::check() -> void {
@@ -186,8 +186,8 @@ namespace nwk {
 		(*toPSXPtr_).writeToBuffer(QcodeValueData(qcode_, value));
 	}
 
-	auto ControlVar::getControllingCollection(Qcode q) -> std::shared_ptr<CollectionVar> {
-		auto collection = std::static_pointer_cast<CollectionVar>(varptrfie_(q));
+	auto ControlVar::getControllingCollection(const VarPool& pool, Qcode q) -> CollectionVar* {
+		auto* collection = static_cast<CollectionVar*>(pool.getVarPtr(q));
 		if (!collection) {
 			throw UserErrorException(100, "Controlling_object "s + gf_Qcode2Str(q) + " is not present"s);
 		}
@@ -615,7 +615,7 @@ namespace nwk {
 		num_elements_{num_elements}	{
 	}
 
-	auto CollectionVar::preInitialise() -> void {
+	auto CollectionVar::preInitialise(const VarPool&) -> void {
 		for (auto i{ 1U }; i <= num_elements_; ++i) {
 			elements_.push_back(0);
 		}
@@ -1031,8 +1031,8 @@ namespace nwk {
 		element_number_{ element_number }	{
 	}
 
-	auto CollRotSwitchTerminal::preInitialise() -> void {
-		collection_object_ = getControllingCollection(controlling_var_);
+	auto CollRotSwitchTerminal::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 		collection_object_->registerElement(element_number_);
 	}
 
@@ -1082,8 +1082,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollInfiniteRotarySelector::preInitialise() -> void {
-		collection_object_ = getControllingCollection(controlling_var_);
+	auto CollInfiniteRotarySelector::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollInfiniteRotarySelector::act() -> void {
@@ -1112,8 +1112,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollValueControlVar::preInitialise() -> void {
-		collection_object_ = getControllingCollection(controlling_var_);
+	auto CollValueControlVar::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollValueControlVar::act() -> void {
@@ -1134,8 +1134,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollContinuousValueControlVar::preInitialise() -> void {
-		collection_object_ = getControllingCollection(controlling_var_);
+	auto CollContinuousValueControlVar::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 		collection_object_->registerElement(element_number_);
 	}
 
@@ -1156,8 +1156,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollPotentiometer270ControlVar::preInitialise() -> void {
-		collection_object_ = getControllingCollection(controlling_var_);
+	auto CollPotentiometer270ControlVar::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollPotentiometer270ControlVar::act() -> void {
@@ -1183,8 +1183,8 @@ namespace nwk {
 		element_number_{ element_number } {
 	}
 
-	auto CollMomActionSwitch::preInitialise() -> void {
-		collection_object_ = getControllingCollection(controlling_var_);
+	auto CollMomActionSwitch::preInitialise(const VarPool& pool) -> void {
+		collection_object_ = getControllingCollection(pool, controlling_var_);
 	}
 
 	auto CollMomActionSwitch::act() -> void {
@@ -1289,7 +1289,7 @@ namespace nwk {
 		val_ = 373737;   // an unlikely start value  as 'undefined'
 	}
 
-	auto InfoVar::preInitialise() -> void {
+	auto InfoVar::preInitialise(const VarPool&) -> void {
 	}
 
 	auto InfoVar::setValue(const int32_t v) -> void {

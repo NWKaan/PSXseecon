@@ -101,19 +101,19 @@ namespace nwk {
 	}
 #pragma warning(pop)
 
-	auto FromSiocClient::initInicio(QcodeSet const& registeredvars) -> void {
+	auto FromSiocClient::initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void {
 		// Get the pointers to the Vars for which we may receive Value changes
 		for (auto q : registeredvars) {
-			auto ptr{ varptrfie_(q) };
+			auto* ptr = pool.getVarPtr(q);
 			if (!ptr) {  // not necessary but defensive programming
 				throw std::runtime_error(std::string(__func__));
 			}
-			varpool_.at(gf_qcodeIndex(q)) = std::move(ptr);
+			varpool_.at(gf_qcodeIndex(q)) = ptr;
 		};
 	}
 
 	auto FromSiocClient::flushElement(QcodeValueData const& e) -> void {
-		const auto& ptr = varpool_.at(gf_qcodeIndex(e.qcode));
+		auto* ptr = varpool_.at(gf_qcodeIndex(e.qcode));
 		if (!ptr) {  // not necessary but defensive programming
 			throw std::runtime_error(std::string(__func__));
 		}

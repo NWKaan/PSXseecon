@@ -12,7 +12,7 @@ namespace nwk::test {
   private:
     const decltype(g_dbp) savedValues_{ g_dbp };
     VarPool pool_;
-    std::vector<SharedVarPtr> displays_;
+    std::vector<Var*> displays_;
 
   protected:
     void startReceiver(const QcodeSet& configuredDisplays);

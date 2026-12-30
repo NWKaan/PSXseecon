@@ -45,14 +45,14 @@ namespace nwk {
 		auto operator=(FromSiocClient && v) -> FromSiocClient& = delete;
 
 		auto decodeMessage(std::string_view line) -> void override;
-		auto initInicio(QcodeSet const& registeredvars) -> void;
+		// The pool must outlive the client.
+		auto initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void;
 
 	protected:
 		auto flushElement(QcodeValueData const& e) -> void override;        // sends Var-Value to SIOC server
 
 	private:
 		const ToSiocClient* const sender_ = nullptr;
-		static const RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
-		std::array<SharedVarPtr, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> varpool_;
+		std::array<Var*, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> varpool_{};
 	};
 }

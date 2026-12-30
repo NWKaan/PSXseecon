@@ -11,7 +11,7 @@ namespace nwk {
     protected:
       void startUpdates(const QcodeSet& configured) {
         ASSERT_NO_FATAL_FAILURE(startReceiver(configured));
-        fromSioc_.initInicio(pool().getInicio());
+        fromSioc_.initInicio(pool().getInicio(), pool());
       }
 
       void receiveSioc(std::string_view message) {
@@ -278,6 +278,27 @@ namespace nwk {
 
       EXPECT_EQ(psxConnection.readUntilClosed(), "Qh6=1\r\nQi0=4\r\nQh6=0\r\nexit\r\n");
       EXPECT_EQ(siocConnection.readUntilClosed(), "Arn.Resp:2219=-45:2219=23:\r\nArn.Fin:\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, ProcessesCollectionAndInfoUpdatesAfterInitialSync) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::ThrustDiscRight, Qcode::Qi219 }));
+      const auto restoreSync = gsl::finally([previous = ControlVar::syncPhase_] { ControlVar::syncPhase_ = previous; });
+      ControlVar::syncPhase_ = true;
+
+      updateControls({ { Qcode::ThrustDiscRight, 1 } });
+      receive({ "Qi219=-45\r\n" });
+      const std::vector<Output> initialInfo{ { Qcode::Qi219, -45 } };
+      EXPECT_EQ(flushAndCheckDisplays(), initialInfo);
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      ControlVar::syncPhase_ = false;
+      updateControls({ { Qcode::ThrustDiscRight, 1 } });
+      receive({ "Qi219=23\r\n" });
+      const std::vector<Output> liveInfo{ { Qcode::Qi219, 23 } };
+      EXPECT_EQ(flushAndCheckDisplays(), liveInfo);
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qh386=2\r\nexit\r\n");
     }
 
     TEST_F(CollectionVarsTest, RoutesBothMomentaryContactsToEachQhControllerInOrder) {

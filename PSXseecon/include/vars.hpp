@@ -12,6 +12,8 @@
 #include <span>
 
 namespace nwk {
+	class VarPool;
+
 	class Var {
 	public:
 		Var() = delete;
@@ -21,7 +23,7 @@ namespace nwk {
 		auto operator=(const Var& v) -> Var& = delete;   // prevent assignments 
 		auto operator=(Var&& v) -> Var& = delete;  //  ,,
 
-		virtual auto preInitialise() -> void = 0;
+		virtual auto preInitialise(const VarPool& pool) -> void = 0;
 
 		// Is called at the time all the objects have been created.
 		// This gives us an opportunity to set links to other objects
@@ -65,10 +67,6 @@ namespace nwk {
 
 	auto gf_var2Qcode(Qcode q) -> std::string;
 
-	using SharedVarPtr = std::shared_ptr<Var>;
-	using SharedVarPtrVector = std::vector<SharedVarPtr>;
-	using RefToSharedVarPtrFunctionWithQcodePar = std::function<SharedVarPtr(Qcode)>;
-
 	using CDUArray = std::array<uint32_t, 89>;
 
 	auto updateOCCduKeys(const CDUArray& codes) noexcept -> void;
@@ -99,7 +97,7 @@ namespace nwk {
 	public:
 		~ControlVar() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		auto setValue(const int32_t v) -> void override;
 		auto check() -> void override;
 		auto act() -> void override;
@@ -111,8 +109,7 @@ namespace nwk {
 
 	protected:
 		ControlVar(const Qcode q, std::string const& name);
-		static auto getControllingCollection(Qcode q) -> std::shared_ptr<CollectionVar>;
-		static const RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
+		static auto getControllingCollection(const VarPool& pool, Qcode q) -> CollectionVar*;
 		static const std::shared_ptr<Client> toPSXPtr_;
 	};
 
@@ -289,7 +286,7 @@ namespace nwk {
 		CollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements);
 		~CollectionVar() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		virtual auto registerElement(uint32_t) -> void {}
 		virtual auto setElementValue(const uint32_t element_number, const int32_t value) -> void;
 		auto getType() const -> std::string override;
@@ -431,7 +428,7 @@ namespace nwk {
 		CollRotSwitchTerminal(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number, const uint32_t terminal_number);
 		~CollRotSwitchTerminal() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		auto act() -> void override;
 		auto getType() const -> std::string override;
 		auto getExpandedQcode() const -> std::string override;
@@ -440,7 +437,7 @@ namespace nwk {
 		const uint32_t terminal_number_;
 		const Qcode controlling_var_;
 		const uint32_t element_number_;
-		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
+		CollectionVar* collection_object_ = nullptr;
 	};
 
 	class CollOnOffSwitch : public CollRotSwitchTerminal {
@@ -462,14 +459,14 @@ namespace nwk {
 		CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t deltaLimit, const Qcode controlling_var, const uint32_t element_number, const bool invertFromDefault);
 		~CollInfiniteRotarySelector() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		auto act() -> void override;
 		auto getExpandedQcode() const -> std::string override;
 
 	private:
 		const Qcode controlling_var_;
 		const uint32_t element_number_;
-		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
+		CollectionVar* collection_object_ = nullptr;
 	};
 
 	class CollValueControlVar final : public ValueControlVar {
@@ -477,14 +474,14 @@ namespace nwk {
 		CollValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number);
 		~CollValueControlVar() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		auto act() -> void override;
 		auto getExpandedQcode() const -> std::string override;
 
 	private:
 		const Qcode controlling_var_;
 		const uint32_t element_number_;
-		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
+		CollectionVar* collection_object_ = nullptr;
 	};
 
 	class CollContinuousValueControlVar final : public ContinuousValueControlVar {
@@ -492,14 +489,14 @@ namespace nwk {
 		CollContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number);
 		~CollContinuousValueControlVar() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		auto act() -> void override;
 		auto getExpandedQcode() const -> std::string override;
 
 	private:
 		const Qcode controlling_var_;
 		const uint32_t element_number_;
-		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
+		CollectionVar* collection_object_ = nullptr;
 	};
 
 	class CollPotentiometer270ControlVar final : public Potentiometer270ControlVar {
@@ -507,14 +504,14 @@ namespace nwk {
 		CollPotentiometer270ControlVar(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number);
 		~CollPotentiometer270ControlVar() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		auto act() -> void override;
 		auto getExpandedQcode() const -> std::string override;
 
 	private:
 		const Qcode controlling_var_;
 		const uint32_t element_number_;
-		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
+		CollectionVar* collection_object_ = nullptr;
 	};
 
 	class CollMomActionSwitch final : public MomentaryActionSwitch {
@@ -522,14 +519,14 @@ namespace nwk {
 		CollMomActionSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number);
 		~CollMomActionSwitch() = default;
 
-		auto preInitialise() -> void override;
+		auto preInitialise(const VarPool& pool) -> void override;
 		auto act() -> void override;
 		auto getExpandedQcode() const -> std::string override;
 
 	private:
 		const Qcode controlling_var_;
 		const uint32_t element_number_;
-		std::shared_ptr<CollectionVar> collection_object_ = nullptr;
+		CollectionVar* collection_object_ = nullptr;
 	};
 
 	class ExpPshButton final : public ExpControlVar {
@@ -570,7 +567,7 @@ namespace nwk {
 	public:
 		~InfoVar() = default;
 
-		auto preInitialise() -> void final;
+		auto preInitialise(const VarPool& pool) -> void final;
 		auto setValue(const int32_t v) -> void override;
 		auto act() -> void final;
 		auto isInfoVar() const noexcept -> bool final;
@@ -580,7 +577,6 @@ namespace nwk {
 		InfoVar(const Qcode q, std::string const& name);
 		auto checkAct(const int32_t panelVal) -> void;
 		[[nodiscard]] auto psxValueForOwnCode() const -> int32_t;
-		const static RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
 		const static std::shared_ptr<Client> tosiocptr_;
 	};
 

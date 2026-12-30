@@ -25,7 +25,8 @@ namespace nwk {
 		auto preInitAllVars() const -> void;
 		auto getInicio() const noexcept -> QcodeSet const&;
 		auto getInicioPsx() const noexcept -> QcodeSet const&;
-		auto getVarPtr(const Qcode q) const -> const SharedVarPtr;
+		// A returned pointer is valid until the entry is erased or the pool is destroyed.
+		[[nodiscard]] auto getVarPtr(Qcode q) const -> Var*;
 		auto getNumberOfVars() const noexcept -> uint32_t;
 		auto getVarNumbersForLog() const noexcept -> const std::list<std::string>&;
 

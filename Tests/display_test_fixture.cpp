@@ -25,17 +25,8 @@ namespace nwk {
 
     const auto testSioc = std::make_shared<RecordingClient>("Test SIOC");
     const auto testPsx = std::make_shared<RecordingClient>("Test PSX");
-    const VarPool* testVarPool = nullptr;
-
-    auto findTestVar(const Qcode code) -> SharedVarPtr {
-      return testVarPool ? testVarPool->getVarPtr(code) : nullptr;
-    }
   }
 
-  const RefToSharedVarPtrFunctionWithQcodePar FromPSXClient::varptrfie_{ &findTestVar };
-  const RefToSharedVarPtrFunctionWithQcodePar FromSiocClient::varptrfie_{ &findTestVar };
-  const RefToSharedVarPtrFunctionWithQcodePar ControlVar::varptrfie_{ &findTestVar };
-  const RefToSharedVarPtrFunctionWithQcodePar InfoVar::varptrfie_{ &findTestVar };
   const std::shared_ptr<Client> InfoVar::tosiocptr_{ testSioc };
   const std::shared_ptr<Client> ControlVar::toPSXPtr_{ testPsx };
   constinit bool ControlVar::syncPhase_{ true };
@@ -48,18 +39,16 @@ namespace nwk {
     gf_initReadCfg();
     g_dbp.fill(0);
     pool_.configurePool(configuredDisplays);
-    testVarPool = &pool_;
     pool_.preInitAllVars();
-    receiver_.initInicio(pool_.getInicioPsx());
+    receiver_.initInicio(pool_.getInicioPsx(), pool_);
     for (const auto code : configuredDisplays) {
-      auto display = pool_.getVarPtr(code);
+      auto* display = pool_.getVarPtr(code);
       ASSERT_NE(display, nullptr);
-      displays_.push_back(std::move(display));
+      displays_.push_back(display);
     }
   }
 
   void test::DisplayReceiveFixture::TearDown() {
-    testVarPool = nullptr;
     g_dbp = savedValues_;
     EXPECT_TRUE(takePsxOutput().empty());
     takeSiocOutput();

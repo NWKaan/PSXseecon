@@ -18,7 +18,8 @@ namespace nwk {
 	public:
 		FromPSXClient();
 		~FromPSXClient() = default;
-		auto initInicio(QcodeSet const& registeredvars) -> void;
+		// The pool must outlive the client.
+		auto initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void;
 		[[nodiscard]] auto demandCodes() const noexcept -> const QcodeVector&;
 		auto decodeMessage(std::string_view line) -> void override;
 
@@ -26,7 +27,6 @@ namespace nwk {
 		auto flushElement(QcodeValueData const& e) -> void override;
 
 	private:
-		const static RefToSharedVarPtrFunctionWithQcodePar varptrfie_;
 		auto decodeOneMessage(std::string_view msg) -> void;
 
 		static auto canBeSkipped(std::string_view s) -> bool;
@@ -95,7 +95,7 @@ namespace nwk {
 
 		int32_t ATActive_ = 0;
 		QcodeVector demandCodes_;
-		std::array<SharedVarPtr, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> varpool_;
+		std::array<Var*, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> varpool_{};
 	};
 
   inline std::array<int32_t, static_cast<uint32_t>(Qcode::QCODE_DUMMY_END)> g_dbp;

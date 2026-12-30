@@ -21,7 +21,7 @@ namespace nwk {
       void SetUp() override {
         const QcodeSet controls{ Qcode::Qh77, Qcode::Qh78 };
         ASSERT_NO_FATAL_FAILURE(startReceiver(controls));
-        fromSioc_.initInicio(controls);
+        fromSioc_.initInicio(controls, pool());
       }
 
       void TearDown() override {
@@ -100,7 +100,7 @@ namespace nwk {
 
     TEST_F(FromSiocClientTest, RejectsUnregisteredVariablesBeforeFlushing) {
       expectRejected("Arn.Resp:1079=1:\r\n", "unregistered SIOC variable 1079");
-      EXPECT_THROW(fromSioc_.initInicio({ Qcode::Qh79 }), std::runtime_error);
+      EXPECT_THROW(fromSioc_.initInicio({ Qcode::Qh79 }, pool()), std::runtime_error);
     }
 
     TEST_F(FromSiocClientTest, RejectsAValueMissingAtTheEndOfAMessage) {
@@ -190,7 +190,7 @@ namespace nwk {
     TEST_F(ToSiocClientTest, AnswersVivoAndStillDecodesUpdatesInTheSameMessage) {
       {
         FromSiocClient fromSioc{ *sender_ };
-        fromSioc.initInicio({ Qcode::Qh78 });
+        fromSioc.initInicio({ Qcode::Qh78 }, pool());
         fromSioc.decodeMessage("Arn.Vivo:Arn.Resp:1078=-1:\r\n");
         fromSioc.flushBuffer();
       }

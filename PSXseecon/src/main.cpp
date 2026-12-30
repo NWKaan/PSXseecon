@@ -53,24 +53,11 @@ namespace nwk {
     std::jthread l_mainLoopThread;
 
  
-    SharedVarPtrVector l_infovars; // to be checked at 5Hz
+    std::vector<Var*> l_infovars; // to be checked at 5Hz
 
     QcodeVector l_pendingCduClearReleases;
 
-    auto lf_getVarptr(const Qcode q) -> SharedVarPtr {
-      SharedVarPtr r{ nullptr };
-      if (l_varpoolPtr) {
-        r = (*l_varpoolPtr).getVarPtr(q);
-      }
-      return r;
-    }
-
   } // namespace unnamed
-
-  const RefToSharedVarPtrFunctionWithQcodePar ControlVar::varptrfie_{ &lf_getVarptr };
-  const RefToSharedVarPtrFunctionWithQcodePar InfoVar::varptrfie_{ &lf_getVarptr };
-  const RefToSharedVarPtrFunctionWithQcodePar FromSiocClient::varptrfie_{ &lf_getVarptr };
-  const RefToSharedVarPtrFunctionWithQcodePar FromPSXClient::varptrfie_{ &lf_getVarptr };
 
   const std::shared_ptr<Client> InfoVar::tosiocptr_{ l_toSIOCPtr };
   const std::shared_ptr<Client> ControlVar::toPSXPtr_{ l_toPSXPtr };
@@ -111,11 +98,11 @@ namespace nwk {
 
     auto lf_initFromClients() -> void {
       if (auto const& registeredvarsPSX{ (*l_varpoolPtr).getInicioPsx() }; !registeredvarsPSX.empty()) {
-        (*l_fromPSXPtr).initInicio(registeredvarsPSX);
+        (*l_fromPSXPtr).initInicio(registeredvarsPSX, *l_varpoolPtr);
         g_log.line(std::format("{} variables initialised in FromPSXClient", registeredvarsPSX.size()));
       }
       if (auto const& registeredvars{ (*l_varpoolPtr).getInicio() }; !registeredvars.empty()) {
-        (*l_fromSIOCPtr).initInicio(registeredvars);
+        (*l_fromSIOCPtr).initInicio(registeredvars, *l_varpoolPtr);
         g_log.line(std::format("{} variables initialised in FromSIOCClient", registeredvars.size()));
       }
     }
@@ -189,7 +176,7 @@ namespace nwk {
       lf_queueCduClearReleases();
       l_fromSIOCPtr->flushBuffer();
       if (periodicChecksDue) {
-        for (const auto& var : l_infovars) {
+        for (auto* var : l_infovars) {
           var->check();
         }
       }

@@ -82,13 +82,13 @@ namespace {
     }
   }
 
-  auto FromPSXClient::initInicio(QcodeSet const& registeredvars) -> void {
+  auto FromPSXClient::initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void {
     for (const auto q : registeredvars) {
-      auto ptr{varptrfie_(q)};
+      auto* ptr = pool.getVarPtr(q);
       if (!ptr) {
         throw std::runtime_error(std::string(__func__));
       }
-      varpool_[gf_qcodeIndex(q)] = std::move(ptr);
+      varpool_[gf_qcodeIndex(q)] = ptr;
     }
 
     const auto isRegistered = [this](Qcode q) {
@@ -242,7 +242,7 @@ namespace {
   auto FromPSXClient::leadingQiControl(Qcode q) const -> Var* {
     if ((q >= Qcode::Qi0 && q <= Qcode::Qi31) || q == Qcode::Qi38 ||
         (q >= Qcode::Qi179 && q <= Qcode::Qi181)) {
-      return varpool_[gf_qcodeIndex(Qcode::CfgVariantCtrl) + gf_qcodeNumber(q, Qcode::Qi0)].get();
+      return varpool_[gf_qcodeIndex(Qcode::CfgVariantCtrl) + gf_qcodeNumber(q, Qcode::Qi0)];
     }
     return nullptr;
   }
@@ -759,7 +759,7 @@ namespace {
     if (RudderVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::RudderVirtual)]).setValue(rud);
     }
-    if (const auto& collection = varpool_[gf_qcodeIndex(Qcode::Qs120)]) {
+    if (auto* collection = varpool_[gf_qcodeIndex(Qcode::Qs120)]) {
       static_cast<QsControlCollectionVar&>(*collection).applyPsxRow(values);
     }
   }
@@ -812,7 +812,7 @@ namespace {
     if (ToeBrakeRightVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ToeBrakeRightVirtual)]).setValue(rr);
     }
-    if (const auto& collection = varpool_[gf_qcodeIndex(Qcode::Qs357)]) {
+    if (auto* collection = varpool_[gf_qcodeIndex(Qcode::Qs357)]) {
       static_cast<QsControlCollectionVar&>(*collection).applyPsxRow(values);
     }
   }
@@ -1095,7 +1095,7 @@ namespace {
   auto FromPSXClient::handleVirtualVar(QcodeValueData const& e) -> void {
     const auto target = virtualQhTargets[gf_qcodeNumber(e.qcode, Qcode::Qh0)];
     if (target) {
-      if (const auto& ptr = varpool_[gf_qcodeIndex(*target)]) {
+      if (auto* ptr = varpool_[gf_qcodeIndex(*target)]) {
         ptr->setValue(e.value);
       }
     }
