@@ -1,8 +1,20 @@
 #pragma once
 
+#include "targetver.hpp"
+#include "qcode.hpp"
+
+#include <winsock2.h>
+#include <windows.h>
+
 #include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
 #include <deque>
+#include <mutex>
+#include <optional>
 #include <stop_token>
+#include <string>
 #include <string_view>
 
 //

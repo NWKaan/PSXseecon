@@ -8,6 +8,11 @@
 // www.lekseecon.nl
 //
 
+#include "CfgPar.hpp"
+#include "qcode.hpp"
+
+#include <cstdint>
+
 namespace nwk {
 	auto gf_getCfgData() -> void;
 

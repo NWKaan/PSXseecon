@@ -1,7 +1,17 @@
 #include "display_test_fixture.hpp"
+#include "readcfg.hpp"
+#include "siocclients.hpp"
 #include "tcp_loopback_fixture.hpp"
+#include "topsxclient.hpp"
+#include "vars.hpp"
 
+#include <gsl/util>
+
+#include <format>
+#include <iterator>
 #include <limits>
+#include <memory>
+#include <stdexcept>
 
 namespace nwk {
   namespace {

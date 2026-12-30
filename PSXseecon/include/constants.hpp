@@ -7,6 +7,13 @@
 //
 // www.lekseecon.nl
 //
+
+#include "targetver.hpp"
+
+#include <windows.h>
+
+#include <filesystem>
+
 namespace nwk {
 
   inline constexpr auto gkSocketVersion22 = MAKEWORD(2, 2);

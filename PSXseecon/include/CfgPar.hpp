@@ -8,6 +8,18 @@
 // www.lekseecon.nl
 //
 
+#include "constants.hpp"
+#include "txtfileio.hpp"
+
+#include <charconv>
+#include <cstdint>
+#include <format>
+#include <stdexcept>
+#include <string>
+#include <system_error>
+#include <type_traits>
+#include <utility>
+
 namespace nwk {
 	auto gft_logline(std::string const& s) -> void;
 

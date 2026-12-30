@@ -8,8 +8,13 @@
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "mypar.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <optional>
 #include <stop_token>
+#include <string>
 
 namespace nwk {
 	//

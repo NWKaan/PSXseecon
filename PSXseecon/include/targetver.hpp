@@ -25,4 +25,8 @@
 #endif
 #define NTDDI_VERSION NTDDI_WIN7
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
 

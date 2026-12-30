@@ -16,7 +16,6 @@
 // minimum platform definitions:
 #include "targetver.hpp"
 
-#define WIN32_LEAN_AND_MEAN  // exclude APIs such as Cryptograpfor TextFileReaderW
 #include <windows.h>
 
 // C related files

@@ -1,4 +1,8 @@
 #include "display_test_fixture.hpp"
+#include "siocclients.hpp"
+#include "vars.hpp"
+
+#include <format>
 
 namespace nwk {
   namespace {

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
+#include <memory>
+#include <stdexcept>
 #include <thread>
 
 namespace nwk {

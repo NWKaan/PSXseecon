@@ -1,4 +1,6 @@
 #include "config_test_fixture.hpp"
+#include "exceptions.hpp"
+#include "siocparameters.hpp"
 
 namespace nwk {
   namespace {

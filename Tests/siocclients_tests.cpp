@@ -1,8 +1,14 @@
 #include "display_test_fixture.hpp"
+#include "exceptions.hpp"
+#include "siocclients.hpp"
 #include "tcp_loopback_fixture.hpp"
+#include "vars.hpp"
 
 #include <chrono>
+#include <format>
+#include <memory>
 #include <sstream>
+#include <stdexcept>
 
 namespace nwk {
   namespace {

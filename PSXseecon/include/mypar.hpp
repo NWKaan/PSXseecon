@@ -8,6 +8,9 @@
 // www.lekseecon.nl
 //
 
+#include <cstdint>
+#include <string>
+
 namespace nwk {
   template <class T>
   struct MyPar {

@@ -1,4 +1,5 @@
 #include "config_test_fixture.hpp"
+#include "readcfg.hpp"
 
 namespace nwk {
   namespace {

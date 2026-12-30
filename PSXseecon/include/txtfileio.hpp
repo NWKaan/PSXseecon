@@ -8,6 +8,15 @@
 // www.lekseecon.nl
 //
 
+#include <filesystem>
+#include <forward_list>
+#include <fstream>
+#include <list>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <vector>
+
 namespace nwk {
 	[[nodiscard]] auto gf_matchesConfigKey(std::string_view key, std::string_view argument) noexcept -> bool;
 

@@ -1,9 +1,17 @@
 #pragma once
 
-#include <stdafx.hpp>
+#include "frompsxclient.hpp"
+#include "qcode.hpp"
+#include "varpool.hpp"
 
 #include <gtest/gtest.h>
+
+#include <cstdint>
+#include <initializer_list>
 #include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace nwk::test {
   using Output = std::pair<Qcode, std::int32_t>;

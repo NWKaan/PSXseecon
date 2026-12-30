@@ -1,8 +1,17 @@
 #pragma once
 
-#include <stdafx.hpp>
+#include "TCPIPclients.hpp"
+#include "configuration.hpp"
+#include "constants.hpp"
+
+#include <winsock2.h>
+#include <windows.h>
 
 #include <gtest/gtest.h>
+
+#include <array>
+#include <cstddef>
+#include <string>
 
 namespace nwk::test {
   class TcpLoopbackConnection {

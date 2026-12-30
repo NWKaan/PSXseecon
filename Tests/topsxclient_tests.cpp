@@ -1,4 +1,11 @@
+#include "frompsxclient.hpp"
+#include "readcfg.hpp"
 #include "tcp_loopback_fixture.hpp"
+#include "topsxclient.hpp"
+
+#include <memory>
+#include <stdexcept>
+#include <utility>
 
 namespace nwk {
   namespace {

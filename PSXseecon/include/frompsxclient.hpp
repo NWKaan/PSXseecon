@@ -1,7 +1,5 @@
 #pragma once
 
-#include <span>
-
 //
 // Nico Kaan
 // The Netherlands
@@ -10,10 +8,20 @@
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "TCPIPclients.hpp"
+#include "qcode.hpp"
 #include "rcp_display.hpp"
 
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+
 namespace nwk {
+	class Var;
+	class VarPool;
+
 	class FromPSXClient final : public FromTCPIPClient {
 	public:
 		FromPSXClient();

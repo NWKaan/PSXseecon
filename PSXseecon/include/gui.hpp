@@ -8,8 +8,22 @@
 //
 
 #include "cdu_selection.hpp"
+#include "qcode.hpp"
+#include "targetver.hpp"
+
+#include <windows.h>
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace nwk {
+
+	enum class LCR : uint32_t;
 
 	class Gui final {
 	public:

@@ -8,7 +8,11 @@
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "TCPIPclients.hpp"
+#include "qcode.hpp"
+
+#include <cstdint>
+#include <string>
 
 namespace nwk {
 	class ToPSXClient final : public ToTCPIPClient {

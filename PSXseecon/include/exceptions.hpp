@@ -8,6 +8,10 @@
 // www.lekseecon.nl
 //
 
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+
 namespace nwk {
 	class UserErrorException : public std::runtime_error {
 	public:

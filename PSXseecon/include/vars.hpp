@@ -8,11 +8,20 @@
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "qcode.hpp"
+
+#include <array>
+#include <cstdint>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace nwk {
+	class Client;
 	class VarPool;
+	struct QcodeValueData;
 
 	class Var {
 	public:

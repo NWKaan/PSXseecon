@@ -8,7 +8,21 @@
 // www.lekseecon.nl
 //
 
+#include "TCPIPclients.hpp"
+#include "qcode.hpp"
+
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <string_view>
+
 namespace nwk {
+	class Var;
+	class VarPool;
+
 	class ToSiocClient final : public ToTCPIPClient {
 	public:
 		ToSiocClient();

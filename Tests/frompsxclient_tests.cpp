@@ -1,4 +1,9 @@
 #include "display_test_fixture.hpp"
+#include "exceptions.hpp"
+
+#include <gsl/util>
+
+#include <stdexcept>
 
 namespace nwk {
   namespace {

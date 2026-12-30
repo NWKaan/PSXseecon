@@ -1,4 +1,8 @@
 #include "display_test_fixture.hpp"
+#include "readcfg.hpp"
+#include "vars.hpp"
+
+#include <stdexcept>
 
 namespace nwk {
   namespace {

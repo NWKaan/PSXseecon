@@ -1,4 +1,5 @@
 #include "config_test_fixture.hpp"
+#include "CfgPar.hpp"
 
 namespace nwk {
   namespace {

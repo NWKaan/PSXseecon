@@ -1,11 +1,21 @@
 #pragma once
 
-#include <stdafx.hpp>
+#include "constants.hpp"
+#include "main.hpp"
+
+#include <windows.h>
 
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <iterator>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
 
 namespace nwk::test {
   class ConfigFileTest : public testing::Test {

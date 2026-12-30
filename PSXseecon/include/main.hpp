@@ -8,7 +8,10 @@
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "gui.hpp"
+#include "qcode.hpp"
+#include "siocparameters.hpp"
+#include "txtfileio.hpp"
 
 namespace nwk {
 
