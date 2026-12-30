@@ -13,7 +13,6 @@
 #include "readcfg.hpp"
 #include "support.hpp"
 #include "utf8win.hpp"
-#include "winapi.hpp"
 
 namespace nwk {
 	using namespace std::literals;
