@@ -9,6 +9,11 @@ namespace nwk::test {
   using Output = std::pair<Qcode, std::int32_t>;
 
   class DisplayReceiveFixture : public testing::Test {
+  private:
+    const decltype(g_dbp) savedValues_{ g_dbp };
+    VarPool pool_;
+    std::vector<SharedVarPtr> displays_;
+
   protected:
     void startReceiver(const QcodeSet& configuredDisplays);
     void TearDown() override;
@@ -20,10 +25,5 @@ namespace nwk::test {
     void expectDisplays(std::span<const std::int32_t> expected) const;
 
     FromPSXClient receiver_;
-
-  private:
-    const decltype(g_dbp) savedValues_{ g_dbp };
-    VarPool pool_;
-    std::vector<SharedVarPtr> displays_;
   };
 }

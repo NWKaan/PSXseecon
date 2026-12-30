@@ -26,12 +26,12 @@ namespace nwk {
     constinit bool l_siocInicioStarted{ false };
     constinit std::atomic<bool> l_reading_ssifile{ false };
 
+    // Declare the pool before the clients so it outlives them.
+    const auto l_varpoolPtr{ std::make_unique<VarPool>() };
     const auto l_toSIOCPtr{ std::make_shared<ToSiocClient>() };
     const auto l_fromSIOCPtr{ std::make_shared<FromSiocClient>(*l_toSIOCPtr) };
     const auto l_toPSXPtr{ std::make_shared<ToPSXClient>() };
     const auto l_fromPSXPtr{ std::make_shared<FromPSXClient>() };
-
-    auto l_varpoolPtr{ std::make_unique<VarPool>() };
 
     enum class ExitReason {
       None, UserClose, SiocClose, PsxClose, PsxExit, SiocFin, SystemError, SiocListComplete
@@ -160,7 +160,6 @@ namespace nwk {
       (*l_fromSIOCPtr).flushBuffer();
       (*l_fromPSXPtr).flushBuffer();
 
-      l_varpoolPtr.reset(); //  deletes managed object, is no longer needed, we are up and running ...
       ControlVar::syncPhase_ = false;
       return true;
     }
