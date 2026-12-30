@@ -8,9 +8,18 @@
 // www.lekseecon.nl
 //
 
-#include "stdafx.hpp"
+#include "qcode.hpp"
+
+#include <cstdint>
+#include <list>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
 
 namespace nwk {
+	class Var;
+
 	class VarPool final {
 	public:
 		VarPool();
@@ -30,7 +39,31 @@ namespace nwk {
 		auto generateSIOCVarsList() -> void;
 
 	private:
-		class Impl;
-		const std::unique_ptr<Impl> pImpl_;
+		class CatalogBuilder;
+		struct SiocListRow;
+		struct RcpModes {
+			bool left;
+			bool center;
+			bool right;
+		};
+
+		static auto configuredRcpModes() -> RcpModes;
+		auto createPsxseeconVars(RcpModes rcp) -> void;
+		auto createInternalVars(RcpModes rcp) -> void;
+		auto logVarnumbers() -> void;
+		auto appendSiocListRows(std::vector<SiocListRow>& rows) const -> void;
+		auto createInicioVars() -> void;
+		auto createInicioPsxVars() -> void;
+		auto eraseInactives(QcodeSet const& actives) -> void;
+		[[nodiscard]] auto isInternalQhVar(Qcode q) const -> bool;
+		auto storeVarPtr(std::unique_ptr<Var> ptr) -> Qcode;
+		auto storeTerminal(Qcode controller, std::unique_ptr<Var> terminal) -> void;
+
+		uint32_t total_vars_ = 0;
+		std::list<std::string> varnumbers_;
+		QcodeSet inicio_;
+		QcodeSet inicio_psx_;
+		std::map<Qcode, QcodeVector> terminals_by_controller_;
+		std::map<Qcode, std::unique_ptr<Var>> pool_;
 	};
 }

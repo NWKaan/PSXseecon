@@ -6,12 +6,21 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
-#include "varpool_impl.hpp"
+#include "varpool.hpp"
 
 namespace nwk {
 	using namespace std::literals;
 
-	VarPool::Impl::~Impl() {
+	struct VarPool::SiocListRow {
+		std::string sort_code;
+		std::string text;
+
+		auto operator<=>(const SiocListRow&) const = default;
+	};
+
+	VarPool::VarPool() = default;
+
+	VarPool::~VarPool() {
 		terminals_by_controller_.clear();
 		varnumbers_.clear();
 		pool_.clear();
@@ -19,15 +28,15 @@ namespace nwk {
 		inicio_psx_.clear();
 	}
 
-	auto VarPool::Impl::configuredRcpModes() -> RcpModes {
+	auto VarPool::configuredRcpModes() -> RcpModes {
 		return {*g_CfgDualRCPLeft, *g_CfgDualRCPCenter, *g_CfgDualRCPRight};
 	}
 
-	auto VarPool::Impl::isInternalQhVar(Qcode q) const -> bool {
+	auto VarPool::isInternalQhVar(Qcode q) const -> bool {
 		return q >= Qcode::Qh0 && q < Qcode::QhSIZE && terminals_by_controller_.contains(q);
 	}
 
-	auto VarPool::Impl::storeVarPtr(std::unique_ptr<Var> ptr) -> Qcode {
+	auto VarPool::storeVarPtr(std::unique_ptr<Var> ptr) -> Qcode {
 		if (!ptr) {
 			throw std::runtime_error("VarPoolImpl::storeVarPtr is null"s);
 		}
@@ -38,19 +47,19 @@ namespace nwk {
 		return q;
 	}
 
-	auto VarPool::Impl::storeTerminal(Qcode controller, std::unique_ptr<Var> terminal) -> void {
+	auto VarPool::storeTerminal(Qcode controller, std::unique_ptr<Var> terminal) -> void {
 		const auto q = storeVarPtr(std::move(terminal));
 		terminals_by_controller_[controller].push_back(q);
 	}
 
-	auto VarPool::Impl::getVarPtr(Qcode q) const -> Var* {
+	auto VarPool::getVarPtr(Qcode q) const -> Var* {
 		if (const auto it = pool_.find(q); it != pool_.end()) {
 			return it->second.get();
 		}
 		return nullptr;
 	}
 
-	auto VarPool::Impl::eraseInactives(QcodeSet const& actives) -> void {
+	auto VarPool::eraseInactives(QcodeSet const& actives) -> void {
 		std::erase_if(pool_, [&actives](auto const& entry) { return !actives.contains(entry.first); });
 	}
 
@@ -62,7 +71,7 @@ namespace nwk {
 		return q;
 	}
 
-	auto VarPool::Impl::logVarnumbers() -> void {
+	auto VarPool::logVarnumbers() -> void {
 		constexpr auto variables_per_line = 5;
 		std::string line;
 		auto variables_on_line = 0;
@@ -79,7 +88,7 @@ namespace nwk {
 		}
 	}
 
-	auto VarPool::Impl::appendSiocListRows(std::vector<SiocListRow>& rows) const -> void {
+	auto VarPool::appendSiocListRows(std::vector<SiocListRow>& rows) const -> void {
 		for (auto const& [q, var] : pool_) {
 			if (q < Qcode::Qh0 || isInternalQhVar(q)) {
 				continue;
@@ -102,29 +111,29 @@ namespace nwk {
 		}
 	}
 
-	auto VarPool::Impl::createInicioVars() -> void {
+	auto VarPool::createInicioVars() -> void {
     std::ranges::for_each(std::as_const(pool_), [this](auto const& sp) -> auto {	
 			if (!(*(sp.second)).isInfoVar()) {  // is it a ControlVar?
 				inicio_.insert(sp.first);
 			};});
 	}
 
-	auto VarPool::Impl::createInicioPsxVars() -> void {
+	auto VarPool::createInicioPsxVars() -> void {
     std::ranges::for_each(std::as_const(pool_), [this](auto const& sp) -> auto {	inicio_psx_.insert(sp.first); });
 	}
 
-	auto VarPool::Impl::preInitAllVars(const VarPool& pool) const -> void {
+	auto VarPool::preInitAllVars() const -> void {
 		for (const auto& entry : pool_) {
-			entry.second->preInitialise(pool);
+			entry.second->preInitialise(*this);
 		}
 	}
 
-	auto VarPool::Impl::preparePool(QcodeSet& vars_found_in_configfile) -> void {
+	auto VarPool::preparePool(QcodeSet& vars_found_in_configfile) -> void {
 		createPsxseeconVars(configuredRcpModes());
 		std::erase_if(vars_found_in_configfile, [this](Qcode q) { return isInternalQhVar(q); });
 	}
 
-	auto VarPool::Impl::configurePool(QcodeSet const& vars_found_in_configfile) -> void {
+	auto VarPool::configurePool(QcodeSet const& vars_found_in_configfile) -> void {
 		const auto rcp = configuredRcpModes();
 		if (pool_.empty()) {
 			createPsxseeconVars(rcp);
@@ -150,17 +159,10 @@ namespace nwk {
 		createInicioPsxVars();
 	}
 
-	VarPool::VarPool()
-		:
-		pImpl_(std::make_unique<Impl>()) {
-	}
-
-	VarPool::~VarPool() = default;
-
 	auto VarPool::generateSIOCVarsList() -> void {
-		std::vector<Impl::SiocListRow> rows;
+		std::vector<SiocListRow> rows;
 		for (const bool dual : {true, false}) {
-			Impl catalog;
+			VarPool catalog;
 			catalog.createPsxseeconVars({dual, dual, dual});
 			catalog.appendSiocListRows(rows);
 		}
@@ -179,37 +181,20 @@ namespace nwk {
 		g_log.line(std::format("{} written, with {} SIOC variables.", file.string(), rows.size()));
 	}
 
-
-	auto VarPool::preparePool(QcodeSet& vars_found_in_configfile) -> void {
-		pImpl_->preparePool(vars_found_in_configfile);
-	}
-
-	auto VarPool::configurePool(QcodeSet const& vars_found_in_configfile) -> void {
-		pImpl_->configurePool(vars_found_in_configfile);
-	}
-
-	auto VarPool::getVarPtr(Qcode q) const -> Var* {
-		return (*pImpl_).getVarPtr(q);
-	}
-
 	auto VarPool::getInicio() const noexcept -> QcodeSet const& {
-		return (*pImpl_).inicio_;
+		return inicio_;
 	}
 
 	auto VarPool::getInicioPsx() const noexcept -> QcodeSet const& {
-		return (*pImpl_).inicio_psx_;
+		return inicio_psx_;
 	}
 
 	auto VarPool::getNumberOfVars() const noexcept -> uint32_t {
-		return (*pImpl_).total_vars_;
-	}
-
-	auto VarPool::preInitAllVars() const -> void {
-		pImpl_->preInitAllVars(*this);
+		return total_vars_;
 	}
 
 	auto VarPool::getVarNumbersForLog() const noexcept -> const std::list<std::string>& {
-		return (*pImpl_).varnumbers_;
+		return varnumbers_;
 	}
 
 }  

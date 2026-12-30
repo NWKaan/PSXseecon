@@ -161,9 +161,6 @@
     <ClInclude Include="include/readcfg.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src/varpool_impl.hpp">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="include/varpool.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>

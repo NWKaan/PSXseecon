@@ -134,7 +134,6 @@
     <ClInclude Include="include/qs_fields.hpp" />
     <ClInclude Include="include/main.hpp" />
     <ClInclude Include="include/readcfg.hpp" />
-    <ClInclude Include="src/varpool_impl.hpp" />
     <ClInclude Include="include/varpool.hpp" />
     <ClInclude Include="include/vars.hpp" />
     <ClInclude Include="include\utf8win.hpp" />

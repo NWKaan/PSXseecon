@@ -6,7 +6,7 @@
 // www.lekseecon.nl
 //
 #include "stdafx.hpp"
-#include "varpool_impl.hpp"
+#include "varpool.hpp"
 
 namespace nwk {
 	using namespace std::literals;
@@ -101,271 +101,360 @@ namespace nwk {
 		}));
 	}
 
-	auto VarPool::Impl::ch_AlternateActionSwitch(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<AlternateActionSwitch>(q, name));
+	class VarPool::CatalogBuilder final {
+	public:
+		explicit CatalogBuilder(VarPool& pool) noexcept
+			: pool_(pool) {
+		}
+
+		auto createPsxseeconVars(RcpModes rcp) -> void;
+		auto createInternalVars(RcpModes rcp) -> void;
+
+	private:
+		VarPool& pool_;
+
+		auto createInternalVarElements(RcpModes rcp) -> void;
+		auto ch_AlternateActionSwitch(const Qcode q, std::string const& name) -> void;
+		auto ch_MomentaryActionSwitch(const Qcode q, std::string const& name) -> void;
+		auto ch_AutoStart1234Var(const Qcode q, std::string const& name) -> void;
+		auto ch_GuaMonToggleType2(const Qcode q, std::string const& name) -> void;
+		auto ch_GuaOnOffOnVar(const Qcode q, std::string const& name) -> void;
+		auto ch_ValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void;
+		auto ch_ContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void;
+		auto ch_Potentiometer270(const Qcode q, std::string const& name) -> void;
+		auto ch_OCKeyboard(const Qcode q, std::string const& name) -> void;
+		auto ch_InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const bool direction) -> void;
+		auto ch_TransponderKey(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void;
+		auto ch_RcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void;
+		auto ch_AcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void;
+		auto ch_CduKeyboardVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ch_QhMomActionCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
+		auto ch_QhEVACPshButtonsCollectionVar(const Qcode q, std::string const& name) -> void;
+		auto ch_QhEVACSignalCmndsCollectionVar(const Qcode q, std::string const& name) -> void;
+		auto ch_QhRotSwitchCollectionVar(const Qcode q, std::string const& name) -> void;
+		auto ch_QhOnOffOnSwitchCollectionVar(const Qcode q, std::string const& name) -> void;
+		auto ch_QhFireSwitchVar(const Qcode q, std::string const& name) -> void;
+		auto ch_CollRotSwitchTerminal(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number, const uint32_t terminal_number) -> void;
+		auto ch_CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number) -> void;
+		auto ch_CollValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void;
+		auto ch_CollContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void;
+		auto ch_CollPotentiometer270(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void;
+		auto ch_CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number,
+		                       const CollOnOffSwitch::Type type = CollOnOffSwitch::Type::OnOff) -> void;
+		auto ch_OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void;
+		auto ch_CollMomActionSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void;
+		auto ch_CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction) -> void;
+		auto ci_QiControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ci_QiValueControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode, const MinMax minmax) -> void;
+		auto ci_QiMomentaryActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ci_QiAlternateActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ci_QiDeltaControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto cs_QsECONCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
+		auto cs_QsControlCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
+		auto cs_QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
+		auto cs_QsDeltaCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
+		auto cs_QsDeltaCollectionVar2(const Qcode q, std::string const& name) -> void;
+		auto cs_WxRdrPanelPushVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
+		auto cs_WxRdrPanelTurnVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void;
+		auto cs_MalFunctionControlVar(const Qcode q, std::string const& name, Qcode exp_qcode) -> void;
+		auto ih_IndicatorLightMcpIntegrated(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ih_IndicatorLightBigActionSwitch(const Qcode q, std::string const& name, const Qcode volt_up, const Qcode volt_down, const Qcode exp_qcode) -> void;
+		auto ih_IndicatorLightFuelCutoffSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void;
+		auto ih_IndicatorLightFireSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void;
+		auto ii_WhiteLightEngStartSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void;
+		auto ih_IndicatorLightSquibButton(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ih_IndicatorLightELT(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ih_EvacLight(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ih_QhcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto ii_RCPIndicatorLights(const Qcode q, std::string const& name, const Qcode volt) -> void;
+		auto ii_QcodeInfo(const Qcode q, std::string const& name) -> void;
+		auto ii_StbyCompass(const Qcode q, std::string const& name) -> void;
+		auto ii_ACPgreenLEDs(const Qcode q, std::string const& name, const LCR lcr) -> void;
+		auto ii_AcpMICLights(const Qcode q, std::string const& name, const LCR lcr) -> void;
+		auto ii_CallFrLight(const Qcode q, std::string const& name, const LCR lcr, const Qcode exp_qcode) -> void;
+		auto ii_CduIndicatorLights(const Qcode q, std::string const& name, const Qcode volt) -> void;
+		auto ii_IndicatorLightNotIntegrated(const Qcode q, std::string const& name, const Qcode volt) -> void;
+		auto is_ExpQcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto is_RcpDispl(const Qcode q, std::string const& name) -> void;
+		auto is_SquawkDispl(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto is_XpdrFail(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void;
+		auto is_ClockVar(Qcode q, std::string const& name, Qcode volt, Qcode exp_qcode, std::string type) -> void;
+		auto is_TimerVar(const Qcode q, std::string const& name, const Qcode  volt, const Qcode exp_qcode) -> void;
+	};
+
+	auto VarPool::createPsxseeconVars(RcpModes rcp) -> void {
+		CatalogBuilder{*this}.createPsxseeconVars(rcp);
 	}
 
-	auto VarPool::Impl::ch_MomentaryActionSwitch(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<MomentaryActionSwitch>(q, name));
+	auto VarPool::createInternalVars(RcpModes rcp) -> void {
+		CatalogBuilder{*this}.createInternalVars(rcp);
 	}
 
-	auto VarPool::Impl::ch_AutoStart1234Var(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<AutoStart1234Var>(q, name));
+	auto VarPool::CatalogBuilder::ch_AlternateActionSwitch(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<AlternateActionSwitch>(q, name));
 	}
 
-	auto VarPool::Impl::ch_GuaMonToggleType2(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<GuaMonToggleType2>(q, name));
+	auto VarPool::CatalogBuilder::ch_MomentaryActionSwitch(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<MomentaryActionSwitch>(q, name));
 	}
 
-	auto VarPool::Impl::ch_GuaOnOffOnVar(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<GuaOnOffOnVar>(q, name));
+	auto VarPool::CatalogBuilder::ch_AutoStart1234Var(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<AutoStart1234Var>(q, name));
 	}
 
-	auto VarPool::Impl::ch_ValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void {
-		storeVarPtr(std::make_unique<ValueControlVar>(q, name, minmax));
+	auto VarPool::CatalogBuilder::ch_GuaMonToggleType2(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<GuaMonToggleType2>(q, name));
 	}
 
-	auto VarPool::Impl::ch_ContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void {
-		storeVarPtr(std::make_unique<ContinuousValueControlVar>(q, name, minmax));
+	auto VarPool::CatalogBuilder::ch_GuaOnOffOnVar(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<GuaOnOffOnVar>(q, name));
 	}
 
-	auto VarPool::Impl::ch_Potentiometer270(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<Potentiometer270ControlVar>(q, name));
+	auto VarPool::CatalogBuilder::ch_ValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void {
+		pool_.storeVarPtr(std::make_unique<ValueControlVar>(q, name, minmax));
 	}
 
-	auto VarPool::Impl::ch_OCKeyboard(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<OCKeyboard>(q, name));
+	auto VarPool::CatalogBuilder::ch_ContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax) -> void {
+		pool_.storeVarPtr(std::make_unique<ContinuousValueControlVar>(q, name, minmax));
 	}
 
-	auto VarPool::Impl::ch_InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const bool direction) -> void {
-		storeVarPtr(std::make_unique<InfiniteRotarySelector>(q, name, range, direction));
+	auto VarPool::CatalogBuilder::ch_Potentiometer270(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<Potentiometer270ControlVar>(q, name));
 	}
 
-	auto VarPool::Impl::ch_TransponderKey(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
+	auto VarPool::CatalogBuilder::ch_OCKeyboard(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<OCKeyboard>(q, name));
+	}
+
+	auto VarPool::CatalogBuilder::ch_InfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const bool direction) -> void {
+		pool_.storeVarPtr(std::make_unique<InfiniteRotarySelector>(q, name, range, direction));
+	}
+
+	auto VarPool::CatalogBuilder::ch_TransponderKey(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
 		const auto type = key_number < 10 ? ExpPshButton::Type::Momentary : ExpPshButton::Type::Hold;
-		storeVarPtr(std::make_unique<ExpPshButton>(q, name, key_number, exp_qcode, type));
+		pool_.storeVarPtr(std::make_unique<ExpPshButton>(q, name, key_number, exp_qcode, type));
 	}
 
-	auto VarPool::Impl::ch_RcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
+	auto VarPool::CatalogBuilder::ch_RcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
 		const auto type = key_number == 0 ? ExpPshButton::Type::Hold : ExpPshButton::Type::Momentary;
-		storeVarPtr(std::make_unique<ExpPshButton>(q, name, key_number, exp_qcode, type));
+		pool_.storeVarPtr(std::make_unique<ExpPshButton>(q, name, key_number, exp_qcode, type));
 	}
 
-	auto VarPool::Impl::ch_AcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
+	auto VarPool::CatalogBuilder::ch_AcpPushButton(const Qcode q, std::string const& name, uint32_t key_number, const Qcode exp_qcode) -> void {
 		const auto type = key_number <= 22 ? ExpPshButton::Type::Momentary : ExpPshButton::Type::Hold;
-		storeVarPtr(std::make_unique<ExpPshButton>(q, name, key_number, exp_qcode, type));
+		pool_.storeVarPtr(std::make_unique<ExpPshButton>(q, name, key_number, exp_qcode, type));
 	}
 
-	auto VarPool::Impl::ch_CduKeyboardVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<CduKeyboardVar>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ch_CduKeyboardVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<CduKeyboardVar>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ch_QhMomActionCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-		storeVarPtr(std::make_unique<QhMomActionCollectionVar>(q, name, num_elements));
+	auto VarPool::CatalogBuilder::ch_QhMomActionCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+		pool_.storeVarPtr(std::make_unique<QhMomActionCollectionVar>(q, name, num_elements));
 	}
 
-	auto VarPool::Impl::ch_QhEVACPshButtonsCollectionVar(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<QhEVACPshButtonsCollectionVar>(q, name));
+	auto VarPool::CatalogBuilder::ch_QhEVACPshButtonsCollectionVar(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<QhEVACPshButtonsCollectionVar>(q, name));
 	}
 
-	auto VarPool::Impl::ch_QhEVACSignalCmndsCollectionVar(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<QhEVACSignalCmndsCollectionVar>(q, name));
+	auto VarPool::CatalogBuilder::ch_QhEVACSignalCmndsCollectionVar(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<QhEVACSignalCmndsCollectionVar>(q, name));
 	}
 
-	auto VarPool::Impl::ch_QhRotSwitchCollectionVar(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<QhRotSwitchCollectionVar>(q, name));
+	auto VarPool::CatalogBuilder::ch_QhRotSwitchCollectionVar(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<QhRotSwitchCollectionVar>(q, name));
 	}
 
-	auto VarPool::Impl::ch_QhOnOffOnSwitchCollectionVar(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<QhOnOffOnSwitchCollectionVar>(q, name));
+	auto VarPool::CatalogBuilder::ch_QhOnOffOnSwitchCollectionVar(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<QhOnOffOnSwitchCollectionVar>(q, name));
 	}
 
-	auto VarPool::Impl::ch_QhFireSwitchVar(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<QhFireSwitchVar>(q, name));
+	auto VarPool::CatalogBuilder::ch_QhFireSwitchVar(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<QhFireSwitchVar>(q, name));
 	}
 
-	auto VarPool::Impl::ch_CollRotSwitchTerminal(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number, const uint32_t terminal_number) -> void {
-		storeTerminal(controlling_var, std::make_unique<CollRotSwitchTerminal>(q, name, controlling_var, element_number, terminal_number));
+	auto VarPool::CatalogBuilder::ch_CollRotSwitchTerminal(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number, const uint32_t terminal_number) -> void {
+		pool_.storeTerminal(controlling_var, std::make_unique<CollRotSwitchTerminal>(q, name, controlling_var, element_number, terminal_number));
 	}
 
-	auto VarPool::Impl::ch_CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number) -> void {
+	auto VarPool::CatalogBuilder::ch_CollRotSwitchTerminal1(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t terminal_number) -> void {
 		ch_CollRotSwitchTerminal(q, name, controlling_var, 0, terminal_number);
 	}
 
-	auto VarPool::Impl::ch_CollValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void {
-		storeTerminal(controlling_var, std::make_unique<CollValueControlVar>(q, name, minmax, controlling_var, element_number));
+	auto VarPool::CatalogBuilder::ch_CollValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void {
+		pool_.storeTerminal(controlling_var, std::make_unique<CollValueControlVar>(q, name, minmax, controlling_var, element_number));
 	}
 
-	auto VarPool::Impl::ch_CollContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void {
-		storeTerminal(controlling_var, std::make_unique<CollContinuousValueControlVar>(q, name, minmax, controlling_var, element_number));
+	auto VarPool::CatalogBuilder::ch_CollContinuousValueControlVar(const Qcode q, std::string const& name, const MinMax minmax, const Qcode controlling_var, const uint32_t element_number) -> void {
+		pool_.storeTerminal(controlling_var, std::make_unique<CollContinuousValueControlVar>(q, name, minmax, controlling_var, element_number));
 	}
 
-	auto VarPool::Impl::ch_CollPotentiometer270(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-		storeTerminal(controlling_var, std::make_unique<CollPotentiometer270ControlVar>(q, name, controlling_var, element_number));
+	auto VarPool::CatalogBuilder::ch_CollPotentiometer270(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
+		pool_.storeTerminal(controlling_var, std::make_unique<CollPotentiometer270ControlVar>(q, name, controlling_var, element_number));
 	}
 
-	auto VarPool::Impl::ch_CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number,
+	auto VarPool::CatalogBuilder::ch_CollOnOffSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number,
 		                       const CollOnOffSwitch::Type type) -> void {
-		storeTerminal(controlling_var, std::make_unique<CollOnOffSwitch>(q, name, controlling_var, element_number, type));
+		pool_.storeTerminal(controlling_var, std::make_unique<CollOnOffSwitch>(q, name, controlling_var, element_number, type));
 	}
 
-	auto VarPool::Impl::ch_OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
+	auto VarPool::CatalogBuilder::ch_OnOffOnSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
 		ch_CollOnOffSwitch(q, name, controlling_var, element_number, CollOnOffSwitch::Type::OnOffOn);
 	}
 
-	auto VarPool::Impl::ch_CollMomActionSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
-		storeTerminal(controlling_var, std::make_unique<CollMomActionSwitch>(q, name, controlling_var, element_number));
+	auto VarPool::CatalogBuilder::ch_CollMomActionSwitch(const Qcode q, std::string const& name, const Qcode controlling_var, const uint32_t element_number) -> void {
+		pool_.storeTerminal(controlling_var, std::make_unique<CollMomActionSwitch>(q, name, controlling_var, element_number));
 	}
 
-	auto VarPool::Impl::ch_CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction) -> void {
-		storeTerminal(controlling_var, std::make_unique<CollInfiniteRotarySelector>(q, name, range, controlling_var, element_number, direction));
+	auto VarPool::CatalogBuilder::ch_CollInfiniteRotarySelector(const Qcode q, std::string const& name, const int32_t range, const Qcode controlling_var, const uint32_t element_number, const bool direction) -> void {
+		pool_.storeTerminal(controlling_var, std::make_unique<CollInfiniteRotarySelector>(q, name, range, controlling_var, element_number, direction));
 	}
 
-	auto VarPool::Impl::ci_QiControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<QiControlVar>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ci_QiControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<QiControlVar>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ci_QiValueControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode, const MinMax minmax) -> void {
-		storeVarPtr(std::make_unique<QiValueControlVar>(q, name, exp_qcode, minmax));
+	auto VarPool::CatalogBuilder::ci_QiValueControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode, const MinMax minmax) -> void {
+		pool_.storeVarPtr(std::make_unique<QiValueControlVar>(q, name, exp_qcode, minmax));
 	}
 
-	auto VarPool::Impl::ci_QiMomentaryActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<QiMomentaryActionSwitch>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ci_QiMomentaryActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<QiMomentaryActionSwitch>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ci_QiAlternateActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<QiAlternateActionSwitch>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ci_QiAlternateActionSwitch(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<QiAlternateActionSwitch>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ci_QiDeltaControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<QiDeltaControlVar>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ci_QiDeltaControlVar(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<QiDeltaControlVar>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::cs_QsECONCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-		storeVarPtr(std::make_unique<QsECONCollectionVar>(q, name, num_elements));
+	auto VarPool::CatalogBuilder::cs_QsECONCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+		pool_.storeVarPtr(std::make_unique<QsECONCollectionVar>(q, name, num_elements));
 	}
 
-	auto VarPool::Impl::cs_QsControlCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-		storeVarPtr(std::make_unique<QsControlCollectionVar>(q, name, num_elements));
+	auto VarPool::CatalogBuilder::cs_QsControlCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+		pool_.storeVarPtr(std::make_unique<QsControlCollectionVar>(q, name, num_elements));
 	}
 
-	auto VarPool::Impl::cs_QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-		storeVarPtr(std::make_unique<QsCBLineVar>(q, name, num_elements));
+	auto VarPool::CatalogBuilder::cs_QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+		pool_.storeVarPtr(std::make_unique<QsCBLineVar>(q, name, num_elements));
 	}
 
-	auto VarPool::Impl::cs_QsDeltaCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-		storeVarPtr(std::make_unique<QsDeltaCollectionVar>(q, name, num_elements));
+	auto VarPool::CatalogBuilder::cs_QsDeltaCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+		pool_.storeVarPtr(std::make_unique<QsDeltaCollectionVar>(q, name, num_elements));
 	}
 
-	auto VarPool::Impl::cs_QsDeltaCollectionVar2(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<QsDeltaCollectionVar2>(q, name));
+	auto VarPool::CatalogBuilder::cs_QsDeltaCollectionVar2(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<QsDeltaCollectionVar2>(q, name));
 	}
 
-	auto VarPool::Impl::cs_WxRdrPanelPushVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-		storeVarPtr(std::make_unique<WxRdrPanelPushVar>(q, name, num_elements));
+	auto VarPool::CatalogBuilder::cs_WxRdrPanelPushVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+		pool_.storeVarPtr(std::make_unique<WxRdrPanelPushVar>(q, name, num_elements));
 	}
 
-	auto VarPool::Impl::cs_WxRdrPanelTurnVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
-		storeVarPtr(std::make_unique<WxRdrPanelTurnVar>(q, name, num_elements));
+	auto VarPool::CatalogBuilder::cs_WxRdrPanelTurnVar(const Qcode q, std::string const& name, const uint32_t num_elements) -> void {
+		pool_.storeVarPtr(std::make_unique<WxRdrPanelTurnVar>(q, name, num_elements));
 	}
 
-	auto VarPool::Impl::cs_MalFunctionControlVar(const Qcode q, std::string const& name, Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<MalFunctionControlVar>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::cs_MalFunctionControlVar(const Qcode q, std::string const& name, Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<MalFunctionControlVar>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_IndicatorLightMcpIntegrated(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<IndicatorLightMcpIntegrated>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ih_IndicatorLightMcpIntegrated(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<IndicatorLightMcpIntegrated>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_IndicatorLightBigActionSwitch(const Qcode q, std::string const& name, const Qcode volt_up, const Qcode volt_down, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<IndicatorLightBigActionSwitch>(q, name, volt_up, volt_down, exp_qcode));
+	auto VarPool::CatalogBuilder::ih_IndicatorLightBigActionSwitch(const Qcode q, std::string const& name, const Qcode volt_up, const Qcode volt_down, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<IndicatorLightBigActionSwitch>(q, name, volt_up, volt_down, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_IndicatorLightFuelCutoffSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<IndicatorLightFuelCutoffSwitch>(q, name, volt, exp_qcode));
+	auto VarPool::CatalogBuilder::ih_IndicatorLightFuelCutoffSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<IndicatorLightFuelCutoffSwitch>(q, name, volt, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_IndicatorLightFireSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<IndicatorLightFireSwitch>(q, name, volt, exp_qcode));
+	auto VarPool::CatalogBuilder::ih_IndicatorLightFireSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<IndicatorLightFireSwitch>(q, name, volt, exp_qcode));
 	}
 
-	auto VarPool::Impl::ii_WhiteLightEngStartSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<WhiteLightEngStartSwitch>(q, name, volt, exp_qcode));
+	auto VarPool::CatalogBuilder::ii_WhiteLightEngStartSwitch(const Qcode q, std::string const& name, const Qcode volt, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<WhiteLightEngStartSwitch>(q, name, volt, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_IndicatorLightSquibButton(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<IndicatorLightSquibButton>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ih_IndicatorLightSquibButton(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<IndicatorLightSquibButton>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_IndicatorLightELT(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<IndicatorLightELT>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ih_IndicatorLightELT(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<IndicatorLightELT>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_EvacLight(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<EvacLight>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::ih_EvacLight(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<EvacLight>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::ih_QhcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<ExpQscodeInfo>(q, name, exp_qcode, ExpQscodeInfo::Type::VirtualSwitchPosition));
+	auto VarPool::CatalogBuilder::ih_QhcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<ExpQscodeInfo>(q, name, exp_qcode, ExpQscodeInfo::Type::VirtualSwitchPosition));
 	}
 
-	auto VarPool::Impl::ii_RCPIndicatorLights(const Qcode q, std::string const& name, const Qcode volt) -> void {
-		storeVarPtr(std::make_unique<RCPIndicatorLights>(q, name, volt));
+	auto VarPool::CatalogBuilder::ii_RCPIndicatorLights(const Qcode q, std::string const& name, const Qcode volt) -> void {
+		pool_.storeVarPtr(std::make_unique<RCPIndicatorLights>(q, name, volt));
 	}
 
-	auto VarPool::Impl::ii_QcodeInfo(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<QcodeInfo>(q, name));
+	auto VarPool::CatalogBuilder::ii_QcodeInfo(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<QcodeInfo>(q, name));
 	}
 
-	auto VarPool::Impl::ii_StbyCompass(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<StbyCompass>(q, name));
+	auto VarPool::CatalogBuilder::ii_StbyCompass(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<StbyCompass>(q, name));
 	}
 
-	auto VarPool::Impl::ii_ACPgreenLEDs(const Qcode q, std::string const& name, const LCR lcr) -> void {
-		storeVarPtr(std::make_unique<ACPgreenLEDs>(q, name, lcr));
+	auto VarPool::CatalogBuilder::ii_ACPgreenLEDs(const Qcode q, std::string const& name, const LCR lcr) -> void {
+		pool_.storeVarPtr(std::make_unique<ACPgreenLEDs>(q, name, lcr));
 	}
 
-	auto VarPool::Impl::ii_AcpMICLights(const Qcode q, std::string const& name, const LCR lcr) -> void {
-		storeVarPtr(std::make_unique<AcpMICLights>(q, name, lcr));
+	auto VarPool::CatalogBuilder::ii_AcpMICLights(const Qcode q, std::string const& name, const LCR lcr) -> void {
+		pool_.storeVarPtr(std::make_unique<AcpMICLights>(q, name, lcr));
 	}
 
-	auto VarPool::Impl::ii_CallFrLight(const Qcode q, std::string const& name, const LCR lcr, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<CallFrLight>(q, name, lcr, exp_qcode));
+	auto VarPool::CatalogBuilder::ii_CallFrLight(const Qcode q, std::string const& name, const LCR lcr, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<CallFrLight>(q, name, lcr, exp_qcode));
 	}
 
-	auto VarPool::Impl::ii_CduIndicatorLights(const Qcode q, std::string const& name, const Qcode volt) -> void {
-		storeVarPtr(std::make_unique<CduIndicatorLights>(q, name, volt));
+	auto VarPool::CatalogBuilder::ii_CduIndicatorLights(const Qcode q, std::string const& name, const Qcode volt) -> void {
+		pool_.storeVarPtr(std::make_unique<CduIndicatorLights>(q, name, volt));
 	}
 
-	auto VarPool::Impl::ii_IndicatorLightNotIntegrated(const Qcode q, std::string const& name, const Qcode volt) -> void {
-		storeVarPtr(std::make_unique<IndicatorLightNotIntegrated>(q, name, volt));
+	auto VarPool::CatalogBuilder::ii_IndicatorLightNotIntegrated(const Qcode q, std::string const& name, const Qcode volt) -> void {
+		pool_.storeVarPtr(std::make_unique<IndicatorLightNotIntegrated>(q, name, volt));
 	}
 
-	auto VarPool::Impl::is_ExpQcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<ExpQscodeInfo>(q, name, exp_qcode, ExpQscodeInfo::Type::QcodeValue));
+	auto VarPool::CatalogBuilder::is_ExpQcodeInfo(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<ExpQscodeInfo>(q, name, exp_qcode, ExpQscodeInfo::Type::QcodeValue));
 	}
 
-	auto VarPool::Impl::is_RcpDispl(const Qcode q, std::string const& name) -> void {
-		storeVarPtr(std::make_unique<RcpDispl>(q, name));
+	auto VarPool::CatalogBuilder::is_RcpDispl(const Qcode q, std::string const& name) -> void {
+		pool_.storeVarPtr(std::make_unique<RcpDispl>(q, name));
 	}
 
-	auto VarPool::Impl::is_SquawkDispl(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<SquawkDispl>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::is_SquawkDispl(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<SquawkDispl>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::is_XpdrFail(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<XpdrFail>(q, name, exp_qcode));
+	auto VarPool::CatalogBuilder::is_XpdrFail(const Qcode q, std::string const& name, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<XpdrFail>(q, name, exp_qcode));
 	}
 
-	auto VarPool::Impl::is_ClockVar(Qcode q, std::string const& name, Qcode volt, Qcode exp_qcode, std::string type) -> void {
-		storeVarPtr(std::make_unique<ClockVar>(q, name, volt, exp_qcode, std::move(type)));
+	auto VarPool::CatalogBuilder::is_ClockVar(Qcode q, std::string const& name, Qcode volt, Qcode exp_qcode, std::string type) -> void {
+		pool_.storeVarPtr(std::make_unique<ClockVar>(q, name, volt, exp_qcode, std::move(type)));
 	}
 
-	auto VarPool::Impl::is_TimerVar(const Qcode q, std::string const& name, const Qcode  volt, const Qcode exp_qcode) -> void {
-		storeVarPtr(std::make_unique<EtChrVar>(q, name, volt, exp_qcode));
+	auto VarPool::CatalogBuilder::is_TimerVar(const Qcode q, std::string const& name, const Qcode  volt, const Qcode exp_qcode) -> void {
+		pool_.storeVarPtr(std::make_unique<EtChrVar>(q, name, volt, exp_qcode));
 	}
 
-	auto VarPool::Impl::createPsxseeconVars(RcpModes rcp) -> void { // NOLINT
+	auto VarPool::CatalogBuilder::createPsxseeconVars(RcpModes rcp) -> void { // NOLINT
 		createInternalVarElements(rcp);
 
 		// Qh
@@ -1078,10 +1167,10 @@ namespace nwk {
 		ci_QiControlVar(Qcode::CfgPinProgCtrl, "CfgPinProgCtrl"s, Qcode::Qi30);
 		ii_QcodeInfo(Qcode::Qi31, "CfgEgpws"s);
 		ci_QiControlVar(Qcode::CfgEgpwsCtrl, "CfgEgpwsCtrl"s, Qcode::Qi31);
-		storeVarPtr(std::make_unique<McpSpdWin>(Qcode::Qi32, "McpWdoSpd"));
-		storeVarPtr(std::make_unique<McpHdgWin>(Qcode::Qi33, "McpWdoHdg"));
-		storeVarPtr(std::make_unique<McpVsWin>(Qcode::Qi34, "McpWdoVs"));
-		storeVarPtr(std::make_unique<McpAltWin>(Qcode::Qi35, "McpWdoAlt"));
+		pool_.storeVarPtr(std::make_unique<McpSpdWin>(Qcode::Qi32, "McpWdoSpd"));
+		pool_.storeVarPtr(std::make_unique<McpHdgWin>(Qcode::Qi33, "McpWdoHdg"));
+		pool_.storeVarPtr(std::make_unique<McpVsWin>(Qcode::Qi34, "McpWdoVs"));
+		pool_.storeVarPtr(std::make_unique<McpAltWin>(Qcode::Qi35, "McpWdoAlt"));
 		ii_QcodeInfo(Qcode::Qi36, "McpLcd"s);
 		ii_QcodeInfo(Qcode::Qi37, "StbyIasError"s);
 		ii_QcodeInfo(Qcode::Qi38, "StbyBaro"s);
@@ -1279,7 +1368,7 @@ namespace nwk {
 		ii_QcodeInfo(Qcode::Qi201, "TfcMode"s);
 		ii_QcodeInfo(Qcode::Qi202, "TfcBits"s);
 		ii_QcodeInfo(Qcode::Qi203, "Tcas"s);
-		storeVarPtr(std::make_unique<SquawkIdent>(Qcode::Qi204, "SquawkIdent"));
+		pool_.storeVarPtr(std::make_unique<SquawkIdent>(Qcode::Qi204, "SquawkIdent"));
 		ii_QcodeInfo(Qcode::Qi205, "EltBat"s);
 		ii_QcodeInfo(Qcode::Qi206, "EiuMem"s);
 		ii_QcodeInfo(Qcode::Qi207, "VertDev"s);
@@ -1790,7 +1879,7 @@ namespace nwk {
 
 	}
 
-	auto VarPool::Impl::createInternalVars(RcpModes rcp) -> void {
+	auto VarPool::CatalogBuilder::createInternalVars(RcpModes rcp) -> void {
 		// Qh
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh13, "EcpAdfLCp"s);
 		ch_QhOnOffOnSwitchCollectionVar(Qcode::Qh14, "EcpAdfRCp"s);
@@ -1933,7 +2022,7 @@ namespace nwk {
 		cs_QsECONCollectionVar(Qcode::Qs436, "Tla"s, 4);
 	}
 
-	auto VarPool::Impl::createInternalVarElements(RcpModes rcp) -> void { // NOLINT
+	auto VarPool::CatalogBuilder::createInternalVarElements(RcpModes rcp) -> void { // NOLINT
 		// Qh
 		ch_OnOffOnSwitch(Qcode::EcpAdfLCpOnL, "EcpAdfLCpOnL"s, Qcode::Qh13, 0);
 		ch_OnOffOnSwitch(Qcode::EcpAdfLCpOnR, "EcpAdfLCpOnR"s, Qcode::Qh13, 1);
