@@ -517,8 +517,8 @@ namespace {
         break;
 
       case Qcode::Qs438:
-        if (Qs438_) {
-          s.at(0) = ' ';
+        if (Qs438_ && !s.empty()) {
+          s.front() = ' ';
           decodeQsn(s, Qcode::TankMain1, 11);
         }
         break;
@@ -593,12 +593,17 @@ namespace {
   }
 
   auto FromPSXClient::decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void {
-    const auto var{ static_cast<uint32_t>(q) };
-    uint32_t index{ 0 };
-    g_log.newLine();   
+    g_log.newLine();
     try {
+      std::vector<int32_t> values;
+      values.reserve(fields.size());
       for (const auto field : fields) {
-        writeToBuffer({static_cast<Qcode>(var + index), str2int32(field)});
+        values.push_back(str2int32(field));
+      }
+
+      auto index = gf_qcodeIndex(q);
+      for (const auto value : values) {
+        writeToBuffer({static_cast<Qcode>(index), value});
         ++index;
       }
     } catch (...) {
