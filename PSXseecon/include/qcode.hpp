@@ -486,7 +486,7 @@ namespace nwk {
 	};
 	static_assert(kWeatherZones.size() == gf_qcodeNumber(Qcode::Qs335, Qcode::Qs328) + 1);
 
-	auto gf_Qcode2Str(const Qcode qcode) -> std::string;  // in var.cpp
+	auto gf_Qcode2Str(const Qcode qcode) -> std::string;  // in vars.cpp
 
 	using QcodeVector = std::vector<Qcode>;
 	using QcodeSet = std::set<Qcode>;
