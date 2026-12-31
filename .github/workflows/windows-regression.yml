@@ -1,0 +1,54 @@
+name: Windows regression tests
+
+on:
+  push:
+    branches:
+      - main
+      - 'ci/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-x64:
+    name: Production x64
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+          vs-version: '[18.0,19.0)'
+
+      - name: Restore dependencies
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install --triplet x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          nuget restore Tests/packages.config -PackagesDirectory Tests/packages -NonInteractive
+
+      - name: Build PSXseecon and GoogleTests
+        run: |
+          # Use the restored manifest headers without depending on per-user MSBuild integration.
+          $gslInclude = (Resolve-Path vcpkg_installed/x64-windows/include).Path
+          $env:CL = '/I"' + $gslInclude + '" ' + $env:CL
+          $buildOptions = @('/p:Configuration=Production', '/p:Platform=x64', '/p:VcpkgEnabled=false', '/m', '/nologo', '/v:minimal')
+          msbuild PSXseecon.sln @buildOptions
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild Tests/PSXseecon.Tests.vcxproj @buildOptions "/p:SolutionDir=$env:GITHUB_WORKSPACE\"
+
+      - name: Run GoogleTests
+        run: .\x64\Production\PSXseecon.Tests.exe --gtest_color=no
+
+      - name: Run application integration tests
+        run: python -B Tests/test_app_integration.py -v
