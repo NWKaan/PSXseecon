@@ -97,6 +97,84 @@ namespace nwk {
       EXPECT_EQ(queue.completedBatches, 2);
     }
 
+    TEST(TcpClientQueueTest, CombinesAdjacentRotaryDeltasWithinTheirLimitAndKeepsSwitchOrder) {
+      RecordingQueue queue;
+      queue.writeToBuffer({ Qcode::Qh78, RotaryDelta{8, 16} });
+      queue.writeToBuffer({ Qcode::Qh78, RotaryDelta{7, 16} });
+      queue.writeToBuffer({ Qcode::Qh78, RotaryDelta{2, 16} });
+      queue.writeToBuffer({ Qcode::Qh6, 1 });
+      queue.writeToBuffer({ Qcode::Qh78, RotaryDelta{3, 16} });
+      queue.writeToBuffer({ Qcode::Qh6, 0 });
+      queue.writeToBuffer({ Qcode::Qh78, RotaryDelta{-2, 16} });
+      queue.writeToBuffer({ Qcode::Qh78, RotaryDelta{1, 16} });
+
+      queue.flushBuffer();
+      const std::vector<BufferedValue> firstTick{ { Qcode::Qh78, 15 } };
+      EXPECT_EQ(queue.values, firstTick);
+      queue.flushBuffer();
+      const std::vector<BufferedValue> secondTick{
+        { Qcode::Qh78, 15 }, { Qcode::Qh78, 2 }, { Qcode::Qh6, 1 },
+      };
+      EXPECT_EQ(queue.values, secondTick);
+      queue.flushBuffer();
+      const std::vector<BufferedValue> thirdTick{
+        { Qcode::Qh78, 15 }, { Qcode::Qh78, 2 }, { Qcode::Qh6, 1 },
+        { Qcode::Qh78, 3 }, { Qcode::Qh6, 0 },
+      };
+      EXPECT_EQ(queue.values, thirdTick);
+      queue.flushBuffer();
+      queue.flushBuffer();
+      EXPECT_FALSE(queue.hasBufferedUpdates());
+      EXPECT_EQ(queue.values.size(), 7U);
+      EXPECT_EQ(queue.values.at(5), (BufferedValue{ Qcode::Qh78, -2 }));
+      EXPECT_EQ(queue.values.at(6), (BufferedValue{ Qcode::Qh78, 1 }));
+    }
+
+    TEST(TcpClientQueueTest, CountsUnflushedUpdatesTowardsTheLimitAndKeepsTheirOrder) {
+      RecordingQueue queue;
+      std::vector<BufferedValue> expected{ { Qcode::Qh6, 1 } };
+      queue.writeToBuffer({ Qcode::Qh6, 1 });
+      for (std::size_t i = 1; i < Client::kMaxBufferedUpdates; ++i) {
+        const auto value = static_cast<int32_t>(i % 2);
+        queue.writeToBuffer({ Qcode::Qh7, value });
+        expected.emplace_back(Qcode::Qh7, value);
+      }
+      queue.failOn = Qcode::Qh7;
+      ASSERT_THROW(queue.flushBuffer(), std::runtime_error);
+      queue.writeToBuffer({ Qcode::Qh8, 1 });
+      EXPECT_THROW(queue.writeToBuffer({ Qcode::Qh9, 1 }), std::runtime_error);
+      queue.failOn.reset();
+
+      queue.flushBuffer();
+      EXPECT_EQ(queue.values, expected);
+      EXPECT_TRUE(queue.hasBufferedUpdates());
+      queue.flushBuffer();
+      expected.emplace_back(Qcode::Qh8, 1);
+      EXPECT_EQ(queue.values, expected);
+      EXPECT_FALSE(queue.hasBufferedUpdates());
+    }
+
+    TEST(TcpClientQueueTest, RejectsExcessTextAndReleasesCapacityAfterFlush) {
+      class TextQueue final : public Client {
+      public:
+        TextQueue() : Client("Test text queue") {}
+        std::size_t writtenBytes = 0;
+
+      private:
+        auto flushElement(const QcodeValueData& update) -> void override {
+          writtenBytes += update.textValue().size();
+        }
+      };
+      TextQueue queue;
+      queue.writeToBuffer({ Qcode::Qs120, std::string(Client::kMaxBufferedTextBytes, 'x') });
+      EXPECT_THROW(queue.writeToBuffer({ Qcode::Qs120, "y" }), std::runtime_error);
+      queue.flushBuffer();
+      EXPECT_EQ(queue.writtenBytes, Client::kMaxBufferedTextBytes);
+      queue.writeToBuffer({ Qcode::Qs120, "z" });
+      queue.flushBuffer();
+      EXPECT_EQ(queue.writtenBytes, Client::kMaxBufferedTextBytes + 1);
+    }
+
     class RecordingReceiver final : public FromTCPIPClient {
     public:
       RecordingReceiver() : FromTCPIPClient("Test receiver") {}

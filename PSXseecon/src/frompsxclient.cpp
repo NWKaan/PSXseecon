@@ -19,6 +19,8 @@
 
 #include <bit>
 
+#include <gsl/util>
+
 namespace nwk {
   using namespace std::literals;
  
@@ -83,7 +85,15 @@ namespace {
     }
 
     const std::lock_guard lock(pendingMessagesMutex_);
+    if (bufferedMessageCount_ == kMaxBufferedMessages) {
+      throw std::runtime_error(std::format("{} message queue reached its {} entry limit", clientName_, kMaxBufferedMessages));
+    }
+    if (line.size() > kMaxBufferedMessageBytes - bufferedMessageBytes_) {
+      throw std::runtime_error(std::format("{} message queue exceeds its {} byte limit", clientName_, kMaxBufferedMessageBytes));
+    }
     pendingMessages_.emplace_back(line);
+    ++bufferedMessageCount_;
+    bufferedMessageBytes_ += line.size();
   }
 
   auto FromPSXClient::decodeBufferedMessages() -> void {
@@ -92,6 +102,20 @@ namespace {
       const std::lock_guard lock(pendingMessagesMutex_);
       messages.swap(pendingMessages_);
     }
+    if (messages.empty()) {
+      return;
+    }
+    const auto releaseBatch = gsl::finally([&] {
+      const auto count = messages.size();
+      std::size_t bytes = 0;
+      for (const auto& message : messages) {
+        bytes += message.size();
+      }
+      messages.clear();
+      const std::lock_guard lock(pendingMessagesMutex_);
+      bufferedMessageCount_ -= count;
+      bufferedMessageBytes_ -= bytes;
+    });
     for (const auto& message : messages) {
       try {
         decodeQcode(message);

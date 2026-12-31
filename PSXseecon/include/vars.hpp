@@ -21,7 +21,6 @@
 namespace nwk {
 	class Client;
 	class VarPool;
-	struct QcodeValueData;
 
 	class Var {
 	public:
@@ -80,8 +79,6 @@ namespace nwk {
 
 	auto updateOCCduKeys(const CDUArray& codes) noexcept -> void;
 
-	auto gf_getIFRData() -> std::optional<QcodeValueData>;
-
 	enum class LCR : uint32_t {
 		left, center, right
 	};
@@ -92,13 +89,6 @@ namespace nwk {
 		MinMax(const int32_t min, const int32_t max) noexcept;
 		MinMax(const int32_t max) noexcept;  // min = 0
 	};
-
-	struct DeltaColVal {
-		nwk::Qcode qcode;
-		std::string val;
-	};
-
-	auto gf_getDCVData() -> std::optional<DeltaColVal>;
 
 	class CollectionVar;
 
@@ -330,6 +320,8 @@ namespace nwk {
 	private:
 		std::vector<bool> registered_elements_;
 	};
+
+	inline constexpr int32_t kRcpRotaryDeltaLimit{ 8 };
 
 	class QsDeltaCollectionVar final : public CollectionVar {
 	public:

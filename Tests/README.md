@@ -17,7 +17,7 @@ Build PSXseecon in Production | x64 and run the integration suite from the repos
 
     python .\Tests\test_app_integration.py -v
 
-The suite starts PSXseecon.exe with a temporary configuration and local PSX and SIOC test servers. It checks startup, connection retries when either server starts late, an HDG encoder and display round trip, TCP connection loss on either side, and shutdown from the window or either server. Keep localhost port 10747 free for the PSX test server. SIOC uses a dynamically assigned port.
+The suite starts PSXseecon.exe with a temporary configuration and local PSX and SIOC test servers. It checks startup, connection retries when either server starts late, an HDG encoder and display round trip, switch order during a burst of encoder steps, TCP connection loss on either side, and shutdown from the window or either server. Keep localhost port 10747 free for the PSX test server. SIOC uses a dynamically assigned port.
 
 ## Live MCP encoder test
 

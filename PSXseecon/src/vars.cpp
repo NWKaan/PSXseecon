@@ -17,7 +17,7 @@
 #include "varpool.hpp"
 
 #include <iterator>
-#include <queue>
+#include <utility>
 
 namespace nwk {
 	using namespace std::literals;
@@ -105,11 +105,6 @@ namespace nwk {
 		48, 47, 42, 70, 40, 66, 65, 64, 63, 62, 43, 70, 56, 61, 60, 59, 58, 57, 44, 70, 55, 54, 53, 52, 51, 46, 45
 	};
 
-	std::queue<QcodeValueData> l_InfiniteRotaryQueue_;
-	std::queue<DeltaColVal> l_DeltaCollectionQueue_;
-	std::mutex if_mutex;
-	std::mutex dc_mutex;
-
 	MinMax::MinMax(const int32_t min, const int32_t max) noexcept
 		:
 		min{min},
@@ -122,36 +117,6 @@ namespace nwk {
 		min{0},
 		max{max} {
 		static_assert(sizeof(MinMax) == 8);
-	}
-
-	auto lf_putIFRInQueue(QcodeValueData&& e) {
-		const std::lock_guard mut(if_mutex);
-		l_InfiniteRotaryQueue_.push(std::move(e));
-	}
-
-	auto gf_getIFRData() -> std::optional<QcodeValueData> {
-		const std::lock_guard mut(if_mutex);
-		if (l_InfiniteRotaryQueue_.empty()) {
-			return std::nullopt;
-		}
-		auto update = l_InfiniteRotaryQueue_.front();
-		l_InfiniteRotaryQueue_.pop();
-		return update;
-	}
-
-	auto lf_putDCVInQueue(DeltaColVal e) {
-		const std::lock_guard mut(dc_mutex);
-		l_DeltaCollectionQueue_.push(std::move(e));
-	}
-
-	auto gf_getDCVData() -> std::optional<DeltaColVal> {
-		const std::lock_guard mut(dc_mutex);
-		if (l_DeltaCollectionQueue_.empty()) {
-			return std::nullopt;
-		}
-		auto update = std::move(l_DeltaCollectionQueue_.front());
-		l_DeltaCollectionQueue_.pop();
-		return update;
 	}
 
 	auto updateOCCduKeys(const CDUArray& codes) noexcept -> void {
@@ -551,7 +516,7 @@ namespace nwk {
 
 	auto InfiniteRotarySelector::act() -> void {
 		if (val_ != 0) {
-			lf_putIFRInQueue(QcodeValueData{qcode_, boundedDelta()});
+			toPSX_.writeToBuffer({qcode_, RotaryDelta{boundedDelta(), deltaLimit_}});
 			val_ = 0;
 		}
 	}
@@ -716,15 +681,11 @@ namespace nwk {
 
 
 	auto QsDeltaCollectionVar::act() -> void {
-		std::string payload;
-		for (const auto step : elements_) {
-			std::format_to(std::back_inserter(payload), "{};", step);
+		for (uint32_t field = 0; field < num_elements_; ++field) {
+			if (const auto step = std::exchange(elements_[field], 0); step != 0) {
+				toPSX_.writeToBuffer({qcode_, RotaryDelta{step, kRcpRotaryDeltaLimit, field}});
+			}
 		}
-		if (!payload.empty()) {
-			payload.pop_back();
-		}
-		std::ranges::fill(elements_, 0);
-		lf_putDCVInQueue(DeltaColVal{ qcode_, std::move(payload) });
 	}
 
 
@@ -734,11 +695,10 @@ namespace nwk {
   }
 
   auto QsDeltaCollectionVar2::act() -> void {
-    const auto step = elements_[0];
-    const bool bigStepSelected = elements_[1] != 0;
-    auto payload = std::format("0;{};{}", bigStepSelected ? step : 0, bigStepSelected ? 0 : step);
-    elements_[0] = 0;
-    lf_putDCVInQueue(DeltaColVal{qcode_, std::move(payload)});
+    if (const auto step = std::exchange(elements_[0], 0); step != 0) {
+      const auto field = elements_[1] != 0 ? 1U : 2U;
+      toPSX_.writeToBuffer({qcode_, RotaryDelta{step, kRcpRotaryDeltaLimit, field}});
+    }
   }
 
 
@@ -1220,10 +1180,11 @@ namespace nwk {
 			return;
 		}
 
-		sendToPSX(key);
 		if (key == kClrKey) {
-			gf_sendCDUClearDelayed(qcode_);
+			toPSX_.writeToBuffer({qcode_, key, QcodeValueData::AfterSend::ReleaseCduClear});
+			return;
 		}
+		sendToPSX(key);
 	}
 
 	auto OCKeyboard::getType() const -> std::string {

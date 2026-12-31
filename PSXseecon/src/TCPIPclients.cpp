@@ -19,12 +19,43 @@
 namespace nwk {
 	using namespace std::literals;
 
-	QcodeValueData::QcodeValueData(Qcode q, int32_t value) noexcept
-		: qcode{q}, value_{value} {
+	QcodeValueData::QcodeValueData(Qcode q, int32_t value, AfterSend afterSend) noexcept
+		: qcode{q}, value_{value}, afterSend_{afterSend} {
 	}
 
 	QcodeValueData::QcodeValueData(Qcode q, std::string text) noexcept
 		: qcode{q}, value_{std::move(text)} {
+	}
+
+	QcodeValueData::QcodeValueData(Qcode q, RotaryDelta delta) noexcept
+		: qcode{q}, value_{delta} {
+	}
+
+	auto QcodeValueData::numericValue() const -> int32_t {
+		if (const auto* delta = rotaryDelta()) {
+			return delta->value;
+		}
+		return std::get<int32_t>(value_);
+	}
+
+	auto QcodeValueData::textSize() const noexcept -> std::size_t {
+		const auto* text = std::get_if<std::string>(&value_);
+		return text ? text->size() : 0;
+	}
+
+	auto QcodeValueData::mergeRotaryDelta(const QcodeValueData& next) noexcept -> bool {
+		auto* current = std::get_if<RotaryDelta>(&value_);
+		const auto* incoming = next.rotaryDelta();
+		if (!current || !incoming || qcode != next.qcode || current->rcpField != incoming->rcpField ||
+		    current->limit != incoming->limit || (current->value < 0) != (incoming->value < 0)) {
+			return false;
+		}
+		const auto total = static_cast<int64_t>(current->value) + incoming->value;
+		if (total < -static_cast<int64_t>(current->limit) || total > current->limit) {
+			return false;
+		}
+		current->value = static_cast<int32_t>(total);
+		return true;
 	}
 
 	auto Client::writeToBuffer(const Qcode q) -> void {
@@ -33,7 +64,20 @@ namespace nwk {
 
 	auto Client::writeToBuffer(QcodeValueData e) -> void {
 		const std::lock_guard queueLock(queue_mutex_);
+		// Only adjacent steps may merge. All intervening commands keep their place.
+		if (!queue_.empty() && queue_.back().mergeRotaryDelta(e)) {
+			return;
+		}
+		if (bufferedUpdates_ == kMaxBufferedUpdates) {
+			throw std::runtime_error(std::format("{} update queue reached its {} entry limit", clientName_, kMaxBufferedUpdates));
+		}
+		const auto textBytes = e.textSize();
+		if (textBytes > kMaxBufferedTextBytes - bufferedTextBytes_) {
+			throw std::runtime_error(std::format("{} update queue exceeds its {} byte text limit", clientName_, kMaxBufferedTextBytes));
+		}
 		queue_.push_back(std::move(e));
+		++bufferedUpdates_;
+		bufferedTextBytes_ += textBytes;
 	}
 
 	auto Client::hasBufferedUpdates() -> bool {
@@ -59,8 +103,22 @@ namespace nwk {
 			return;
 		}
 		// If processing throws, the remaining batch stays ahead of new arrivals.
+		// The production loop flushes encoder deltas once per 50 ms tick.
+		bool sentQhDelta = false;
+		bool sentRcpDelta = false;
 		while (!flush_queue_.empty()) {
-			flushElement(flush_queue_.front());
+			const auto& update = flush_queue_.front();
+			if (const auto* delta = update.rotaryDelta()) {
+				auto& sentDelta = delta->rcpField ? sentRcpDelta : sentQhDelta;
+				if (sentDelta) {
+					break;
+				}
+				sentDelta = true;
+			}
+			flushElement(update);
+			const std::lock_guard queueLock(queue_mutex_);
+			bufferedTextBytes_ -= update.textSize();
+			--bufferedUpdates_;
 			flush_queue_.pop_front();
 		}
 		endOfFlush();

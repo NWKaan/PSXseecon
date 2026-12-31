@@ -78,8 +78,6 @@ namespace nwk {
  
     std::vector<Var*> l_infovars; // to be checked at 5Hz
 
-    QcodeVector l_pendingCduClearReleases;
-
   } // namespace unnamed
 
   Client& InfoVar::toSIOC_{ *l_toSIOCPtr };
@@ -176,36 +174,16 @@ namespace nwk {
       return true;
     }
 
-    auto lf_queueCduClearReleases() -> void {
-      // Release CLR keys from the previous tick before SIOC queues any new presses.
-      while (!l_pendingCduClearReleases.empty()) {
-        const auto q = l_pendingCduClearReleases.back();
-        l_pendingCduClearReleases.pop_back();
-        l_toPSXPtr->writeToBuffer({q, -1});
-      }
-    }
-
-    auto lf_queueRotaryUpdates() -> void {
-      // Take at most one update from each queue per tick.
-      if (const auto rotary = gf_getIFRData()) {
-        l_toPSXPtr->writeToBuffer(*rotary);
-      }
-      if (auto collection = gf_getDCVData()) {
-        l_toPSXPtr->writeToBuffer({collection->qcode, std::move(collection->val)});
-      }
-    }
-
     auto lf_processTick(bool periodicChecksDue) -> void {
       l_fromPSXPtr->decodeBufferedMessages();
       l_fromPSXPtr->flushBuffer();
-      lf_queueCduClearReleases();
+      l_toPSXPtr->sendCduClearReleases();
       l_fromSIOCPtr->flushBuffer();
       if (periodicChecksDue) {
         for (auto* var : l_infovars) {
           var->check();
         }
       }
-      lf_queueRotaryUpdates();
       l_toPSXPtr->flushBuffer();
       l_toSIOCPtr->flushBuffer();
       if (g_CfgCduScreen && periodicChecksDue) {
@@ -736,10 +714,6 @@ namespace nwk {
       return static_cast<LRESULT>(0);
     }
   }  // namespace unnamed
-
-  auto gf_sendCDUClearDelayed(const Qcode var) -> void {
-    l_pendingCduClearReleases.push_back(var);
-  }
 
   namespace {
     [[nodiscard]] auto lf_cduConfigured() -> bool {

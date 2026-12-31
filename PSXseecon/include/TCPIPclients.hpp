@@ -28,16 +28,31 @@
 
 namespace nwk {
 
-  struct QcodeValueData final {
-    Qcode qcode;
-    QcodeValueData(Qcode q, int32_t value) noexcept;
-    QcodeValueData(Qcode q, std::string text) noexcept;
+  struct RotaryDelta final {
+    int32_t value;
+    int32_t limit;
+    std::optional<uint32_t> rcpField{};
+  };
 
-    [[nodiscard]] auto numericValue() const -> int32_t { return std::get<int32_t>(value_); }
+  struct QcodeValueData final {
+    enum class AfterSend { None, ReleaseCduClear };
+
+    Qcode qcode;
+    QcodeValueData(Qcode q, int32_t value, AfterSend afterSend = AfterSend::None) noexcept;
+    QcodeValueData(Qcode q, std::string text) noexcept;
+    QcodeValueData(Qcode q, RotaryDelta delta) noexcept;
+
+    [[nodiscard]] auto numericValue() const -> int32_t;
     [[nodiscard]] auto textValue() const -> const std::string& { return std::get<std::string>(value_); }
+    [[nodiscard]] auto rotaryDelta() const noexcept -> const RotaryDelta* { return std::get_if<RotaryDelta>(&value_); }
+    [[nodiscard]] auto releasesCduClear() const noexcept -> bool { return afterSend_ == AfterSend::ReleaseCduClear; }
 
   private:
-    std::variant<int32_t, std::string> value_;
+    friend class Client;
+    [[nodiscard]] auto textSize() const noexcept -> std::size_t;
+    [[nodiscard]] auto mergeRotaryDelta(const QcodeValueData& next) noexcept -> bool;
+    std::variant<int32_t, std::string, RotaryDelta> value_;
+    AfterSend afterSend_{ AfterSend::None };
   };
 
   //
@@ -46,6 +61,9 @@ namespace nwk {
   //
   class Client {
   public:
+    static constexpr std::size_t kMaxBufferedUpdates = 8'192;
+    static constexpr std::size_t kMaxBufferedTextBytes = 4 * 1024 * 1024;
+
     virtual ~Client() = default;
 
     Client(Client const& v) = delete;
@@ -57,7 +75,7 @@ namespace nwk {
     auto writeToBuffer(QcodeValueData e) -> void;
     [[nodiscard]] auto hasBufferedUpdates() -> bool;
     [[nodiscard]] auto hasBufferedUpdate(Qcode q) -> bool;
-    auto flushBuffer() -> void;  // process one batch by calling flushElement for each value.
+    auto flushBuffer() -> void;  // Process in FIFO order with at most one Qh and one RCP encoder delta.
 
   protected:
     explicit Client(std::string clientName);  // Client cannot be instantiated, only subclasses...
@@ -73,6 +91,9 @@ namespace nwk {
   private:
     std::deque<QcodeValueData> queue_;
     std::mutex queue_mutex_;
+    // Both queues count towards the limits, including work in progress in flush_queue_.
+    std::size_t bufferedUpdates_{ 0 };
+    std::size_t bufferedTextBytes_{ 0 };
     std::deque<QcodeValueData> flush_queue_;
     std::mutex flush_mutex_;
   };

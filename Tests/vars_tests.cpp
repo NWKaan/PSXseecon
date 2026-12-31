@@ -43,9 +43,6 @@ namespace nwk {
       }
 
       void TearDown() override {
-        while (const auto delta = gf_getDCVData()) {
-          ADD_FAILURE() << "Unsent collection delta for " << gf_var2Qcode(delta->qcode);
-        }
         g_str = std::move(savedStrings_);
         VarsTest::TearDown();
       }
@@ -77,13 +74,7 @@ namespace nwk {
         for (auto& command : takePsxCommands()) {
           sender_->writeToBuffer(std::move(command));
         }
-        sender_->flushBuffer();
-      }
-
-      void flushPsxDeltas() {
-        // The application sends at most one collection delta per tick.
-        while (auto delta = gf_getDCVData()) {
-          sender_->writeToBuffer({ delta->qcode, std::move(delta->val) });
+        while (sender_->hasBufferedUpdates()) {
           sender_->flushBuffer();
         }
       }
@@ -457,19 +448,36 @@ namespace nwk {
         "Qs120=-123;97;310\r\nQs120=-123;97;-450\r\nQs120=-123;-77;-450\r\nQs120=250;-77;-450\r\nexit\r\n");
     }
 
-    TEST_F(CollectionVarsTest, SendsEachQueuedRcpEncoderDeltaOnTheRightQsCodeAndField) {
+    TEST_F(CollectionVarsTest, MergesRcpEncoderStepsOnTheirOwnFieldAndKeepsSwitchesInOrder) {
       ASSERT_NO_FATAL_FAILURE(startUpdates({
-        Qcode::BigFreqKnobL, Qcode::SmallFreqKnobL, Qcode::HFSensL, Qcode::BigFreqKnobC
+        Qcode::BigFreqKnobL, Qcode::SmallFreqKnobL, Qcode::HFSensL, Qcode::BigFreqKnobC, Qcode::Qh6
       }));
 
       updateControls({
-        { Qcode::BigFreqKnobL, -2 }, { Qcode::SmallFreqKnobL, 3 }, { Qcode::BigFreqKnobC, 4 },
-        { Qcode::HFSensL, -10 }, { Qcode::BigFreqKnobL, 0 }, { Qcode::SmallFreqKnobL, -1 }
+        { Qcode::BigFreqKnobL, -2 }, { Qcode::BigFreqKnobL, -1 }, { Qcode::Qh6, 1 },
+        { Qcode::SmallFreqKnobL, 3 }, { Qcode::BigFreqKnobC, 4 },
+        { Qcode::HFSensL, -10 }, { Qcode::Qh6, 0 },
+        { Qcode::BigFreqKnobL, 0 }, { Qcode::SmallFreqKnobL, -1 }
       });
-      EXPECT_TRUE(takePsxOutput().empty());
-      flushPsxDeltas();
+      flushPsxUpdates();
 
-      EXPECT_EQ(finishPsxWire(), "Qs109=0;2;0\r\nQs109=0;0;-3\r\nQs110=0;-4;0\r\nQs109=8;0;0\r\nQs109=0;0;1\r\nexit\r\n");
+      EXPECT_EQ(finishPsxWire(), "Qs109=0;3;0\r\nQh6=1\r\nQs109=0;0;-3\r\nQs110=0;-4;0\r\n"
+        "Qs109=8;0;0\r\nQh6=0\r\nQs109=0;0;1\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, KeepsTheSelectedStepSizeWithEachQueuedSingleRcpEncoderDelta) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::Qh6 }));
+      QsDeltaCollectionVar2 encoder{Qcode::Qs109, "Single RCP encoder"};
+      encoder.preInitialise(pool());
+      encoder.setElementValue(0, 3);
+      encoder.setElementValue(1, 1);
+      encoder.setElementValue(0, 2);
+      encoder.setElementValue(0, 1);
+      encoder.setElementValue(1, 0);
+      encoder.setElementValue(0, -2);
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qs109=0;0;3\r\nQs109=0;3;0\r\nQs109=0;0;-2\r\nexit\r\n");
     }
 
     TEST_F(CollectionVarsTest, SendsOnlyTheRegisteredMomentaryContactOnQh386) {

@@ -43,19 +43,15 @@ namespace nwk {
         ASSERT_NO_FATAL_FAILURE(startReceiver({ encoder, display }));
         FromSiocClient fromSioc;
         fromSioc.initInicio({ encoder }, pool());
-        ASSERT_FALSE(gf_getIFRData().has_value());
+        ASSERT_TRUE(takePsxOutput().empty());
 
         for (const int update : { 0, -1, 0, 1 }) {
           fromSioc.decodeMessage(std::format("Arn.Resp:{}={}:\r\n", gf_qcodeIndex(encoder), update));
         }
         fromSioc.flushBuffer();
 
-        std::vector<Output> deltas;
-        while (const auto delta = gf_getIFRData()) {
-          deltas.emplace_back(delta->qcode, delta->numericValue());
-        }
         const std::vector<Output> expected{ { encoder, 1 }, { encoder, -1 } };
-        EXPECT_EQ(deltas, expected);
+        EXPECT_EQ(takePsxOutput(), expected);
       }
 
       void expectOutput(const std::vector<Output>& expected) {

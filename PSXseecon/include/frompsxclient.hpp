@@ -13,6 +13,7 @@
 #include "rcp_display.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <span>
@@ -26,6 +27,9 @@ namespace nwk {
 
 	class FromPSXClient final : public FromTCPIPClient {
 	public:
+		static constexpr std::size_t kMaxBufferedMessages = 8'192;
+		static constexpr std::size_t kMaxBufferedMessageBytes = 4 * 1024 * 1024;
+
 		FromPSXClient();
 		~FromPSXClient() = default;
 		// The pool must outlive the client.
@@ -107,6 +111,9 @@ namespace nwk {
 
 		std::mutex pendingMessagesMutex_;
 		std::vector<std::string> pendingMessages_;
+		// Include the batch currently being decoded as well as messages still waiting.
+		std::size_t bufferedMessageCount_{ 0 };
+		std::size_t bufferedMessageBytes_{ 0 };
 
 		int32_t ATActive_ = 0;
 		QcodeVector demandCodes_;

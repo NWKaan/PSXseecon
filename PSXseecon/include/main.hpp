@@ -15,8 +15,6 @@
 
 namespace nwk {
 
-	auto gf_sendCDUClearDelayed(const Qcode var) -> void;
-
 	inline TxtFileWriter g_log;
 	inline Gui g_gui;
 

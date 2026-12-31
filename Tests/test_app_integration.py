@@ -125,7 +125,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
         return process
 
     @contextmanager
-    def running_application(self, late_peer=None):
+    def running_application(self, late_peer=None, extra_controls=()):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
             listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, PSX_PORT)}
@@ -133,7 +133,8 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 if name != late_peer:
                     listener.listen(1)
             sioc_port = listeners["SIOC"].getsockname()[1]
-            write_ssi_file(directory / "Integration.ssi", {HDG.control, HDG.display})
+            controls = {HDG.control, *extra_controls}
+            write_ssi_file(directory / "Integration.ssi", controls | {HDG.display})
             (directory / "PSXseecon.cfg").write_text(
                 "CONFIG_FILE=Integration.ssi\n"
                 "IOCP_HOSTADDRESS=127.0.0.1\n"
@@ -153,7 +154,8 @@ class ApplicationIntegrationTest(unittest.TestCase):
                     listeners[late_peer].listen(1)
                     peers[late_peer] = Peer(stack, late_peer, listeners[late_peer])
                 sioc, psx = peers["SIOC"], peers["PSX"]
-                sioc.expect_line(f"Arn.Inicio:{HDG.control}:\r\n".encode("ascii"))
+                registration = "".join(f"{number}:" for number in sorted(controls))
+                sioc.expect_line(f"Arn.Inicio:{registration}\r\n".encode("ascii"))
                 send_update(sioc.connection, HDG.control, 0)
                 psx.send(b"Qi12=1\r\nQi36=1\r\nQi33=273\r\n")
                 sioc.expect_line(f"Arn.Resp:{HDG.display}={0x273}:\r\n".encode("ascii"))
@@ -217,6 +219,28 @@ class ApplicationIntegrationTest(unittest.TestCase):
         self.assert_exited(process, log, "E_USER_CLOSE")
         psx.expect_eof()
         sioc.expect_eof()
+
+    def test_heading_burst_preserves_switch_order_and_encoder_steps(self):
+        switch = 1006
+        with self.running_application(extra_controls=(switch,)) as (process, psx, sioc, log):
+            sioc.send(
+                b"Arn.Resp:" + b"1078=-1:" * 40 + b"1006=1:"
+                + b"1078=1:" * 35 + b"1006=0:\r\n"
+            )
+            for expected, switch_command in ((40, b"Qh6=1\r\n"), (-35, b"Qh6=0\r\n")):
+                total = 0
+                while True:
+                    line = psx.messages.readline()
+                    if line == switch_command:
+                        break
+                    self.assertTrue(line.startswith(b"Qh78="), line)
+                    step = int(line.partition(b"=")[2])
+                    self.assertGreater(step * expected, 0)
+                    self.assertLessEqual(abs(step), 16)
+                    total += step
+                    self.assertLessEqual(abs(total), abs(expected))
+                self.assertEqual(total, expected)
+            self.close_application(process, psx, sioc, log)
 
     def test_psx_server_can_start_late(self):
         with self.running_application(late_peer="PSX") as (process, psx, sioc, log):

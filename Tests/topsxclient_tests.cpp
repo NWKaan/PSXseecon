@@ -110,6 +110,28 @@ namespace nwk {
       EXPECT_EQ(finishWire(), "exit\r\n");
     }
 
+    TEST_F(ToPsxClientTest, ReleasesCduClearKeysInOrderOnTheTickAfterTheirPressesAreSent) {
+      sender_->writeToBuffer({ Qcode::Qh78, RotaryDelta{16, 16} });
+      sender_->writeToBuffer({ Qcode::Qh78, RotaryDelta{5, 16} });
+      sender_->writeToBuffer({ Qcode::Qh401, 39, QcodeValueData::AfterSend::ReleaseCduClear });
+      sender_->writeToBuffer({ Qcode::Qh403, 39, QcodeValueData::AfterSend::ReleaseCduClear });
+      sender_->writeToBuffer({ Qcode::Qh78, RotaryDelta{4, 16} });
+
+      sender_->sendCduClearReleases();
+      sender_->flushBuffer();
+      EXPECT_TRUE(sender_->hasBufferedUpdates());
+
+      sender_->sendCduClearReleases();
+      sender_->flushBuffer();
+      EXPECT_TRUE(sender_->hasBufferedUpdates());
+
+      sender_->sendCduClearReleases();
+      sender_->flushBuffer();
+      EXPECT_FALSE(sender_->hasBufferedUpdates());
+      EXPECT_EQ(finishWire(), "Qh78=16\r\nQh78=5\r\nQh401=39\r\nQh403=39\r\n"
+        "Qh401=-1\r\nQh403=-1\r\nQh78=4\r\nexit\r\n");
+    }
+
     TEST_F(ToPsxClientTest, SendsDemandRequestsForQiAndQsOnly) {
       sender_->demandFor(Qcode::Qi33);
       sender_->demandFor(Qcode::Qs458);

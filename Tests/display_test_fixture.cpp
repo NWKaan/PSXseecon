@@ -2,8 +2,6 @@
 #include "readcfg.hpp"
 #include "vars.hpp"
 
-#include <stdexcept>
-
 namespace nwk {
   namespace {
     using test::Output;
@@ -14,7 +12,9 @@ namespace nwk {
       explicit RecordingClient(std::string name) : Client(std::move(name)) {}
 
       auto takeCommands() -> std::vector<QcodeValueData> {
-        flushBuffer();
+        while (hasBufferedUpdates()) {
+          flushBuffer();
+        }
         return std::exchange(output_, {});
       }
 
@@ -44,10 +44,6 @@ namespace nwk {
   Client& InfoVar::toSIOC_{ testSioc };
   Client& ControlVar::toPSX_{ testPsx };
   constinit bool ControlVar::syncPhase_{ true };
-
-  auto gf_sendCDUClearDelayed(const Qcode) -> void {
-    throw std::logic_error("Unexpected CDU command during a display integration test");
-  }
 
   void test::DisplayReceiveFixture::startReceiver(const QcodeSet& configuredDisplays) {
     gf_initReadCfg();

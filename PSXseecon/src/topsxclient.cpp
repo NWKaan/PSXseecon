@@ -73,6 +73,14 @@ namespace nwk {
 		sendData(kexitStr + "\r\n");
 	}
 
+	auto ToPSXClient::sendCduClearReleases() -> void {
+		for (const auto q : pendingCduClearReleases_) {
+			appendQMessage('h', gf_qcodeNumber(q, Qcode::Qh0), -1);
+		}
+		pendingCduClearReleases_.clear();
+		endOfFlush();
+	}
+
 	auto ToPSXClient::endOfFlush() -> void {
 		if (!flushbuf_.empty()) {
 			sendData(flushbuf_);
@@ -93,7 +101,13 @@ namespace nwk {
 			g_gui.changeCdu();
 		} else if (q < Qcode::QsSIZE) {
 			const auto num = gf_qcodeNumber(q, Qcode::Qs0);
-			appendQMessage('s', num, e.textValue());
+			if (const auto* delta = e.rotaryDelta(); delta && delta->rcpField) {
+				const auto field = *delta->rcpField;
+				appendQMessage('s', num, std::format("{};{};{}",
+					field == 0 ? delta->value : 0, field == 1 ? delta->value : 0, field == 2 ? delta->value : 0));
+			} else {
+				appendQMessage('s', num, e.textValue());
+			}
 		} else if (q >= Qcode::Qh0 && q < Qcode::QhSIZE) {
 			const auto num = gf_qcodeNumber(q, Qcode::Qh0);
 			auto value = e.numericValue();
@@ -103,6 +117,10 @@ namespace nwk {
 				current = value;
 			}
 			appendQMessage('h', num, value);
+			// Start the delay when the key press is sent, even if encoders deferred it.
+			if (e.releasesCduClear()) {
+				pendingCduClearReleases_.push_back(q);
+			}
 		} else if (isWireQi(q)) {
 			appendQMessage('i', gf_qcodeNumber(q, Qcode::Qi0), e.numericValue());
 		} else if (q >= Qcode::Qexpanded) {

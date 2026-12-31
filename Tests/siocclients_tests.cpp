@@ -14,25 +14,12 @@ namespace nwk {
   namespace {
     using test::Output;
 
-    auto takeRotaryUpdates() -> std::vector<Output> {
-      std::vector<Output> updates;
-      while (const auto delta = gf_getIFRData()) {
-        updates.emplace_back(delta->qcode, delta->numericValue());
-      }
-      return updates;
-    }
-
     class FromSiocClientTest : public test::DisplayReceiveFixture {
     protected:
       void SetUp() override {
         const QcodeSet controls{ Qcode::Qh77, Qcode::Qh78 };
         ASSERT_NO_FATAL_FAILURE(startReceiver(controls));
         fromSioc_.initInicio(controls, pool());
-      }
-
-      void TearDown() override {
-        takeRotaryUpdates();
-        DisplayReceiveFixture::TearDown();
       }
 
       void expectRejected(std::string_view message, std::string_view reason) {
@@ -56,13 +43,13 @@ namespace nwk {
 
       EXPECT_TRUE(fromSioc_.hasBufferedUpdate(Qcode::Qh77));
       EXPECT_TRUE(fromSioc_.hasBufferedUpdate(Qcode::Qh78));
-      EXPECT_TRUE(takeRotaryUpdates().empty());
+      EXPECT_TRUE(takePsxOutput().empty());
 
       fromSioc_.flushBuffer();
       const std::vector<Output> expected{
         { Qcode::Qh78, 2 }, { Qcode::Qh77, -3 }, { Qcode::Qh78, -1 }, { Qcode::Qh77, 4 },
       };
-      EXPECT_EQ(takeRotaryUpdates(), expected);
+      EXPECT_EQ(takePsxOutput(), expected);
       EXPECT_FALSE(fromSioc_.hasBufferedUpdates());
     }
 
@@ -71,7 +58,7 @@ namespace nwk {
       fromSioc_.flushBuffer();
 
       const std::vector<Output> expected{ { Qcode::Qh78, 16 }, { Qcode::Qh77, -16 } };
-      EXPECT_EQ(takeRotaryUpdates(), expected);
+      EXPECT_EQ(takePsxOutput(), expected);
     }
 
     TEST_F(FromSiocClientTest, EmptyMessagesAndKeepaliveWithoutASenderLeaveTheQueueEmpty) {
@@ -115,7 +102,7 @@ namespace nwk {
       fromSioc_.flushBuffer();
 
       const std::vector<Output> expected{ { Qcode::Qh78, 1 } };
-      EXPECT_EQ(takeRotaryUpdates(), expected);
+      EXPECT_EQ(takePsxOutput(), expected);
     }
 
     class ToSiocClientTest : public test::DisplayReceiveFixture {
@@ -128,7 +115,6 @@ namespace nwk {
 
       void TearDown() override {
         sender_.reset();
-        takeRotaryUpdates();
         DisplayReceiveFixture::TearDown();
       }
 
@@ -202,7 +188,7 @@ namespace nwk {
       }
 
       const std::vector<Output> expected{ { Qcode::Qh78, 1 } };
-      EXPECT_EQ(takeRotaryUpdates(), expected);
+      EXPECT_EQ(takePsxOutput(), expected);
       EXPECT_EQ(finishWire(), "Arn.Vivo:\r\nArn.Fin:\r\n");
     }
 

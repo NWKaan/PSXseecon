@@ -2375,29 +2375,29 @@ namespace nwk {
 		ch_CollRotSwitchTerminal(Qcode::GainFoMax, "GainFoMax"s, Qcode::Qs105, 3, 9);
 
 		if (rcp.left) {
-			ch_CollInfiniteRotarySelector(Qcode::HFSensL, "HFSensL"s, 8, Qcode::Qs109, 0, *g_CfgInvertHfSensL);
-			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobL, "BigFreqKnobL"s, 8, Qcode::Qs109, 1, *g_CfgInvertBigFreqKnobL);
-			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobL, "SmallFreqKnobL"s, 8, Qcode::Qs109, 2, *g_CfgInvertSmallFreqKnobL);
+			ch_CollInfiniteRotarySelector(Qcode::HFSensL, "HFSensL"s, kRcpRotaryDeltaLimit, Qcode::Qs109, 0, *g_CfgInvertHfSensL);
+			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobL, "BigFreqKnobL"s, kRcpRotaryDeltaLimit, Qcode::Qs109, 1, *g_CfgInvertBigFreqKnobL);
+			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobL, "SmallFreqKnobL"s, kRcpRotaryDeltaLimit, Qcode::Qs109, 2, *g_CfgInvertSmallFreqKnobL);
 		} else {
-			ch_CollInfiniteRotarySelector(Qcode::BigSmallFreqKnobL, "BigSmallFreqKnobL"s, 8, Qcode::Qs109, 0, *g_CfgInvertBigFreqKnobL);
+			ch_CollInfiniteRotarySelector(Qcode::BigSmallFreqKnobL, "BigSmallFreqKnobL"s, kRcpRotaryDeltaLimit, Qcode::Qs109, 0, *g_CfgInvertBigFreqKnobL);
 			ch_CollOnOffSwitch(Qcode::BigSmallFreqSwitchL, "BigSmallFreqSwitchL"s, Qcode::Qs109, 1);
 		}
 
 		if (rcp.center) {
-			ch_CollInfiniteRotarySelector(Qcode::HFSensC, "HFSensC"s, 8, Qcode::Qs110, 0, *g_CfgInvertHfSensC);
-			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobC, "BigFreqKnobC"s, 8, Qcode::Qs110, 1, *g_CfgInvertBigFreqKnobC);
-			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobC, "SmallFreqKnobC"s, 8, Qcode::Qs110, 2, *g_CfgInvertSmallFreqKnobC);
+			ch_CollInfiniteRotarySelector(Qcode::HFSensC, "HFSensC"s, kRcpRotaryDeltaLimit, Qcode::Qs110, 0, *g_CfgInvertHfSensC);
+			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobC, "BigFreqKnobC"s, kRcpRotaryDeltaLimit, Qcode::Qs110, 1, *g_CfgInvertBigFreqKnobC);
+			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobC, "SmallFreqKnobC"s, kRcpRotaryDeltaLimit, Qcode::Qs110, 2, *g_CfgInvertSmallFreqKnobC);
 		} else {
-			ch_CollInfiniteRotarySelector(Qcode::BigSmallFreqKnobC, "BigSmallFreqKnobC"s, 8, Qcode::Qs110, 0, *g_CfgInvertBigFreqKnobC);
+			ch_CollInfiniteRotarySelector(Qcode::BigSmallFreqKnobC, "BigSmallFreqKnobC"s, kRcpRotaryDeltaLimit, Qcode::Qs110, 0, *g_CfgInvertBigFreqKnobC);
 			ch_CollOnOffSwitch(Qcode::BigSmallFreqSwitchC, "BigSmallFreqSwitchC"s, Qcode::Qs110, 1);
 		}
 
 		if (rcp.right) {
-			ch_CollInfiniteRotarySelector(Qcode::HFSensR, "HFSensR"s, 8, Qcode::Qs111, 0, *g_CfgInvertHfSensR);
-			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobR, "BigFreqKnobR"s, 8, Qcode::Qs111, 1, *g_CfgInvertBigFreqKnobR);
-			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobR, "SmallFreqKnobR"s, 8, Qcode::Qs111, 2, *g_CfgInvertSmallFreqKnobR);
+			ch_CollInfiniteRotarySelector(Qcode::HFSensR, "HFSensR"s, kRcpRotaryDeltaLimit, Qcode::Qs111, 0, *g_CfgInvertHfSensR);
+			ch_CollInfiniteRotarySelector(Qcode::BigFreqKnobR, "BigFreqKnobR"s, kRcpRotaryDeltaLimit, Qcode::Qs111, 1, *g_CfgInvertBigFreqKnobR);
+			ch_CollInfiniteRotarySelector(Qcode::SmallFreqKnobR, "SmallFreqKnobR"s, kRcpRotaryDeltaLimit, Qcode::Qs111, 2, *g_CfgInvertSmallFreqKnobR);
 		} else {
-			ch_CollInfiniteRotarySelector(Qcode::BigSmallFreqKnobR, "BigSmallFreqKnobR"s, 8, Qcode::Qs111, 0, *g_CfgInvertBigFreqKnobR);
+			ch_CollInfiniteRotarySelector(Qcode::BigSmallFreqKnobR, "BigSmallFreqKnobR"s, kRcpRotaryDeltaLimit, Qcode::Qs111, 0, *g_CfgInvertBigFreqKnobR);
 			ch_CollOnOffSwitch(Qcode::BigSmallFreqSwitchR, "BigSmallFreqSwitchR"s, Qcode::Qs111, 1);
 		}
 

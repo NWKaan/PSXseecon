@@ -20,6 +20,7 @@ namespace nwk {
 		ToPSXClient();
 		~ToPSXClient() = default;
 		auto demandFor(Qcode q) const -> void;
+		auto sendCduClearReleases() -> void;
 		auto exit() -> void override;
 
 	protected:
@@ -30,5 +31,6 @@ namespace nwk {
 		template<typename T>
 		auto appendQMessage(char type, uint32_t num, const T& value) -> void;
 		std::string flushbuf_;
+		QcodeVector pendingCduClearReleases_;
 	};
 }

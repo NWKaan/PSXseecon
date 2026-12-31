@@ -164,6 +164,37 @@ namespace nwk {
       expectOutput({ { Qcode::TankMain1, 300272 } });
     }
 
+    TEST_F(FromPsxClientTest, RejectsExcessPendingMessagesAndAppliesAcceptedRowsInOrder) {
+      ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::Qh78 }));
+      for (std::size_t i = 1; i < FromPSXClient::kMaxBufferedMessages; ++i) {
+        receiver_.decodeMessage("Qh78=1\r\n");
+      }
+      receiver_.decodeMessage("Qh78=2\r\n");
+      EXPECT_THROW(receiver_.decodeMessage("Qh78=3\r\n"), std::runtime_error);
+      receiver_.decodeBufferedMessages();
+      receiver_.flushBuffer();
+      EXPECT_EQ(psxValue(Qcode::Qh78), 2);
+
+      receive({ "Qh78=4\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_EQ(psxValue(Qcode::Qh78), 4);
+    }
+
+    TEST_F(FromPsxClientTest, BoundsPendingMessageBytesAndReusesCapacityAfterDecoding) {
+      std::string message(ToTCPIPClient::kMaxReceivedLineBytes, 'x');
+      message.front() = 'Q';
+      message.back() = '\n';
+      const auto bytesPerMessage = message.size() - 1;
+      const auto count = FromPSXClient::kMaxBufferedMessageBytes / bytesPerMessage;
+      for (std::size_t i = 0; i < count; ++i) {
+        receiver_.decodeMessage(message);
+      }
+      EXPECT_THROW(receiver_.decodeMessage(message), std::runtime_error);
+      EXPECT_NO_THROW(receiver_.decodeBufferedMessages());
+      EXPECT_NO_THROW(receiver_.decodeMessage(message));
+      EXPECT_NO_THROW(receiver_.decodeBufferedMessages());
+    }
+
     TEST_F(FromPsxClientTest, SignalsPsxExitWithoutQueuingAValue) {
       ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::Qi219 }));
       EXPECT_THROW(receiver_.decodeMessage("exit\r\n"), ExitPSXReceivedException);
