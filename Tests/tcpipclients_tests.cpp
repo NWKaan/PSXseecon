@@ -2,15 +2,27 @@
 
 #include <algorithm>
 #include <chrono>
+#include <format>
 #include <iterator>
 #include <memory>
 #include <stdexcept>
+#include <string_view>
 #include <thread>
 
 namespace nwk {
   namespace {
     using namespace std::chrono;
     using BufferedValue = std::pair<Qcode, int32_t>;
+
+    template<typename Operation>
+    void expectTcpLimitError(Operation operation, std::string_view expected) {
+      try {
+        operation();
+        ADD_FAILURE() << "Expected a TCP buffer limit error";
+      } catch (const std::runtime_error& error) {
+        EXPECT_TRUE(std::string_view(error.what()).starts_with(expected)) << error.what();
+      }
+    }
 
     class RecordingQueue final : public Client {
     public:
@@ -170,6 +182,15 @@ namespace nwk {
         EXPECT_EQ(available, 0U);
       }
 
+      void sendLinePrefix(std::size_t length) {
+        const std::string chunk(16'384, 'x');
+        while (length != 0) {
+          const auto count = (std::min)(length, chunk.size());
+          ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive(std::string_view(chunk).substr(0, count)));
+          length -= count;
+        }
+      }
+
       auto drainOutbound(std::size_t length) -> std::string {
         const auto deadline = steady_clock::now() + seconds{ 10 };
         const auto peer = connection_.peerSocket();
@@ -244,6 +265,39 @@ namespace nwk {
       EXPECT_TRUE(receiver_.lines.front() == first + second + "tail\r\n");
     }
 
+    TEST_F(TcpIpClientTest, AcceptsALineAtTheLimitFollowedByAnotherLine) {
+      constexpr auto limit = ToTCPIPClient::kMaxReceivedLineBytes;
+      ASSERT_NO_FATAL_FAILURE(sendLinePrefix(limit - 2));
+      ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("\r"));
+      EXPECT_TRUE(receiver_.lines.empty());
+
+      ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("\nnext\n"));
+      ASSERT_EQ(receiver_.lines.size(), 2U);
+      EXPECT_TRUE(receiver_.lines.front() == std::string(limit - 2, 'x') + "\r\n");
+      EXPECT_EQ(receiver_.lines.back(), "next\n");
+    }
+
+    TEST_F(TcpIpClientTest, RejectsAnUnterminatedLineWhenThereIsNoRoomForItsNewline) {
+      constexpr auto limit = ToTCPIPClient::kMaxReceivedLineBytes;
+      ASSERT_NO_FATAL_FAILURE(sendLinePrefix(limit - 1));
+      EXPECT_TRUE(receiver_.lines.empty());
+
+      expectTcpLimitError([&] { sendFromPeerAndReceive("x"); },
+        std::format("Test TCP sender TCP receive line exceeds the {} byte limit", limit));
+      EXPECT_TRUE(receiver_.lines.empty());
+    }
+
+    TEST_F(TcpIpClientTest, RejectsAnOversizedTerminatedLineBeforeDeliveringIt) {
+      constexpr auto limit = ToTCPIPClient::kMaxReceivedLineBytes;
+      ASSERT_NO_FATAL_FAILURE(sendFromPeerAndReceive("ok\n"));
+      ASSERT_NO_FATAL_FAILURE(sendLinePrefix(limit - 1));
+
+      expectTcpLimitError([&] { sendFromPeerAndReceive("\r\n"); },
+        std::format("Test TCP sender TCP receive line exceeds the {} byte limit", limit));
+      ASSERT_EQ(receiver_.lines.size(), 1U);
+      EXPECT_EQ(receiver_.lines.front(), "ok\n");
+    }
+
     TEST_F(TcpIpClientTest, SendsMessagesInOrderAndStopsAcceptingWritesAfterStopSending) {
       sender_->sendData("first\r\n");
       sender_->sendData("second\r\n");
@@ -256,6 +310,42 @@ namespace nwk {
       sender_.reset();
 
       EXPECT_EQ(connection_.readUntilClosed(), "first\r\nsecond\r\n");
+    }
+
+    TEST_F(TcpIpClientTest, RejectsABatchThatWouldOverflowTheSendBacklogAndKeepsAcceptedBytes) {
+      const int sendBufferSize = 4096;
+      ASSERT_EQ(setsockopt(clientSocket_, SOL_SOCKET, SO_SNDBUF,
+        reinterpret_cast<const char*>(&sendBufferSize), sizeof(sendBufferSize)), 0) << WSAGetLastError();
+
+      constexpr auto limit = ToTCPIPClient::kMaxPendingSendBytes;
+      std::string accepted(limit, 'a');
+      sender_->sendTracked(accepted);
+      std::string batch(limit, 'b');
+      std::string diagnostic;
+      // Loopback can accept several batches into the socket before applying backpressure.
+      for (int attempt = 0; attempt < 8; ++attempt) {
+        batch.front() = static_cast<char>('B' + attempt);
+        try {
+          sender_->sendTracked(batch);
+        } catch (const std::runtime_error& error) {
+          diagnostic = error.what();
+          break;
+        }
+        accepted += batch;
+      }
+
+      ASSERT_FALSE(diagnostic.empty()) << "Loopback accepted " << accepted.size() << " bytes without exceeding the backlog";
+      EXPECT_TRUE(diagnostic.starts_with(
+        std::format("Test TCP sender TCP send backlog exceeds the {} byte limit", limit))) << diagnostic;
+      EXPECT_TRUE(sender_->hasPendingSend());
+
+      EXPECT_TRUE(drainOutbound(accepted.size()) == accepted);
+      EXPECT_FALSE(sender_->hasPendingSend());
+      EXPECT_TRUE(sender_->trackedSendCompletedBy(steady_clock::now()));
+
+      sender_->sendData("next\r\n");
+      sender_.reset();
+      EXPECT_EQ(connection_.readUntilClosed(), "next\r\n");
     }
 
     TEST_F(TcpIpClientTest, RetriesBufferedBytesInOrderAndTracksSendCompletion) {

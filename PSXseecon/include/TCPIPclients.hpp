@@ -100,6 +100,9 @@ namespace nwk {
   //
   class ToTCPIPClient : public Client {
   public:
+    static constexpr std::size_t kMaxReceivedLineBytes = 256 * 1024; // Includes LF and any CR.
+    static constexpr std::size_t kMaxPendingSendBytes = 4 * 1024 * 1024;
+
     ~ToTCPIPClient();
 
     ToTCPIPClient(ToTCPIPClient const& v) = delete;

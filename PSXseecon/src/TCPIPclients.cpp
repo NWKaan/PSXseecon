@@ -145,6 +145,17 @@ namespace nwk {
 		if (!sending_) {
 			return;
 		}
+		if (str.size() > kMaxPendingSendBytes - pending_send_.size()) {
+			// The peer may have started reading before we receive its next FD_WRITE.
+			if (str.size() <= kMaxPendingSendBytes) {
+				static_cast<void>(flushPendingSendLocked());
+			}
+			if (str.size() > kMaxPendingSendBytes - pending_send_.size()) {
+				throw std::runtime_error(std::format(
+					"{} TCP send backlog exceeds the {} byte limit ({} queued, {} requested)",
+					clientName_, kMaxPendingSendBytes, pending_send_.size(), str.size()));
+			}
+		}
 		pending_send_ += str;
 		if (tracking == SendTracking::Completion) {
 			tracked_send_bytes_ = pending_send_.size();
@@ -228,9 +239,21 @@ namespace nwk {
 		const std::string_view received{pending_receive_};
 		size_t consumed = 0;
 		const auto discardConsumed = gsl::finally([&] { pending_receive_.erase(0, consumed); });
-		for (auto end = received.find('\n'); end != std::string_view::npos; end = received.find('\n', consumed)) {
-			const auto message = received.substr(consumed, end + 1 - consumed);
-			consumed = end + 1;  // A decoder exception also consumes the delivered line.
+		for (;;) {
+			const auto end = received.find('\n', consumed);
+			const bool complete = end != std::string_view::npos;
+			const auto length = (complete ? end + 1 : received.size()) - consumed;
+			if (length > kMaxReceivedLineBytes || (!complete && length == kMaxReceivedLineBytes)) {
+				consumed = received.size();
+				throw std::runtime_error(std::format(
+					"{} TCP receive line exceeds the {} byte limit (including the newline)",
+					clientName_, kMaxReceivedLineBytes));
+			}
+			if (!complete) {
+				break;
+			}
+			const auto message = received.substr(consumed, length);
+			consumed += length;  // A decoder exception also consumes the delivered line.
 			decoder.decodeMessage(message);
 		}
 	}
