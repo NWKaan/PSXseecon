@@ -21,8 +21,12 @@ The suite starts PSXseecon.exe with a temporary configuration and local PSX and 
 
 ## Live MCP encoder test
 
-Start Aerowinx with its main network server listening on localhost port 10747, then build PSXseecon in Production | x64. Use an airborne situation for the V/S test. The script simulates SIOC input and can engage V/S in the simulator session.
+Start Aerowinx with its main network server listening on localhost port 10747, then build PSXseecon in Production | x64. Use a test situation with powered MCP displays. For SPD, make sure the speed readout is visible. For V/S, use an airborne situation with the selected MCP altitude well away from the aircraft's current altitude so altitude capture does not interrupt the test. The script changes the MCP selections and can engage V/S.
 
     python .\Tests\check_mcp_hdg_live.py --encoders SPD HDG VS ALT
+
+Use `--burst` to send 40 fast clicks in one direction and 40 back for each selected encoder. The script checks the displayed value after each burst and uses the PSXseecon log to verify that the transmitted deltas were combined, stayed within the 16-click limit, and added up to the requested movement. For SPD you can run it with either an IAS or a Mach readout.
+
+    python .\Tests\check_mcp_hdg_live.py --burst --encoders HDG SPD VS ALT
 
 The script writes its test configuration and logs under Tests/build.
