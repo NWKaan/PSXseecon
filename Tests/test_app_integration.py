@@ -195,8 +195,8 @@ class ApplicationIntegrationTest(unittest.TestCase):
             time.sleep(0.05)
         self.fail(f"PSXseecon did not retry connecting to {peer}")
 
-    def assert_exited(self, process, log, reason):
-        self.assertEqual(process.wait(timeout=TIMEOUT), 0)
+    def assert_exited(self, process, log, reason, *, exit_code=0):
+        self.assertEqual(process.wait(timeout=TIMEOUT), exit_code, reason)
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
         self.assertTrue(any(line.endswith(f"Exiting: {reason}") for line in lines), reason)
 
@@ -368,7 +368,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
             sioc.send(b"Arn.Vivo:\r\nArn.Resp:\r\n")
             sioc.expect_line(b"Arn.Vivo:\r\n")
             sioc.expect_line(b"Arn.Fin:\r\n")
-            self.assert_exited(process, log, "E_PSX_TIMEOUT")
+            self.assert_exited(process, log, "E_PSX_TIMEOUT", exit_code=1)
             self.assertIn("PSX did not respond to the connection check", log.read_text(encoding="utf-8"))
             psx.expect_eof()
             sioc.expect_eof()
@@ -378,7 +378,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
             self.expect_connection_checks(psx, sioc)
             psx.send(b"Qi33=273\r\n")
             psx.expect_line(b"exit\r\n")
-            self.assert_exited(process, log, "E_IOCP_TIMEOUT")
+            self.assert_exited(process, log, "E_IOCP_TIMEOUT", exit_code=1)
             self.assertIn("SIOC did not respond to the connection check", log.read_text(encoding="utf-8"))
             psx.expect_eof()
             sioc.expect_eof()
@@ -401,15 +401,24 @@ class ApplicationIntegrationTest(unittest.TestCase):
         with self.running_application() as (process, psx, sioc, log):
             psx.disconnect()
             sioc.expect_line(b"Arn.Fin:\r\n")
-            self.assert_exited(process, log, "E_PSX_CLOSE")
+            self.assert_exited(process, log, "E_PSX_CLOSE", exit_code=1)
             sioc.expect_eof()
 
     def test_sioc_tcp_disconnect_notifies_psx(self):
         with self.running_application() as (process, psx, sioc, log):
             sioc.disconnect()
             psx.expect_line(b"exit\r\n")
-            self.assert_exited(process, log, "E_IOCP_CLOSE")
+            self.assert_exited(process, log, "E_IOCP_CLOSE", exit_code=1)
             psx.expect_eof()
+
+    def test_receive_line_limit_system_error_exits_with_failure(self):
+        with self.running_application() as (process, psx, sioc, log):
+            # A line that cannot fit within the TCP limit takes the system error path.
+            psx.send(b"x" * (256 * 1024))
+            psx.expect_line(b"exit\r\n")
+            sioc.expect_line(b"Arn.Fin:\r\n")
+            self.assert_exited(process, log, "E_SYSTEM_ERROR", exit_code=1)
+            self.assertIn("System Error: ToPSX TCP receive line exceeds", log.read_text(encoding="utf-8"))
 
     def test_psx_exit_notifies_sioc_without_echo(self):
         with self.running_application() as (process, psx, sioc, log):

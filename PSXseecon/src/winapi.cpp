@@ -10,6 +10,7 @@
 #include "configuration.hpp"
 #include "main.hpp"
 
+#include <cstdlib>
 #include <expected>
 #include <shlobj.h>
 
@@ -79,25 +80,29 @@ namespace nwk {
    // De titel laden in de array
    if (LoadStringW(hInstance, IDS_APP_TITLE, szTitle.data(), gsl::narrow_cast<int>(MAX_LOADSTRING)) == 0) {
      g_log.line("Failed to load application title"s);
-     return gsl::narrow_cast<int32_t>(FALSE);
+     return EXIT_FAILURE;
    }
 
    // Registratie van het venster
    if (const auto regResult{ lf_RegisterClass(hInstance, message_handler, szTitle.data()) }; !regResult) {
      g_log.line("Failed to register window class"s);
-     return gsl::narrow_cast<int32_t>(FALSE);
+     return EXIT_FAILURE;
    }
 
    // Initialisatie van de GUI-instantie
    if (!g_gui.initInstance(hInstance, szTitle.data())) {
      g_log.line("initInstance failed"s);
-     return gsl::narrow_cast<int32_t>(FALSE);
+     return EXIT_FAILURE;
    }
 
    gf_postWindowsMessage(MSG_START);
 
-   MSG msg;
-   while (GetMessage(&msg, nullptr, 0, 0)) {
+   MSG msg{};
+   while (const auto result = GetMessage(&msg, nullptr, 0, 0)) {
+     if (result == -1) {
+       g_log.line(std::format("GetMessage failed (Windows error {})", GetLastError()));
+       return EXIT_FAILURE;
+     }
      TranslateMessage(&msg);
      DispatchMessage(&msg);
    }

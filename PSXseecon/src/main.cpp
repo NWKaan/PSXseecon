@@ -22,6 +22,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
 #include <stdexcept>
 #include <tchar.h>
 #include <thread>
@@ -93,6 +94,7 @@ namespace nwk {
     ConnectionWatchdog l_psxWatchdog;
     ConnectionWatchdog l_siocWatchdog;
     constinit std::atomic l_exitReason{ ExitReason::None };
+    constinit std::atomic<bool> l_systemErrorOccurred{ false };
     enum class ExitPhase { WaitingForWorkers, Draining, Finished };
     constinit ExitPhase l_exitPhase{ ExitPhase::WaitingForWorkers };
     constinit std::atomic<bool> l_startupFinished{ false };
@@ -120,9 +122,31 @@ namespace nwk {
     }
 
     auto lf_requestExit(ExitReason reason) noexcept -> void {
+      // A failure during shutdown affects the exit code while the first reason still guides cleanup.
+      if (reason == ExitReason::SystemError) {
+        l_systemErrorOccurred.store(true);
+      }
       auto expected = ExitReason::None;
       if (l_exitReason.compare_exchange_strong(expected, reason)) {
         gf_postWindowsMessage(MSG_EXIT);
+      }
+    }
+
+    auto lf_processExitCode(int messageLoopResult) noexcept -> int {
+      if (messageLoopResult != EXIT_SUCCESS) {
+        return messageLoopResult;
+      }
+      if (l_systemErrorOccurred.load()) {
+        return EXIT_FAILURE;
+      }
+      switch (l_exitReason.load()) {
+      case ExitReason::UserClose:
+      case ExitReason::PsxExit:
+      case ExitReason::SiocFin:
+      case ExitReason::SiocListComplete:
+        return EXIT_SUCCESS;
+      default:
+        return EXIT_FAILURE;
       }
     }
 
@@ -613,6 +637,7 @@ namespace nwk {
           return;
         } catch (const std::exception& e) {
           g_log.line(std::format("Exception while trying to exit {}: {}", peer, e.what()));
+          lf_requestExit(ExitReason::SystemError);
         }
       }
       client.stopSending();
@@ -669,6 +694,7 @@ namespace nwk {
         lf_finishExit(window);
       } else if (SetTimer(window, lkExitTimer, static_cast<UINT>(lkExitSendTimeout.count()), nullptr) == 0) {
         g_log.line("Could not start the timer for pending exit messages");
+        lf_requestExit(ExitReason::SystemError);
         lf_finishExit(window);
       }
     }
@@ -736,6 +762,7 @@ namespace nwk {
         if (wParam == lkExitTimer && l_exitPhase == ExitPhase::Draining) {
           if (lf_hasPendingExit()) {
             g_log.line("Timed out sending pending exit messages");
+            lf_requestExit(ExitReason::SystemError);
           }
           lf_finishExit(hWnd);
         } else if (wParam == lkConnectionWatchdogTimer) {
@@ -852,7 +879,7 @@ namespace nwk {
     UNREFERENCED_PARAMETER(nCmdShow);
     if (const auto logError = gf_openLogForStartup()) {
       MessageBoxA(nullptr, logError->c_str(), "PSXseecon", MB_OK | MB_ICONERROR);
-      return 1;
+      return EXIT_FAILURE;
     }
 
     std::optional<CduFonts> fonts;
@@ -865,7 +892,7 @@ namespace nwk {
     } catch (const std::exception& e) {
       g_log.line(e.what());
       MessageBoxA(nullptr, e.what(), "PSXseecon", MB_OK | MB_ICONERROR);
-      return 1;
+      return EXIT_FAILURE;
     }
 
     const auto result = gf_winMain(hInstance, lf_messageHandler);
@@ -876,7 +903,7 @@ namespace nwk {
     fonts.reset();
     g_log.line(gf_UTCDateTime());
     g_log.closeFile();
-    return result;
+    return lf_processExitCode(result);
   }
 }
 
