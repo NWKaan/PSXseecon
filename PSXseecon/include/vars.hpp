@@ -59,6 +59,7 @@ namespace nwk {
 		virtual auto isInfoVar() const noexcept -> bool = 0;
 		// or controlvar if false,  Note: Infovar needs checking at 5Hz (polling)
 		virtual auto needsCheck() const noexcept -> bool = 0;   // not all Infovars need checking ...
+		[[nodiscard]] virtual auto hasSiocPosition() const noexcept -> bool { return false; }
 
 		auto getName() const noexcept -> std::string const&;
 		virtual auto getType() const -> std::string;
@@ -102,6 +103,7 @@ namespace nwk {
 		auto act() -> void override;
 		auto isInfoVar() const noexcept -> bool final;
 		auto needsCheck() const noexcept -> bool final;
+		auto hasSiocPosition() const noexcept -> bool override;
 		auto sendToPSX(std::string text) const -> void;
 		virtual auto sendToPSX(const int32_t value) const -> void;
 		static bool syncPhase_;
@@ -110,6 +112,7 @@ namespace nwk {
 		ControlVar(const Qcode q, std::string const& name);
 		static auto getControllingCollection(const VarPool& pool, Qcode q) -> CollectionVar*;
 		static Client& toPSX_;
+		bool siocPositionKnown_ = false;
 	};
 
 	class MomentaryActionSwitch : public ControlVar {
@@ -278,13 +281,17 @@ namespace nwk {
 		~CollectionVar() = default;
 
 		auto preInitialise(const VarPool& pool) -> void override;
-		virtual auto registerElement(uint32_t) -> void {}
+		virtual auto registerElement(uint32_t element_number) -> void;
 		virtual auto setElementValue(const uint32_t element_number, const int32_t value) -> void;
 		auto getType() const -> std::string override;
+		auto hasSiocPosition() const noexcept -> bool override;
 
 	protected:
 		const uint32_t num_elements_;
 		std::vector<int32_t> elements_;
+
+	private:
+		std::vector<bool> pendingSiocPositions_;
 	};
 
 	class QsECONCollectionVar : public CollectionVar {

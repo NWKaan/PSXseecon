@@ -125,7 +125,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
         return process
 
     @contextmanager
-    def running_application(self, late_peer=None, extra_controls=()):
+    def running_application(self, late_peer=None, extra_controls=(), initial_psx=b""):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
             listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, PSX_PORT)}
@@ -157,7 +157,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 registration = "".join(f"{number}:" for number in sorted(controls))
                 sioc.expect_line(f"Arn.Inicio:{registration}\r\n".encode("ascii"))
                 send_update(sioc.connection, HDG.control, 0)
-                psx.send(b"Qi12=1\r\nQi36=1\r\nQi33=273\r\n")
+                psx.send(initial_psx + b"Qi12=1\r\nQi36=1\r\nQi33=273\r\n")
                 sioc.expect_line(f"Arn.Resp:{HDG.display}={0x273}:\r\n".encode("ascii"))
                 yield process, psx, sioc, log
             except Exception:
@@ -210,6 +210,32 @@ class ApplicationIntegrationTest(unittest.TestCase):
             psx.send(b"Qi33=274\r\n")
             sioc.expect_line(f"Arn.Resp:{HDG.display}={0x274}:\r\n".encode("ascii"))
 
+            self.close_application(process, psx, sioc, log)
+
+    def test_startup_waits_for_each_valid_sioc_switch_value_before_resending(self):
+        storm_light, adf_option = 1006, 5002
+        with self.running_application(
+            extra_controls=(storm_light, adf_option),
+            initial_psx=b"Qh6=1\r\nQi2=1\r\n",
+        ) as (process, psx, sioc, log):
+            # The first heading output confirms the startup batch was processed.
+            sioc.send(b"Arn.Resp:1006=2:5002=bad:5002=2:1078=-1:\r\n")
+            self.assertEqual(psx.messages.readline(), b"Qh78=1\r\n")
+
+            psx.send(b"Qh6=1\r\nQi2=1\r\nQi33=274\r\n")
+            sioc.expect_line(f"Arn.Resp:{HDG.display}={0x274}:\r\n".encode("ascii"))
+            send_update(sioc.connection, storm_light, 1)
+            self.assertEqual(psx.messages.readline(), b"Qh6=1\r\n")
+
+            # The Qh switch can take precedence while the Qi switch is still unknown.
+            psx.send(b"Qh6=0\r\nQi2=1\r\nQi33=275\r\n")
+            sioc.expect_line(f"Arn.Resp:{HDG.display}={0x275}:\r\n".encode("ascii"))
+            self.assertEqual(psx.messages.readline(), b"Qh6=1\r\n")
+            send_update(sioc.connection, adf_option, 1)
+            self.assertEqual(psx.messages.readline(), b"Qi2=1\r\n")
+
+            psx.send(b"Qi2=0\r\n")
+            self.assertEqual(psx.messages.readline(), b"Qi2=1\r\n")
             self.close_application(process, psx, sioc, log)
 
     def close_application(self, process, psx, sioc, log):

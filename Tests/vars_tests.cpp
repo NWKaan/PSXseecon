@@ -136,6 +136,29 @@ namespace nwk {
       EXPECT_TRUE(takeSiocOutput().empty());
     }
 
+    TEST_F(VarsTest, ResendsSharedSwitchPositionOnlyAfterBothRegisteredContactsAreKnown) {
+      constexpr auto left = Qcode::EcpAdfLCpOnL;
+      constexpr auto right = Qcode::EcpAdfLCpOnR;
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ left, right }));
+
+      receive({ "Qh13=1\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      const std::vector<Output> leftPosition{ { Qcode::Qh13, -1 } };
+      receiveSioc(std::format("Arn.Resp:{}=1:{}=2:\r\n", gf_qcodeIndex(left), gf_qcodeIndex(right)));
+      EXPECT_EQ(takePsxOutput(), leftPosition);
+      receive({ "Qh13=1\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receiveSioc(std::format("Arn.Resp:{}=0:\r\n", gf_qcodeIndex(right)));
+      EXPECT_EQ(takePsxOutput(), leftPosition);
+      receive({ "Qh13=1\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_EQ(takePsxOutput(), leftPosition);
+    }
+
     TEST_F(VarsTest, SendsMomentaryPulsesOnlyAfterStartupSync) {
       ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::Qh15 }));
       const auto button = pool().getVarPtr(Qcode::Qh15);

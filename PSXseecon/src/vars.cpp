@@ -141,6 +141,7 @@ namespace nwk {
 
 	auto ControlVar::setValue(const int32_t v) -> void {
 		val_ = v;
+		siocPositionKnown_ = true;
 		act();
 	}
 
@@ -150,6 +151,10 @@ namespace nwk {
 
 	auto ControlVar::needsCheck() const noexcept -> bool {
 		return false;
+	}
+
+	auto ControlVar::hasSiocPosition() const noexcept -> bool {
+		return siocPositionKnown_;
 	}
 
 	auto ControlVar::sendToPSX(std::string text) const -> void {
@@ -555,9 +560,23 @@ namespace nwk {
 		}
 	}
 
+	auto CollectionVar::registerElement(const uint32_t element_number) -> void {
+		pendingSiocPositions_.resize(num_elements_, false);
+		pendingSiocPositions_.at(element_number) = true;
+	}
+
 	auto CollectionVar::setElementValue(const uint32_t element_number, const int32_t value) -> void {
 		elements_.at(element_number) = value;
-		act(); // ControlVar::setValue(val_);  // dummy val, only the act is important and the syncphase check
+		siocPositionKnown_ = true;
+		if (!pendingSiocPositions_.empty()) {
+			pendingSiocPositions_[element_number] = false;
+		}
+		act();
+	}
+
+	auto CollectionVar::hasSiocPosition() const noexcept -> bool {
+		// Resending the whole position requires a value for each configured element.
+		return siocPositionKnown_ && std::ranges::none_of(pendingSiocPositions_, std::identity{});
 	}
 
 	auto CollectionVar::getType() const -> std::string {
