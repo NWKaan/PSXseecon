@@ -8,6 +8,7 @@
 #include "stdafx.hpp"
 #include "constants.hpp"
 #include "exceptions.hpp"
+#include "main.hpp"
 #include "siocparameters.hpp"
 #include "support.hpp"
 #include "txtfileio.hpp"
@@ -215,8 +216,7 @@ namespace nwk {
   };
 
   [[nodiscard]] auto PSXseeconCfgFileReader::readParameters() -> SiocParameters const& {
-    if (const auto h{ findArgIPaddress(siocpars_.hostaddress.text_) };
-        !h.empty() && inet_addr(h.c_str()) != INADDR_NONE) {
+    if (const auto h{ findArgIPaddress(siocpars_.hostaddress.text_) }; !h.empty()) {
       siocpars_.hostaddress.value_ = h;
       siocpars_.hostaddress.isSet_ = true;
     }
@@ -321,6 +321,10 @@ namespace nwk {
       }
       SiocIniFileReader sio(iniFile.parent_path());
       auto sioptr{ lf_get(sio, iniFile) };
+      if (sioptr) {
+        const auto fullPath = std::filesystem::absolute(iniFile).lexically_normal().make_preferred().u8string();
+        g_log.line("Using SIOC configuration file "s + std::string(fullPath.begin(), fullPath.end()));
+      }
       if ((!cfgptr) && (!sioptr)) {
         throw UserErrorException(11, kSiociniStr + " and "s + gkProductNameCfgPath.string() + " not found"s);
       }

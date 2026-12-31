@@ -135,8 +135,33 @@ namespace nwk {
     TEST_F(IniFileReadersTest, CompleteCfgTakesPriorityOverSiocIni) {
       writeConfig("iocp_hostaddress=192.168.1.25\nIOCP_port=9000\nConfig_File=preferred.lst\n");
       writeSiocIni("IOCP_port=8092\nCONFIG_FILE=fallback.ssi\n");
+      ASSERT_TRUE(g_log.openFile("Log.txt"));
 
       expectParameters("192.168.1.25", 9000, "preferred.ssi");
+
+      g_log.closeFile();
+      EXPECT_EQ(readFile("Log.txt").find("Using SIOC configuration file "), std::string::npos);
+    }
+
+    TEST_F(IniFileReadersTest, LogsTheFullPathOfTheIniUsedForMissingCfgSettings) {
+      const auto folder = std::filesystem::current_path() / "IOCP profiles";
+      ASSERT_TRUE(std::filesystem::create_directory(folder));
+      const auto iniFile = folder / "sioc.ini";
+      writeIniFile(iniFile, "IOCP_port=8092\nCONFIG_FILE=panel.ssi\n");
+      writeSiocIni("IOCP_port=9000\nCONFIG_FILE=unused.ssi\n");
+      writeConfig("IOCP_HOSTADDRESS=192.168.1.25\n");
+      ASSERT_TRUE(g_log.openFile("Log.txt"));
+
+      const auto relativeFolder = siocFolder_.filename() / ".." / folder.filename();
+      const auto parameters = gf_determineSiocParameters({}, relativeFolder);
+      ASSERT_NE(parameters, nullptr);
+      EXPECT_EQ(*parameters->hostaddress, "192.168.1.25");
+      EXPECT_EQ(*parameters->port, 8092);
+
+      g_log.closeFile();
+      const auto log = readFile("Log.txt");
+      EXPECT_NE(log.find("Using SIOC configuration file " + iniFile.string() + "\n"), std::string::npos);
+      EXPECT_EQ(log.find((siocFolder_ / "sioc.ini").string()), std::string::npos);
     }
 
     TEST_F(IniFileReadersTest, UsesSiocIniOnlyForTheMissingCfgFields) {
@@ -150,7 +175,7 @@ namespace nwk {
 
     TEST_F(IniFileReadersTest, FallsBackToSiocIniForInvalidCfgHostsAndPorts) {
       writeSiocIni("IOCP_port=8092\nCONFIG_FILE=fallback.ssi\n");
-      for (const auto host : { "localhost", "999.168.1.25" }) {
+      for (const auto host : { "localhost", "999.168.1.25", "255.255.255.255" }) {
         for (const auto port : { "invalid", "0", "-1", "65536", "2147483648" }) {
           SCOPED_TRACE(host);
           SCOPED_TRACE(port);

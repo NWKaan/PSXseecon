@@ -256,17 +256,13 @@ namespace nwk {
         g_CfgDualRCPRight.readValue();
         g_CfgSquawkAsInt.readValue();
 
-				if (TxtFileReader r; r.openFile(gkProductNameCfgPath)) {
-					if (const auto h{ r.findArgIPaddress(g_CfgPSXHostAddress.arg_) }; !h.empty()) {
-						g_CfgPSXHostAddress.value_ = h;
-						g_log.line(g_CfgPSXHostAddress.arg_ + "=" + *g_CfgPSXHostAddress);
-					}
-					r.closeFile();
-				}
-
+				g_CfgPSXHostAddress.value_ = r1.findArgIPaddress(g_CfgPSXHostAddress.arg_);
 				if (g_CfgPSXHostAddress.value_.empty()) {
 					g_CfgPSXHostAddress.value_ = kLocalHostIPAddressStr;
-					g_log.line("No "s + g_CfgPSXHostAddress.arg_ + " parameter found in "s + gkProductNameCfgPath.string() + " default "s + kLocalHostIPAddressStr + " is taken."s);
+					g_log.line(std::format("No valid {} in {}. Using {}.",
+						g_CfgPSXHostAddress.arg_, gkProductNameCfgPath.string(), kLocalHostIPAddressStr));
+				} else {
+					g_log.line(g_CfgPSXHostAddress.arg_ + "=" + *g_CfgPSXHostAddress);
 				}
 
 				CfgString lCfgQhVarList{ "Qh_VarList"s, "" };

@@ -144,7 +144,7 @@ namespace nwk {
 	}
 
 	auto TxtFileReader::findArgIPaddress(std::string const& argument) -> std::string {
-		return findArg(argument, true, [](std::string_view value) {
+		auto address = findArg(argument, true, [](std::string_view value) {
 			for (int i = 0; i < 3; ++i) {
 				const auto dot{value.find('.')};
 				if (dot == std::string_view::npos || !lf_isDigits(value.substr(0, dot))) {
@@ -154,6 +154,10 @@ namespace nwk {
 			}
 			return lf_isDigits(value);
 		});
+		if (!address.empty() && inet_addr(address.c_str()) == INADDR_NONE) {
+			return {};
+		}
+		return address;
 	}
 
 

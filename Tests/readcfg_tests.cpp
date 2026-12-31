@@ -104,6 +104,20 @@ namespace nwk {
       EXPECT_TRUE(*g_CfgDualRCPLeft);
     }
 
+    TEST_F(ReadCfgTest, ValidatesAllPsxAddressOctetsAndFallsBackToLocalhost) {
+      for (const auto invalid : { "256.0.0.1", "127.256.0.1", "127.0.256.1", "127.0.0.256",
+        "255.255.255.255" }) {
+        SCOPED_TRACE(invalid);
+        writeConfig("PSX_HOSTADDRESS=192.168.1.255\n");
+        gf_getCfgData();
+        ASSERT_EQ(*g_CfgPSXHostAddress, "192.168.1.255");
+
+        writeConfig(std::format("PSX_HOSTADDRESS={}\n", invalid));
+        gf_getCfgData();
+        EXPECT_EQ(*g_CfgPSXHostAddress, "127.0.0.1");
+      }
+    }
+
     TEST_F(ReadCfgTest, UsesDefaultsForMissingAndMalformedSettingsInAPartialFile) {
       writeConfig("PSX_HOSTADDRESS=127.0.x.1\n"
         "MONITOR_SIOC_OUT=on\nDOMINANCE=yes\nDUAL_ENCODER_RCPL=-1\n"
