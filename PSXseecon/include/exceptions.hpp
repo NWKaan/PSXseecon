@@ -18,6 +18,11 @@ namespace nwk {
 		explicit UserErrorException(int32_t error_num, std::string const& what_arg);
 	};
 
+	class RetryableConnectException final : public UserErrorException {
+	public:
+		using UserErrorException::UserErrorException;
+	};
+
 	class SysErrorException : public std::runtime_error {
 	public:
 		explicit SysErrorException(int32_t error_num, std::string const& what_arg);

@@ -84,14 +84,22 @@ namespace nwk {
 	// using a Non-blocking and Asynchronous Socket
 	// windows message MSG_IOCP_WINSOCK will show up in main window if there is activity at the socket.
 
+	namespace {
+		auto checkRetryableConnectError(int error, const std::string& clientName) -> void {
+			if (error == WSAECONNREFUSED) {
+				throw RetryableConnectException(19, clientName + " not detected (connection refused)");
+			}
+			if (error == WSAETIMEDOUT) {
+				throw RetryableConnectException(18, "Connection attempt to " + clientName + " timed out");
+			}
+		}
+	}
+
 	ToTCPIPClient::ToTCPIPClient(std::string const& clientName)
 		:
 		Client(clientName) {
 		WSADATA data{};
 		WSAStart_error_num_ = WSAStartup(gkSocketVersion22, &data);
-		if (WSAStart_error_num_ == 0) {
-			socket_ = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
-		}
 	}
 
 	ToTCPIPClient::~ToTCPIPClient() {
@@ -105,34 +113,36 @@ namespace nwk {
 
 
 	auto ToTCPIPClient::connectToServer(HWND mainwindow, std::string const& hostaddress, const uint16_t port, const unsigned int windows_msg) -> void {
-		// test what happened in the constructor first:
 		if (0 != WSAStart_error_num_) {
 			throw std::runtime_error(__func__ + " "s + clientName_ + std::format(" WSA startup error: {}", WSAStart_error_num_));
 		}
-		if (socket_ == INVALID_SOCKET) {
-			throw std::runtime_error(__func__ + " "s + clientName_ + " failed to create the socket"s);
+		const std::lock_guard lock(send_mutex_);
+		if (socket_ != INVALID_SOCKET) {
+			throw std::logic_error(clientName_ + " connection already started");
 		}
-		// ready with testing
-
-		// Connect Client to the IOCP server:
-		// Connects to a given address, on a given port, both of which must be in network byte order.
-
-		// The WSAAsyncSelect function requests Windows message-based notification of network events for a socket.
-		if (WSAAsyncSelect(socket_, mainwindow, windows_msg, static_cast<long>(FD_READ | FD_WRITE | FD_CONNECT | FD_CLOSE)) == SOCKET_ERROR) {  //lint !e960 NOLINT
-																																																																							 // Mark our socket non-blocking, and ask for async messages.
-			throw std::runtime_error(__func__ + " "s + clientName_ + " WSAAyncSelect failed"s);
+		auto attempt = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+		if (attempt == INVALID_SOCKET) {
+			throw std::runtime_error(clientName_ + " failed to create the socket: " + gf_errornum2String(WSAGetLastError()));
+		}
+		const auto closeAttempt = gsl::finally([&] {
+			if (attempt != INVALID_SOCKET) {
+				closesocket(attempt);
+			}
+		});
+		if (WSAAsyncSelect(attempt, mainwindow, windows_msg, FD_READ | FD_WRITE | FD_CONNECT | FD_CLOSE) == SOCKET_ERROR) {
+			throw std::runtime_error(clientName_ + " WSAAsyncSelect failed: " + gf_errornum2String(WSAGetLastError()));
 		}
 		sockaddr_in sinRemote{};
 		sinRemote.sin_family = static_cast<short>(AF_INET);
 		sinRemote.sin_addr.s_addr = inet_addr(hostaddress.c_str());
 		sinRemote.sin_port = htons(port);
-		// The connect function establishes a connection to a specified socket.
-		const std::lock_guard lck(send_mutex_);
-		if (connect(socket_, reinterpret_cast<sockaddr*>(&sinRemote), static_cast<int>(sizeof(sockaddr_in))) == SOCKET_ERROR) {
+		if (connect(attempt, reinterpret_cast<sockaddr*>(&sinRemote), static_cast<int>(sizeof(sockaddr_in))) == SOCKET_ERROR) {
 			if (const auto error_num = WSAGetLastError(); error_num != WSAEWOULDBLOCK) {
+				checkRetryableConnectError(error_num, clientName_);
 				throw UserErrorException(17, "connect to TCP/IP failure: "s + hostaddress + std::format(", {}, ", port) + gf_errornum2String(error_num));
 			}
 		}
+		socket_ = std::exchange(attempt, INVALID_SOCKET);
 		sending_ = true;
 	}
 
@@ -222,6 +232,18 @@ namespace nwk {
 		sending_ = false;
 	}
 
+	auto ToTCPIPClient::closeConnection() noexcept -> void {
+		const std::lock_guard lock(send_mutex_);
+		sending_ = false;
+		if (socket_ != INVALID_SOCKET) {
+			closesocket(std::exchange(socket_, INVALID_SOCKET));
+		}
+		pending_receive_.clear();
+		pending_send_.clear();
+		tracked_send_bytes_ = 0;
+		tracked_send_time_.reset();
+	}
+
 	auto ToTCPIPClient::receive(FromTCPIPClient& decoder) -> void {
 		const auto newbytes = recv(socket_, recv_buffer_, static_cast<int>(sizeof(recv_buffer_)), 0);
 		if (newbytes == SOCKET_ERROR) {
@@ -258,7 +280,14 @@ namespace nwk {
 		}
 	}
 
-	auto ToTCPIPClient::shouldHandleEvent(int event, int error) const -> bool {
+	auto ToTCPIPClient::shouldHandleEvent(SOCKET source, int event, int error) const -> bool {
+		// Winsock notifications can still be queued after closing their socket.
+		if (socket_ == INVALID_SOCKET || source != socket_) {
+			return false;
+		}
+		if (event == FD_CONNECT) {
+			checkRetryableConnectError(error, clientName_);
+		}
 		switch (error) {
 		case 0:
 			return true;
@@ -269,10 +298,6 @@ namespace nwk {
 				return true;
 			}
 			return false;
-		case WSAETIMEDOUT:
-			throw UserErrorException(18, "Connection attempt to "s + clientName_ + " timed out"s);
-		case WSAECONNREFUSED:
-			throw UserErrorException(19, clientName_ + " not detected (connection refused)"s);
 		case WSAEADDRNOTAVAIL:
 			throw UserIPAddressErrorException("Can't assign requested address");
 		case WSAEADDRINUSE:

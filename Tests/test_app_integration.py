@@ -21,14 +21,13 @@ TIMEOUT = 8
 HDG = ENCODERS["HDG"]
 
 
-def listen(stack, port):
+def bind_server(stack, port):
     listener = stack.enter_context(socket.socket())
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
     try:
         listener.bind(("127.0.0.1", port))
     except OSError as error:
         raise RuntimeError(f"Could not bind the test server on 127.0.0.1:{port}: {error}") from error
-    listener.listen(1)
     listener.settimeout(TIMEOUT)
     return listener
 
@@ -126,12 +125,14 @@ class ApplicationIntegrationTest(unittest.TestCase):
         return process
 
     @contextmanager
-    def running_application(self):
+    def running_application(self, late_peer=None):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
-            psx_listener = listen(stack, PSX_PORT)
-            sioc_listener = listen(stack, 0)
-            sioc_port = sioc_listener.getsockname()[1]
+            listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, PSX_PORT)}
+            for name, listener in listeners.items():
+                if name != late_peer:
+                    listener.listen(1)
+            sioc_port = listeners["SIOC"].getsockname()[1]
             write_ssi_file(directory / "Integration.ssi", {HDG.control, HDG.display})
             (directory / "PSXseecon.cfg").write_text(
                 "CONFIG_FILE=Integration.ssi\n"
@@ -143,8 +144,15 @@ class ApplicationIntegrationTest(unittest.TestCase):
             process = self.start_application(stack, directory)
             log = directory / "Log.txt"
             try:
-                sioc = Peer(stack, "SIOC", sioc_listener)
-                psx = Peer(stack, "PSX", psx_listener)
+                peers = {
+                    name: Peer(stack, name, listener)
+                    for name, listener in listeners.items() if name != late_peer
+                }
+                if late_peer:
+                    self.wait_for_repeated_refusal(process, log, late_peer)
+                    listeners[late_peer].listen(1)
+                    peers[late_peer] = Peer(stack, late_peer, listeners[late_peer])
+                sioc, psx = peers["SIOC"], peers["PSX"]
                 sioc.expect_line(f"Arn.Inicio:{HDG.control}:\r\n".encode("ascii"))
                 send_update(sioc.connection, HDG.control, 0)
                 psx.send(b"Qi12=1\r\nQi36=1\r\nQi33=273\r\n")
@@ -155,6 +163,16 @@ class ApplicationIntegrationTest(unittest.TestCase):
                     lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
                     print("\nPSXseecon Log.txt:\n" + "\n".join(lines[-30:]), file=sys.stderr)
                 raise
+
+    def wait_for_repeated_refusal(self, process, log, peer):
+        deadline = time.monotonic() + TIMEOUT
+        message = f"To{peer} not detected (connection refused)"
+        while time.monotonic() < deadline:
+            if log.read_text(encoding="utf-8", errors="replace").count(message) >= 2:
+                return
+            self.assertIsNone(process.poll(), f"PSXseecon exited while waiting for {peer}")
+            time.sleep(0.05)
+        self.fail(f"PSXseecon did not retry connecting to {peer}")
 
     def assert_exited(self, process, log, reason):
         self.assertEqual(process.wait(timeout=TIMEOUT), 0)
@@ -190,12 +208,23 @@ class ApplicationIntegrationTest(unittest.TestCase):
             psx.send(b"Qi33=274\r\n")
             sioc.expect_line(f"Arn.Resp:{HDG.display}={0x274}:\r\n".encode("ascii"))
 
-            close_main_window(process.pid)
-            psx.expect_line(b"exit\r\n")
-            sioc.expect_line(b"Arn.Fin:\r\n")
-            self.assert_exited(process, log, "E_USER_CLOSE")
-            psx.expect_eof()
-            sioc.expect_eof()
+            self.close_application(process, psx, sioc, log)
+
+    def close_application(self, process, psx, sioc, log):
+        close_main_window(process.pid)
+        psx.expect_line(b"exit\r\n")
+        sioc.expect_line(b"Arn.Fin:\r\n")
+        self.assert_exited(process, log, "E_USER_CLOSE")
+        psx.expect_eof()
+        sioc.expect_eof()
+
+    def test_psx_server_can_start_late(self):
+        with self.running_application(late_peer="PSX") as (process, psx, sioc, log):
+            self.close_application(process, psx, sioc, log)
+
+    def test_sioc_server_can_start_late(self):
+        with self.running_application(late_peer="SIOC") as (process, psx, sioc, log):
+            self.close_application(process, psx, sioc, log)
 
     def test_psx_tcp_disconnect_notifies_sioc(self):
         with self.running_application() as (process, psx, sioc, log):

@@ -120,8 +120,9 @@ namespace nwk {
     [[nodiscard]] auto hasPendingSend() const -> bool;
     auto receive(FromTCPIPClient& decoder) -> void; // Call when data is available on the socket.
     auto stopSending() noexcept -> void;
+    auto closeConnection() noexcept -> void;
     virtual auto exit() -> void = 0;
-    [[nodiscard]] auto shouldHandleEvent(int event, int error) const -> bool;
+    [[nodiscard]] auto shouldHandleEvent(SOCKET source, int event, int error) const -> bool;
 
   protected:
     explicit ToTCPIPClient(std::string const& clientName);

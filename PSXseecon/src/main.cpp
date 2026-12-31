@@ -36,7 +36,10 @@ namespace nwk {
   namespace {
     constexpr uint16_t lkPSXport{ 10'747 };
     constexpr UINT_PTR lkExitTimer{ 1 };
+    constexpr UINT_PTR lkSiocRetryTimer{ 2 };
+    constexpr UINT_PTR lkPsxRetryTimer{ 3 };
     constexpr auto lkExitSendTimeout{ 1'000ms };
+    constexpr auto lkConnectionRetryDelay{ 1'000ms };
     constexpr auto lkInitialValueWait{ 1s };
     constexpr auto lkSyncLimit{ 2s };
     constexpr auto lkSiocListDisplayTime{ 5s };
@@ -326,20 +329,41 @@ namespace nwk {
       g_log.line(std::format("\nNumber of infovars to be checked: {}", l_infovars.size()));
     }
 
-    auto lf_connectToPSX() -> void {
-      g_gui.line("connecting to PSX ..."s);
-      if (!lf_exitRequested()) {
-        (*l_toPSXPtr).connectToServer(g_gui.getMainWindow(), *g_CfgPSXHostAddress, lkPSXport,
-                                      static_cast<unsigned int>(MSG_PSX_WINSOCK));
+    auto lf_scheduleConnectionRetry(ToTCPIPClient& client, UINT_PTR timer, const RetryableConnectException& cause) -> void {
+      client.closeConnection();
+      if (lf_exitRequested()) {
+        return;
+      }
+      try {
+        g_gui.line(std::format("{}; retrying ...", cause.what()));
+        if (SetTimer(g_gui.getMainWindow(), timer, static_cast<UINT>(lkConnectionRetryDelay.count()), nullptr) == 0) {
+          throw std::runtime_error(std::format("Could not start the connection retry timer (Windows error {})", GetLastError()));
+        }
+      } catch (const std::exception& e) {
+        lf_systemError(e);
       }
     }
 
-    auto lf_connectToSIOC() -> void {
-      g_gui.line("connecting to SIOC ..."s);
-      if (!lf_exitRequested()) {
-        (*l_toSIOCPtr).connectToServer(g_gui.getMainWindow(), (*g_siocparameters).hostaddress.value_,
-                                       (*g_siocparameters).port.value_, static_cast<unsigned int>(MSG_IOCP_WINSOCK));
+    auto lf_connect(ToTCPIPClient& client, std::string_view peer, const std::string& host, uint16_t port,
+                    UINT message, UINT_PTR retryTimer) -> void {
+      if (lf_exitRequested()) {
+        return;
       }
+      g_gui.line(std::format("connecting to {} ...", peer));
+      try {
+        client.connectToServer(g_gui.getMainWindow(), host, port, message);
+      } catch (const RetryableConnectException& e) {
+        lf_scheduleConnectionRetry(client, retryTimer, e);
+      }
+    }
+
+    auto lf_connectToPSX() -> void {
+      lf_connect(*l_toPSXPtr, "PSX", *g_CfgPSXHostAddress, lkPSXport, MSG_PSX_WINSOCK, lkPsxRetryTimer);
+    }
+
+    auto lf_connectToSIOC() -> void {
+      lf_connect(*l_toSIOCPtr, "SIOC", g_siocparameters->hostaddress.value_, g_siocparameters->port.value_,
+                 MSG_IOCP_WINSOCK, lkSiocRetryTimer);
     }
 
     auto lf_startUp_as_Thread(std::stop_token stop) noexcept -> void {
@@ -486,28 +510,15 @@ namespace nwk {
       }
     }
 
-    auto lf_retryConnection(ToTCPIPClient& client, bool& writable, const UserErrorException& cause, void (*connectToServer)()) -> void {
-      writable = false;
-      client.stopSending();
-      g_log.line(std::string{cause.what()} + "\n");
-      if (lf_exitRequested()) {
-        return;
-      }
-      try {
-        connectToServer();
-      } catch (const std::exception& e) {
-        lf_systemError(e);
-      }
-    }
-
-    auto lf_MSG_IOCP_WINSOCK(const LPARAM lParam) -> void {
+    auto lf_MSG_IOCP_WINSOCK(SOCKET source, LPARAM lParam) -> void {
       try {
         const auto event = WSAGETSELECTEVENT(lParam);
-        if (l_toSIOCPtr->shouldHandleEvent(event, WSAGETASYNCERROR(lParam))) {
+        if (l_toSIOCPtr->shouldHandleEvent(source, event, WSAGETSELECTERROR(lParam))) {
           lf_handle_WINSOCK_IOCP_param(event);
         }
-      } catch (const UserErrorException& e) {
-        lf_retryConnection(*l_toSIOCPtr, l_siocWritable, e, lf_connectToSIOC);
+      } catch (const RetryableConnectException& e) {
+        l_siocWritable = false;
+        lf_scheduleConnectionRetry(*l_toSIOCPtr, lkSiocRetryTimer, e);
       } catch (const SIOC_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
         lf_requestExit(ExitReason::SiocClose);
@@ -521,14 +532,15 @@ namespace nwk {
       }
     }
 
-    auto lf_MSG_PSX_WINSOCK(const LPARAM lParam) -> void {
+    auto lf_MSG_PSX_WINSOCK(SOCKET source, LPARAM lParam) -> void {
       try {
         const auto event = WSAGETSELECTEVENT(lParam);
-        if (l_toPSXPtr->shouldHandleEvent(event, WSAGETASYNCERROR(lParam))) {
+        if (l_toPSXPtr->shouldHandleEvent(source, event, WSAGETSELECTERROR(lParam))) {
           lf_handle_WINSOCK_PSX_param(event);
         }
-      } catch (const UserErrorException& e) {
-        lf_retryConnection(*l_toPSXPtr, l_psxWritable, e, lf_connectToPSX);
+      } catch (const RetryableConnectException& e) {
+        l_psxWritable = false;
+        lf_scheduleConnectionRetry(*l_toPSXPtr, lkPsxRetryTimer, e);
       } catch (const PSX_FD_CLOSE_Exception& e) {
         UNREFERENCED_PARAMETER(e);
         lf_requestExit(ExitReason::PsxClose);
@@ -595,6 +607,8 @@ namespace nwk {
       if (reason == ExitReason::None || l_exitPhase != ExitPhase::WaitingForWorkers) {
         return;
       }
+      KillTimer(window, lkSiocRetryTimer);
+      KillTimer(window, lkPsxRetryTimer);
       l_startupThread.request_stop();
       l_mainLoopThread.request_stop();
       if ((l_startupThread.joinable() && !l_startupFinished.load())
@@ -644,12 +658,12 @@ namespace nwk {
         break;
 
       case MSG_IOCP_WINSOCK:
-        lf_MSG_IOCP_WINSOCK(lParam);
+        lf_MSG_IOCP_WINSOCK(static_cast<SOCKET>(wParam), lParam);
         lf_finishExitIfDrained(hWnd);
         break;
 
       case MSG_PSX_WINSOCK:
-        lf_MSG_PSX_WINSOCK(lParam);
+        lf_MSG_PSX_WINSOCK(static_cast<SOCKET>(wParam), lParam);
         lf_finishExitIfDrained(hWnd);
         break;
 
@@ -681,6 +695,19 @@ namespace nwk {
             g_log.line("Timed out sending pending exit messages");
           }
           lf_finishExit(hWnd);
+        } else if (wParam == lkSiocRetryTimer || wParam == lkPsxRetryTimer) {
+          KillTimer(hWnd, wParam);
+          try {
+            if (wParam == lkSiocRetryTimer) {
+              lf_connectToSIOC();
+            } else {
+              lf_connectToPSX();
+            }
+          } catch (const UserErrorException& e) {
+            g_gui.error(e.what());
+          } catch (const std::exception& e) {
+            lf_systemError(e);
+          }
         }
         break;
 
