@@ -257,6 +257,23 @@ class ApplicationIntegrationTest(unittest.TestCase):
             self.assertEqual(psx.messages.readline(), b"Qi2=1\r\n")
             self.close_application(process, psx, sioc, log)
 
+    def test_startup_keeps_psx_axes_and_breakers_until_valid_sioc_values(self):
+        elevator, breaker = 3708, 4002
+        with self.running_application(
+            extra_controls=(elevator, breaker),
+            initial_psx=b"Qs120=123;456;789\r\nQs4=NYBNyBnnnnnnn\r\n",
+        ) as (process, psx, sioc, log):
+            # The encoder response proves both earlier invalid SIOC updates were processed.
+            sioc.send(f"Arn.Resp:{elevator}=bad:{breaker}=2:{HDG.control}=-1:\r\n".encode("ascii"))
+            self.assertEqual(psx.messages.readline(), b"Qh78=1\r\n")
+
+            send_update(sioc.connection, elevator, 0)
+            self.assertEqual(psx.messages.readline(), b"Qs120=0;456;789\r\n")
+            send_update(sioc.connection, breaker, 0)
+            self.assertEqual(psx.messages.readline(), b"Qs4=NYbNyBnnnnnnn\r\n")
+
+            self.close_application(process, psx, sioc, log)
+
     def close_application(self, process, psx, sioc, log):
         close_main_window(process.pid)
         psx.expect_line(b"exit\r\n")

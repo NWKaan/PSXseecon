@@ -431,7 +431,7 @@ namespace nwk {
       receiver_.flushBuffer();
       fromSioc_.flushBuffer();
       flushPsxUpdates();
-      EXPECT_EQ(finishPsxWire(), "Qs4=nYbNybnnnnnnn\r\nQs4=NYbNybnnnnnnn\r\nQs4=NYBNybnnnnnnn\r\nexit\r\n");
+      EXPECT_EQ(finishPsxWire(), "Qs4=NYbNybnnnnnnn\r\nQs4=NYBNybnnnnnnn\r\nexit\r\n");
     }
 
     TEST_F(CollectionVarsTest, AppliesBothCircuitBreakersToQs4OnceThePsxRowIsComplete) {
@@ -469,6 +469,58 @@ namespace nwk {
 
       EXPECT_EQ(finishPsxWire(),
         "Qs120=-123;97;310\r\nQs120=-123;97;-450\r\nQs120=-123;-77;-450\r\nQs120=250;-77;-450\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, KeepsEachPsxFlightControlAxisUntilItsFirstSiocValue) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::ElevatorStick, Qcode::RudderPedals }));
+
+      receive({ "Qs120=123;456;789\r\n" });
+      EXPECT_TRUE(takePsxCommands().empty());
+
+      updateControls({ { Qcode::ElevatorStick, 0 } });
+      flushPsxUpdates();
+      receive({ "Qs120=200;410;710\r\n" });
+      flushPsxUpdates();
+      updateControls({ { Qcode::RudderPedals, 0 } });
+      flushPsxUpdates();
+      receive({ "Qs120=345;405;705\r\n" });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(),
+        "Qs120=0;456;789\r\nQs120=0;410;710\r\nQs120=0;410;0\r\nQs120=0;405;0\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, WaitsForBothSiocBrakeAxesBeforeSendingWithoutAPsxRow) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::ToeBrakeLeft, Qcode::ToeBrakeRight }));
+
+      updateControls({ { Qcode::ToeBrakeLeft, 200 } });
+      EXPECT_TRUE(takePsxCommands().empty());
+
+      updateControls({ { Qcode::ToeBrakeRight, 500 } });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(), "Qs357=200;500\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, KeepsEachPsxCircuitBreakerUntilItsFirstValidSiocPosition) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::P71A_01, Qcode::P71A_03 }));
+
+      receive({ "Qs4=NYBNybnnnnnnn\r\n" });
+      EXPECT_TRUE(takePsxCommands().empty());
+      updateControls({ { Qcode::P71A_03, 2 } });
+      EXPECT_TRUE(takePsxCommands().empty());
+
+      updateControls({ { Qcode::P71A_01, 0 } });
+      flushPsxUpdates();
+      receive({ "Qs4=NYbNyBnnnnnnn\r\n" });
+      flushPsxUpdates();
+      updateControls({ { Qcode::P71A_03, 1 } });
+      flushPsxUpdates();
+      receive({ "Qs4=NYbNyBnnnnnnn\r\n" });
+      flushPsxUpdates();
+
+      EXPECT_EQ(finishPsxWire(),
+        "Qs4=nYBNybnnnnnnn\r\nQs4=nYbNyBnnnnnnn\r\nQs4=nYBNyBnnnnnnn\r\nQs4=nYBNyBnnnnnnn\r\nexit\r\n");
     }
 
     TEST_F(CollectionVarsTest, MergesRcpEncoderStepsOnTheirOwnFieldAndKeepsSwitchesInOrder) {

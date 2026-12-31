@@ -11,6 +11,7 @@
 #include "qcode.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -281,17 +282,20 @@ namespace nwk {
 		~CollectionVar() = default;
 
 		auto preInitialise(const VarPool& pool) -> void override;
-		virtual auto registerElement(uint32_t element_number) -> void;
+		auto registerElement(uint32_t element_number) -> void;
 		virtual auto setElementValue(const uint32_t element_number, const int32_t value) -> void;
 		auto getType() const -> std::string override;
 		auto hasSiocPosition() const noexcept -> bool override;
 
 	protected:
+		auto hasSiocElementValue(std::size_t position) const noexcept -> bool;
+		auto hasSiocValuesForWholeRow() const noexcept -> bool;
 		const uint32_t num_elements_;
 		std::vector<int32_t> elements_;
 
 	private:
-		std::vector<bool> pendingSiocPositions_;
+		enum class SiocPosition : uint8_t { Unregistered, Pending, Received };
+		std::vector<SiocPosition> siocPositions_;
 	};
 
 	class QsECONCollectionVar : public CollectionVar {
@@ -307,12 +311,10 @@ namespace nwk {
 		QsControlCollectionVar(Qcode q, std::string const& name, uint32_t num_elements);
 		~QsControlCollectionVar() = default;
 
-		auto registerElement(uint32_t element_number) -> void override;
 		auto applyPsxRow(std::span<const int32_t> values) -> void;
 		auto act() -> void override;
 
 	private:
-		std::vector<bool> registeredElements_;
 		bool psxRowReceived_ = false;
 	};
 
@@ -321,11 +323,7 @@ namespace nwk {
 		QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements);
 		~QsCBLineVar() = default;
 
-		auto registerElement(uint32_t element_number) -> void override;
 		auto act() -> void override;
-
-	private:
-		std::vector<bool> registered_elements_;
 	};
 
 	inline constexpr int32_t kRcpRotaryDeltaLimit{ 8 };

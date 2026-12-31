@@ -561,22 +561,32 @@ namespace nwk {
 	}
 
 	auto CollectionVar::registerElement(const uint32_t element_number) -> void {
-		pendingSiocPositions_.resize(num_elements_, false);
-		pendingSiocPositions_.at(element_number) = true;
+		siocPositions_.resize(num_elements_, SiocPosition::Unregistered);
+		siocPositions_.at(element_number) = SiocPosition::Pending;
 	}
 
 	auto CollectionVar::setElementValue(const uint32_t element_number, const int32_t value) -> void {
 		elements_.at(element_number) = value;
 		siocPositionKnown_ = true;
-		if (!pendingSiocPositions_.empty()) {
-			pendingSiocPositions_[element_number] = false;
+		if (!siocPositions_.empty() && siocPositions_[element_number] == SiocPosition::Pending) {
+			siocPositions_[element_number] = SiocPosition::Received;
 		}
 		act();
 	}
 
 	auto CollectionVar::hasSiocPosition() const noexcept -> bool {
 		// Resending the whole position requires a value for each configured element.
-		return siocPositionKnown_ && std::ranges::none_of(pendingSiocPositions_, std::identity{});
+		return siocPositionKnown_ && std::ranges::find(siocPositions_, SiocPosition::Pending) == siocPositions_.end();
+	}
+
+	auto CollectionVar::hasSiocElementValue(const std::size_t position) const noexcept -> bool {
+		return !siocPositions_.empty() && siocPositions_[position] == SiocPosition::Received;
+	}
+
+	auto CollectionVar::hasSiocValuesForWholeRow() const noexcept -> bool {
+		return !siocPositions_.empty() && std::ranges::all_of(siocPositions_, [](SiocPosition position) {
+			return position == SiocPosition::Received;
+		});
 	}
 
 	auto CollectionVar::getType() const -> std::string {
@@ -613,21 +623,16 @@ namespace nwk {
 
 	QsControlCollectionVar::QsControlCollectionVar(const Qcode q, std::string const& name, const uint32_t num_elements)
 		:
-		QsECONCollectionVar(q, name, num_elements),
-		registeredElements_(num_elements, false) {
-	}
-
-	auto QsControlCollectionVar::registerElement(const uint32_t element_number) -> void {
-		registeredElements_.at(element_number) = true;
+		QsECONCollectionVar(q, name, num_elements) {
 	}
 
 	auto QsControlCollectionVar::applyPsxRow(std::span<const int32_t> values) -> void {
 		if (values.size() != elements_.size()) {
 			throw std::invalid_argument("Unexpected PSX control row size");
 		}
-		// Unregistered controls can still be operated in PSX, for example via USB.
+		// PSX supplies each axis until SIOC delivers its first value.
 		for (std::size_t position = 0; position < values.size(); ++position) {
-			if (!registeredElements_[position]) {
+			if (!hasSiocElementValue(position)) {
 				elements_[position] = values[position];
 			}
 		}
@@ -636,8 +641,8 @@ namespace nwk {
 	}
 
 	auto QsControlCollectionVar::act() -> void {
-		// A partially registered collection needs the first PSX row before it can send.
-		if (psxRowReceived_ || std::ranges::all_of(registeredElements_, std::identity{})) {
+		// A complete row requires values from PSX or SIOC for every axis.
+		if (siocPositionKnown_ && (psxRowReceived_ || hasSiocValuesForWholeRow())) {
 			QsECONCollectionVar::act();
 		}
 	}
@@ -648,22 +653,17 @@ namespace nwk {
 
 	QsCBLineVar::QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements)
 		:
-		CollectionVar(q, name, num_elements),
-		registered_elements_(num_elements, false) {
-	}
-
-	auto QsCBLineVar::registerElement(uint32_t element_number) -> void {
-		registered_elements_.at(element_number) = true;
+		CollectionVar(q, name, num_elements) {
 	}
 
 	auto QsCBLineVar::act() -> void {
 		auto& panel{ g_str[static_cast<uint32_t>(qcode_)] };
-		if (panel.size() < num_elements_) {
+		if (!siocPositionKnown_ || panel.size() < num_elements_) {
 			// Keep the SIOC values until PSX supplies a complete row.
 			return;
 		}
 		for (auto position{ 0U }; position < num_elements_; ++position) {
-			if (!registered_elements_[position]) {
+			if (!hasSiocElementValue(position)) {
 				continue;
 			}
 			const auto value = elements_.at(position);
