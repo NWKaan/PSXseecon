@@ -42,7 +42,7 @@ namespace nwk {
 		auto setCdu(const bool onoff) -> void;
 		auto setCduBlankWrite(LCR screen, bool blank) -> void;
 		auto setCduLine(Qcode code, std::string value, bool isTextLine) -> void;
-		auto areThereCduChanges() -> void;
+		auto requestCduRepaint() -> void;
 
 		auto setPSXStatus(const bool connected) noexcept -> void;
 		auto setPSXVersion(std::string const& version) -> void;
@@ -61,11 +61,7 @@ namespace nwk {
 
 		[[nodiscard]] auto initInstance(const HINSTANCE hInstance, WCHAR const* szTitle) -> bool;
 		auto saveWindowPos() -> void;
-		auto redrawWindow() noexcept -> void;
 		auto getMainWindow() const noexcept -> HWND;
-
-		auto paintInfoMessageLine() -> void;
-		auto paintErrorMessageLine() -> void;
 
 		auto error(std::string_view message) -> void;
 		auto line(std::string_view message) -> void;
@@ -79,13 +75,14 @@ namespace nwk {
 		static constexpr int32_t kTitleBarHeight{ 40 };
 		static constexpr int32_t kvo{ 7 };
 
-		auto prePaintWindow(const HDC hdc) -> void;
-		auto paintMessageLine() -> void;
+		auto requestRepaint(const RECT* area = nullptr) const noexcept -> void;
+		auto prePaintWindow(HDC hdc) -> void;
+		auto paintMessageLine(HDC hdc) -> void;
 
-		auto fillMiddleBorderLeft(HBRUSH color) const noexcept -> void;
-		auto fillMiddleBorderRight(HBRUSH color) const noexcept -> void;
-		auto myTextOut(const int32_t x, const int32_t y, std::string const& s, COLORREF color) const -> void;
-		auto myTextOut(const int32_t x, const int32_t y, std::string const& s, const bool black = true) const -> void;  // otherwise gray
+		auto fillMiddleBorderLeft(HDC hdc, HBRUSH color) const noexcept -> void;
+		auto fillMiddleBorderRight(HDC hdc, HBRUSH color) const noexcept -> void;
+		auto myTextOut(HDC hdc, int32_t x, int32_t y, std::string const& s, COLORREF color) const -> void;
+		auto myTextOut(HDC hdc, int32_t x, int32_t y, std::string const& s, bool black = true) const -> void;  // otherwise gray
 		using TwoPoints = std::array<POINT, 2>;
 
 		const RECT r_header_, r_config_, r_data_, r_msgs_, r_middle_border_left_block_, r_middle_border_right_block_;
@@ -100,7 +97,6 @@ namespace nwk {
 		std::mutex l_msgs_mutex_;
 		std::string info_message_{};
 		std::string error_message_{};
-		HDC hdc_ = nullptr;
 		HWND main_window_ = nullptr;
 		std::atomic<bool> initialised_ = false;
 
@@ -108,15 +104,12 @@ namespace nwk {
 
 		class CduDrawState;
 		auto paintCdu(HDC hdc) -> void;
-		auto writePSX() -> void;
-		auto selectFont(const bool big) noexcept -> void;  // true = big, false = small
+		auto writePSX(HDC hdc) -> void;
 		auto myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void;
 		auto writeCduLine(CduDrawState& state, const uint32_t i, const cdu::ScreenLine& line) -> void;
 		auto writeCduScreen(CduDrawState& state) -> void;
-		auto upgrade() -> bool;
-		auto upgrade2() -> void;
-		auto updateScreen(CduDrawState& state) -> void;
-		auto writePort(const int32_t x, const int32_t y) const -> void;
+		auto applyCduUpdates() -> void;
+		auto writePort(HDC hdc, int32_t x, int32_t y) const -> void;
 		RECT r_cdu_;
 		uint32_t numofvars_{ 0 };
 		int32_t CDULineDistance_{ 0 };
@@ -124,11 +117,9 @@ namespace nwk {
 		HFONT hFontSmall_ = nullptr;
 		HFONT hFontLarge_ = nullptr;
 		bool SIOC_status_ = false;
-		int32_t fonttype_{ -1 };  // -1 = default, 0 = small, 1 = big
-		std::mutex mutex_;
-		std::mutex mutex2_;
+		std::mutex cduUpdatesMutex_;
 		std::vector<cdu::LineUpdate> updates_;
-		std::vector<cdu::LineUpdate> updating_;
+		std::vector<cdu::LineUpdate> updatesReadyToPaint_;
 		COLORREF cdu_green_;
 		COLORREF lcd_cdu_amber_{ RGB(255, 0, 255) };
 		COLORREF lcd_cdu_blue_{ RGB(0, 0, 255) };

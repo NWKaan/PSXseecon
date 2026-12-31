@@ -13,7 +13,8 @@
 #include "readcfg.hpp"
 #include "vars.hpp"
 
-#include <gsl/util>
+#include <iterator>
+#include <utility>
 
 namespace nwk {
 	using namespace std::literals;
@@ -21,6 +22,16 @@ namespace nwk {
 	class Gui::CduDrawState {
 	public:
 		explicit CduDrawState(HDC dc) noexcept : dc_{dc} {}
+
+		[[nodiscard]] auto dc() const noexcept -> HDC { return dc_; }
+
+		auto selectFont(HFONT font) noexcept -> void {
+			if (font && font != font_) {
+				if (const auto previous = SelectObject(dc_, font); previous && previous != HGDI_ERROR) {
+					font_ = font;
+				}
+			}
+		}
 
 		auto setTextColor(COLORREF color) noexcept -> void {
 			if (color != textColor_ && SetTextColor(dc_, color) != CLR_INVALID) {
@@ -42,19 +53,22 @@ namespace nwk {
 
 	private:
 		const HDC dc_;
+		HFONT font_ = nullptr;
 		COLORREF textColor_{ CLR_INVALID };
 		COLORREF backgroundColor_{ CLR_INVALID };
 		int backgroundMode_{ 0 };
 	};
 
 	auto Gui::paintCdu(HDC hdc) -> void {
-		CduDrawState state(hdc);
-		state.setBackgroundColor(kColBlack);
-		state.setBackgroundMode(OPAQUE);
-		state.setTextColor(cdu_green_);
-		const auto restoreBackground = gsl::finally([&] { state.setBackgroundColor(kColBlack); });
-		fonttype_ = -1;
-		updateScreen(state);
+		applyCduUpdates();
+		FillRect(hdc, &r_cdu_, kBlackBrush_);
+		if (!cduScreen_.blanked()) {
+			CduDrawState state(hdc);
+			state.setBackgroundColor(kColBlack);
+			state.setBackgroundMode(OPAQUE);
+			state.setTextColor(cdu_green_);
+			writeCduScreen(state);
+		}
 	}
 
 	auto Gui::myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void {
@@ -101,17 +115,17 @@ namespace nwk {
 			state.setBackgroundColor(color == 'y' ? lcd_cdu_gray_ : kColBlack);
 		}
 		state.setBackgroundMode(OPAQUE);
-		TextOutW(hdc_, x, y, &glyph, 1);
+		TextOutW(state.dc(), x, y, &glyph, 1);
 		if (*g_CfgCduBold) {
 			// emulate BOLD by re-printing to the right and up:
 			state.setBackgroundMode((c == ' ') ? OPAQUE : TRANSPARENT);  // spaces always OPAQUE so it will erase previous char completely
-			TextOutW(hdc_, x + 1, y, &glyph, 1);
-			TextOutW(hdc_, x, y + 1, &glyph, 1);
+			TextOutW(state.dc(), x + 1, y, &glyph, 1);
+			TextOutW(state.dc(), x, y + 1, &glyph, 1);
 		}
 	}
 
 	auto Gui::setCdu(const bool onoff) -> void {
-		if ((onoff && !cduActive_) || (cduActive_ && !onoff)) {
+		if (onoff != cduActive_) {
 			CfgInt l_cduX{ "MAIN_CDU_WINDOW_X"s, 400 , -30'000, 30'000 };
 			CfgInt l_cduY{ "MAIN_CDU_WINDOW_Y"s, 20 , -30'000, 30'000 };
 			if (onoff) {
@@ -121,7 +135,6 @@ namespace nwk {
 				l_cduY.readValue();
 				r_cdu_ = { 0, 0, static_cast<LONG>(*g_CfgPSXseeconAsCduWindowWidth), static_cast<LONG>(*g_CfgPSXseeconAsCduWindowHeight) };
 				SetWindowPos(main_window_, nullptr, *l_cduX, *l_cduY, *g_CfgPSXseeconAsCduWindowWidth, *g_CfgPSXseeconAsCduWindowHeight, SWP_SHOWWINDOW);
-				FillRect(hdc_, &r_cdu_, kBlackBrush_);
 				CDULineDistance_ = *g_CfgCduScreenHeight / static_cast<int32_t>(cdu::kScreenRows);
 				cdu_green_ = RGB(*g_CfgCduColorR, *g_CfgCduColorG, *g_CfgCduColorB);
 				// Note FW_BOLD has no effect on Aerowinx fonts...ANTIALIASED_QUALITY has...
@@ -139,7 +152,6 @@ namespace nwk {
 				}
 				g_log.line(g_ProductName + " window changed into CDU screen."s);
 				cduActive_ = true;
-				changeCdu();
 			} else {
 				RECT r;
 				GetWindowRect(main_window_, &r);
@@ -149,108 +161,57 @@ namespace nwk {
 				SetWindowPos(main_window_, nullptr, *g_CfgkWindowX, *g_CfgkWindowY, kWindowWidth, kWindowHeight, SWP_SHOWWINDOW);
 				g_log.line(g_ProductName + " window back to normal."s);
 			}
-			redrawWindow();
+			requestRepaint();
 		}
 	}
 
-	auto Gui::selectFont(const bool big) noexcept -> void {  // true = big, false = small
-		if (big) {
-			if (2L != fonttype_) {
-				if (const auto h0{static_cast<HFONT>(SelectObject(hdc_, hFontLarge_))}; h0 && HGDI_ERROR != h0) {
-					fonttype_ = 2L;
-				}
-			}
-		} else {
-			if (1 != fonttype_) {
-				if (const auto h0{static_cast<HFONT>(SelectObject(hdc_, hFontSmall_))}; h0 && HGDI_ERROR != h0) {
-					fonttype_ = 1;
-				}
-			}
+	auto Gui::applyCduUpdates() -> void {
+		std::vector<cdu::LineUpdate> ready;
+		{
+			const std::lock_guard lock(cduUpdatesMutex_);
+			ready.swap(updatesReadyToPaint_);
 		}
-	}
-
-	// The next two functions work on updating_, protected by mutex2_.
-
-	auto Gui::updateScreen(CduDrawState& state) -> void {
-		const std::lock_guard mut(mutex2_);
-		if (updating_.empty()) {  // A repaint with no updates, such as after moving the window.
-			if (cduScreen_.blanked()) {
-				FillRect(hdc_, &r_cdu_, kBlackBrush_);
-			} else {
-				writeCduScreen(state);
-			}
-			return;
-		}
-
-		for (auto& update : updating_) {
-			const auto change = cduScreen_.apply(std::move(update), *g_CfgLCDCdu);
-			switch (change.redraw) {
-			case cdu::Redraw::none:
-				break;
-			case cdu::Redraw::blank:
+		for (auto& update : ready) {
+			if (cduScreen_.apply(std::move(update), *g_CfgLCDCdu).redraw == cdu::Redraw::blank) {
 				g_log.line("BLANK screen");
-				FillRect(hdc_, &r_cdu_, kBlackBrush_);
-				break;
-			case cdu::Redraw::full:
-				writeCduScreen(state);
-				break;
-			case cdu::Redraw::line: {
-				const auto& line = cduScreen_.line(change.row);
-				writeCduLine(state, change.row, cduScreen_.blankLine());
-				writeCduLine(state, change.row, line);
-				break;
-			}
 			}
 		}
-		updating_.clear();
 	}
-
-	auto Gui::upgrade2() -> void {
-		const std::lock_guard mut(mutex2_);
-		updating_.swap(updates_);
-		updates_.clear();
-	}
-
-	// These functions and upgrade() use updates_, protected by mutex_.
 
 	auto Gui::changeCdu() -> void {
-		const std::lock_guard mut(mutex_);
-		if (cduActive_) {
+		const std::lock_guard lock(cduUpdatesMutex_);
+		if (g_CfgCduScreen) {
 			const auto panel = *g_CfgCduLScreen ? LCR::left : (*g_CfgCduCScreen ? LCR::center : LCR::right);
 			cduSelection_.select(static_cast<size_t>(panel), g_str, *g_CfgLCDCdu, updates_);
 		}
 	}
 
 	auto Gui::setCduBlankWrite(LCR screen, bool blank) -> void {
-		const std::lock_guard mut(mutex_);
+		const std::lock_guard lock(cduUpdatesMutex_);
 		cduSelection_.setBlanked(static_cast<size_t>(screen), blank, updates_);
 	}
 
 	auto Gui::setCduLine(Qcode code, std::string value, bool isTextLine) -> void {
-		const std::lock_guard mut(mutex_);
+		const std::lock_guard lock(cduUpdatesMutex_);
 		cduSelection_.setLine(code, std::move(value), isTextLine, g_str, updates_);
 	}
 
-	auto Gui::upgrade() -> bool {
-		bool res{ false };
-		const std::lock_guard mut(mutex_);
-		if (!updates_.empty()) {
-			upgrade2();
-			res = true;
-		}
-		return res;
-	}
-
-	//
-	// End of mutex use
-	//
-
-	auto Gui::areThereCduChanges() -> void {
-		if (cduActive_) {
-			if (upgrade()) {
-				redrawWindow();
+	auto Gui::requestCduRepaint() -> void {
+		{
+			const std::lock_guard lock(cduUpdatesMutex_);
+			if (updates_.empty()) {
+				return;
+			}
+			if (updatesReadyToPaint_.empty()) {
+				updatesReadyToPaint_.swap(updates_);
+			} else {
+				// WM_PAINT can combine repaint requests from several processing ticks.
+				updatesReadyToPaint_.insert(updatesReadyToPaint_.end(),
+					std::make_move_iterator(updates_.begin()), std::make_move_iterator(updates_.end()));
+				updates_.clear();
 			}
 		}
+		requestRepaint();
 	}
 
 	auto Gui::writeCduLine(CduDrawState& state, const uint32_t i, const cdu::ScreenLine& line) -> void {
@@ -261,7 +222,7 @@ namespace nwk {
 			const char c{ line.text.at(ii) };
 			const char cc{ line.color.empty() ? 'w' : line.color.at(ii) };
 			const auto font{ ('+' == line.text.at(ii + cdu::kScreenColumns)) };
-			selectFont(font);
+			state.selectFont(font ? hFontLarge_ : hFontSmall_);
 			myTextOutCh(state, x, verticalpos + (!font ? *g_CfgSmallFontYOffset : 0), c, cc);
 			x += kCharWidth;
 		}

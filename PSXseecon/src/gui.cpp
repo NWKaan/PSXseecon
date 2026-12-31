@@ -14,6 +14,8 @@
 #include "support.hpp"
 #include "utf8win.hpp"
 
+#include <thread>
+
 namespace nwk {
 	using namespace std::literals;
 
@@ -50,7 +52,6 @@ namespace nwk {
 
 	Gui::~Gui() {
 		main_window_ = nullptr;
-		hdc_ = nullptr;
 		if (hFontSmall_) {
 			DeleteObject(hFontSmall_);
 		}
@@ -90,74 +91,72 @@ namespace nwk {
 	auto Gui::paintWindow(HDC hdc) -> void {
 		const static std::string kHostaddressStr{ "hostaddress:"s };
 
-		hdc_ = hdc;
 		if (cduActive_) {
 			paintCdu(hdc);
 		} else {
 			prePaintWindow(hdc);
 
 			// SIOC related stuff
-			myTextOut(x3 + kRowHeight, static_cast<int32_t>(r_config_.top) + 7, "SIOC"s, SIOC_status_ ? kColGreen : kColYellow);
+			myTextOut(hdc, x3 + kRowHeight, static_cast<int32_t>(r_config_.top) + 7, "SIOC"s, SIOC_status_ ? kColGreen : kColYellow);
 			if (g_siocparameters) {
-				myTextOut(x3 + kRowHeight, r_config_.top + kRowHeight + kvo, (*g_siocparameters).configfile.value_, kColWhite);
+				myTextOut(hdc, x3 + kRowHeight, r_config_.top + kRowHeight + kvo, (*g_siocparameters).configfile.value_, kColWhite);
 			} else {
-				myTextOut(x3 + kRowHeight, r_config_.top + kRowHeight + kvo, "?", kColWhite);
+				myTextOut(hdc, x3 + kRowHeight, r_config_.top + kRowHeight + kvo, "?", kColWhite);
 			}
-			myTextOut(x3 + kRowHeight, y1, kHostaddressStr);
+			myTextOut(hdc, x3 + kRowHeight, y1, kHostaddressStr);
 			if (g_siocparameters) {
 				if ((*g_siocparameters).hostaddress.isSet_) {
-					myTextOut(x4, y1, (*g_siocparameters).hostaddress.value_);
+					myTextOut(hdc, x4, y1, (*g_siocparameters).hostaddress.value_);
 				}
 			}
-			writePort(x3 + kRowHeight, y2);
+			writePort(hdc, x3 + kRowHeight, y2);
 			if (g_siocparameters) {
 				if ((*g_siocparameters).hostaddress.isSet_) {
 					if ((*g_siocparameters).port.isSet_) {
-						myTextOut(x4, y2, std::format("{}", (*g_siocparameters).port.value_));
+						myTextOut(hdc, x4, y2, std::format("{}", (*g_siocparameters).port.value_));
 					}
 				}
 			}
-			myTextOut(x3 + kRowHeight, y3, "# variables:"s, kColBlack);
+			myTextOut(hdc, x3 + kRowHeight, y3, "# variables:"s, kColBlack);
 			if (numofvars_ > 0) {
-				myTextOut(x4, y3, std::format("{}", numofvars_), kColBlack);
+				myTextOut(hdc, x4, y3, std::format("{}", numofvars_), kColBlack);
 			}
-			fillMiddleBorderRight(SIOC_status_ ? kGreenBrush_ : kRedBrush_);
+			fillMiddleBorderRight(hdc, SIOC_status_ ? kGreenBrush_ : kRedBrush_);
 
 			// PSX related stuff
-			writePSX();
-			myTextOut(x1, y1, kHostaddressStr);
-			myTextOut(x2, y1, *g_CfgPSXHostAddress);
-			writePort(x1, y2);
-			myTextOut(x2, y2, "10747"s);
+			writePSX(hdc);
+			myTextOut(hdc, x1, y1, kHostaddressStr);
+			myTextOut(hdc, x2, y1, *g_CfgPSXHostAddress);
+			writePort(hdc, x1, y2);
+			myTextOut(hdc, x2, y2, "10747"s);
 
-			fillMiddleBorderLeft(PSX_status_ ? kGreenBrush_ : kRedBrush_);
+			fillMiddleBorderLeft(hdc, PSX_status_ ? kGreenBrush_ : kRedBrush_);
 
-			paintMessageLine();
+			paintMessageLine(hdc);
 		}
 	}
 
 	auto Gui::prePaintWindow(HDC hdc) -> void {
-		hdc_ = hdc;
-		FillRect(hdc_, &r_header_, kBlackBrush_);
-		FillRect(hdc_, &r_config_, kBlackBrush_);
-		FillRect(hdc_, &r_data_, kBlueBrush_);
-		FillRect(hdc_, &r_msgs_, kGreenBrush_);
-		SelectObject(hdc_, kWhitePen_);
-		Polyline(hdc_, p_config_.data(), 2);
-		Polyline(hdc_, p_data_up_.data(), 2);
+		FillRect(hdc, &r_header_, kBlackBrush_);
+		FillRect(hdc, &r_config_, kBlackBrush_);
+		FillRect(hdc, &r_data_, kBlueBrush_);
+		SelectObject(hdc, kWhitePen_);
+		Polyline(hdc, p_config_.data(), 2);
+		Polyline(hdc, p_data_up_.data(), 2);
 		// header
-		SetBkMode(hdc_, TRANSPARENT);
-		myTextOut(3, kvo, "Version " VER_FILEVERSION_STR, kColGreen);
-		myTextOut((kWindowWidth / 2L) - 70, kvo, g_ProductName, kColGreen);
-		myTextOut(x4, kvo, "(c) 2007-2027 Nico Kaan"s, kColGreen);
+		SetBkMode(hdc, TRANSPARENT);
+		myTextOut(hdc, 3, kvo, "Version " VER_FILEVERSION_STR, kColGreen);
+		myTextOut(hdc, (kWindowWidth / 2L) - 70, kvo, g_ProductName, kColGreen);
+		myTextOut(hdc, x4, kvo, "(c) 2007-2027 Nico Kaan"s, kColGreen);
 	}
 
-	auto Gui::paintMessageLine() -> void {
-		const std::lock_guard muti(l_msgs_mutex_);
-		if (!error_message_.empty()) {
-			paintErrorMessageLine();
-		} else {
-			paintInfoMessageLine();
+	auto Gui::paintMessageLine(HDC hdc) -> void {
+		const std::lock_guard lock(l_msgs_mutex_);
+		const bool hasError = !error_message_.empty();
+		FillRect(hdc, &r_msgs_, hasError ? kRedBrush_ : kGreenBrush_);
+		const auto& message = hasError ? error_message_ : info_message_;
+		if (!message.empty()) {
+			myTextOut(hdc, 3, r_msgs_.top + kvo, message, kColYellow);
 		}
 	}
 
@@ -182,20 +181,21 @@ namespace nwk {
 		Gui::checkAndCorrectXY(xSav, ySav);
 	}
 
-	auto Gui::redrawWindow() noexcept -> void {
-		InvalidateRect(main_window_, nullptr, FALSE);
-		UpdateWindow(main_window_);
+	auto Gui::requestRepaint(const RECT* area) const noexcept -> void {
+		if (main_window_) {
+			InvalidateRect(main_window_, area, FALSE);
+		}
 	}
 
-	auto Gui::myTextOut(const int32_t x, const int32_t y, std::string const& s, const bool black) const -> void {
-		myTextOut(x, y, s, black ? kColBlack : kColGray);
+	auto Gui::myTextOut(HDC hdc, int32_t x, int32_t y, std::string const& s, bool black) const -> void {
+		myTextOut(hdc, x, y, s, black ? kColBlack : kColGray);
 	}
 
-	auto Gui::myTextOut(const int32_t x, const int32_t y, std::string const& s, COLORREF color) const -> void {
-		SetTextColor(hdc_, color);
+	auto Gui::myTextOut(HDC hdc, int32_t x, int32_t y, std::string const& s, COLORREF color) const -> void {
+		SetTextColor(hdc, color);
 		try {
 			const auto ws{ utf8_to_wide(s) };
-			TextOut(hdc_, x, y, ws.c_str(), static_cast<int>(ws.length()));
+			TextOut(hdc, x, y, ws.c_str(), static_cast<int>(ws.length()));
 		} catch (const std::exception& e) {
 			g_log.line(s + std::string(e.what()));
 		}
@@ -205,25 +205,12 @@ namespace nwk {
 		return main_window_;
 	}
 
-	auto Gui::paintInfoMessageLine() -> void {
-		FillRect(hdc_, &r_msgs_, kGreenBrush_);
-		if (!info_message_.empty()) {
-			myTextOut(3, r_msgs_.top + kvo, info_message_, kColYellow);
-		}
-	}
-
-	auto Gui::paintErrorMessageLine() -> void {
-		FillRect(hdc_, &r_msgs_, kRedBrush_);
-		myTextOut(3, r_msgs_.top + kvo, error_message_, kColYellow);
-	}
-
 	auto Gui::error(std::string_view message) -> void {
 		const std::lock_guard mut(l_msgs_mutex_);
 		info_message_.clear();
 		error_message_ = message;
 		g_log.line("Error "s + error_message_);
-		paintErrorMessageLine();
-		InvalidateRect(main_window_, &r_msgs_, TRUE);
+		requestRepaint(&r_msgs_);
 	}
 
 	auto Gui::line(std::string_view message) -> void {
@@ -234,8 +221,7 @@ namespace nwk {
 			if (!message.empty()) {
 				g_log.line(info_message_);
 			}
-			paintInfoMessageLine();
-			InvalidateRect(main_window_, &r_msgs_, TRUE);
+			requestRepaint(&r_msgs_);
 		}
 	}
 
@@ -243,45 +229,45 @@ namespace nwk {
 		line("");
 	}
 
-	auto Gui::fillMiddleBorderLeft(HBRUSH color) const noexcept -> void {
-		FillRect(hdc_, &r_middle_border_left_block_, color);
+	auto Gui::fillMiddleBorderLeft(HDC hdc, HBRUSH color) const noexcept -> void {
+		FillRect(hdc, &r_middle_border_left_block_, color);
 	}
 
-	auto Gui::fillMiddleBorderRight(HBRUSH color) const noexcept -> void {
-		FillRect(hdc_, &r_middle_border_right_block_, color);
+	auto Gui::fillMiddleBorderRight(HDC hdc, HBRUSH color) const noexcept -> void {
+		FillRect(hdc, &r_middle_border_right_block_, color);
 	}
 
 	auto Gui::userClosedApp() -> void {
 		g_log.line(std::format("{} User closed {}", gf_UTCTime(), g_ProductName));
 	}
 
-	auto Gui::writePSX() -> void {
-		myTextOut(x1, r_config_.top + kvo, "PSX"s, PSX_status_ ? kColGreen : kColYellow);
-		myTextOut(x1, r_config_.top + kRowHeight + kvo, PSX_version_, kColWhite);
+	auto Gui::writePSX(HDC hdc) -> void {
+		myTextOut(hdc, x1, r_config_.top + kvo, "PSX"s, PSX_status_ ? kColGreen : kColYellow);
+		myTextOut(hdc, x1, r_config_.top + kRowHeight + kvo, PSX_version_, kColWhite);
 	}
 
 	auto Gui::setSIOCStatus(const bool connected) noexcept -> void {
 		SIOC_status_ = connected;
-		redrawWindow();
+		requestRepaint();
 	}
 
 	auto Gui::setNumberOfPSXseeconVars(const uint32_t num) noexcept -> void {
 		numofvars_ = num;
-		redrawWindow();
+		requestRepaint();
 	}
 
 	auto Gui::setPSXVersion(std::string const& version) -> void {
 		PSX_version_ = version;
-		redrawWindow();
+		requestRepaint();
 	}
 
 	auto Gui::setPSXStatus(const bool connected) noexcept -> void {
 		PSX_status_ = connected;
-		redrawWindow();
+		requestRepaint();
 	}
 
-	auto Gui::writePort(const int32_t x, const int32_t y) const -> void {
-		myTextOut(x, y, "port:"s);
+	auto Gui::writePort(HDC hdc, int32_t x, int32_t y) const -> void {
+		myTextOut(hdc, x, y, "port:"s);
 	}
 
 }

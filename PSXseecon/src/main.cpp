@@ -205,7 +205,7 @@ namespace nwk {
       l_toPSXPtr->flushBuffer();
       l_toSIOCPtr->flushBuffer();
       if (g_CfgCduScreen && periodicChecksDue) {
-        g_gui.areThereCduChanges();
+        g_gui.requestCduRepaint();
       }
     }
 
@@ -233,7 +233,8 @@ namespace nwk {
         }
         g_gui.clearMessage();
         if (g_CfgCduScreen) {
-          g_gui.setCdu(true);
+          g_gui.changeCdu();
+          gf_postWindowsMessage(MSG_SHOW_CDU);
         }
         lf_loop(stop);
       } catch (const std::exception& e) {
@@ -629,6 +630,16 @@ namespace nwk {
         lf_handleExit(hWnd);
         break;
 
+      case MSG_SHOW_CDU:
+        if (!lf_exitRequested()) {
+          try {
+            g_gui.setCdu(true);
+          } catch (const std::exception& e) {
+            lf_systemError(e);
+          }
+        }
+        break;
+
       case MSG_IOCP_WINSOCK:
         lf_MSG_IOCP_WINSOCK(lParam);
         lf_finishExitIfDrained(hWnd);
@@ -670,11 +681,24 @@ namespace nwk {
         }
         break;
 
-      case WM_PAINT:
-        PAINTSTRUCT ps;
-        g_gui.paintWindow(BeginPaint(hWnd, &ps));
-        EndPaint(hWnd, &ps);
+      case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        if (const auto hdc = BeginPaint(hWnd, &ps)) {
+          const auto dcState = SaveDC(hdc);
+          const auto endPaint = gsl::finally([&] {
+            if (dcState != 0) {
+              RestoreDC(hdc, dcState);
+            }
+            EndPaint(hWnd, &ps);
+          });
+          try {
+            g_gui.paintWindow(hdc);
+          } catch (const std::exception& e) {
+            lf_systemError(e);
+          }
+        }
         break;
+      }
 
       default:
         return DefWindowProc(hWnd, message, wParam, lParam);

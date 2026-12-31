@@ -18,6 +18,7 @@
 #define MSG_PSX_WINSOCK                 (WM_APP+3)
 #define MSG_EXIT                        (WM_APP+4)
 #define MSG_STARTUP_FINISHED            (WM_APP+5)
+#define MSG_SHOW_CDU                    (WM_APP+6)
 
 // info for resource building, can therefor not be replaced by const strings ...
 
