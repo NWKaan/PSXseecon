@@ -112,7 +112,7 @@ namespace nwk {
 		auto act() -> void override;
 		auto isInfoVar() const noexcept -> bool final;
 		auto needsCheck() const noexcept -> bool final;
-		virtual auto sendToPSX() const -> void;
+		auto sendToPSX(std::string text) const -> void;
 		virtual auto sendToPSX(const int32_t value) const -> void;
 		static bool syncPhase_;
 

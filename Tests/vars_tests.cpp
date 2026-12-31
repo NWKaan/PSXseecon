@@ -12,6 +12,8 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 
 namespace nwk {
   namespace {
@@ -72,8 +74,8 @@ namespace nwk {
       }
 
       void flushPsxUpdates() {
-        for (const auto& [code, value] : takePsxOutput()) {
-          sender_->writeToBuffer({ code, value });
+        for (auto& command : takePsxCommands()) {
+          sender_->writeToBuffer(std::move(command));
         }
         sender_->flushBuffer();
       }
@@ -81,8 +83,7 @@ namespace nwk {
       void flushPsxDeltas() {
         // The application sends at most one collection delta per tick.
         while (auto delta = gf_getDCVData()) {
-          g_str.at(gf_qcodeIndex(delta->qcode)) = std::move(delta->val);
-          sender_->writeToBuffer(delta->qcode);
+          sender_->writeToBuffer({ delta->qcode, std::move(delta->val) });
           sender_->flushBuffer();
         }
       }
@@ -271,8 +272,8 @@ namespace nwk {
       ASSERT_NO_FATAL_FAILURE(siocConnection.connect(*toSioc));
 
       // Pass the updates captured at each outbound buffer to its real protocol sender.
-      for (const auto& [code, value] : takePsxOutput()) {
-        toPsx->writeToBuffer({ code, value });
+      for (auto& command : takePsxCommands()) {
+        toPsx->writeToBuffer(std::move(command));
       }
       for (const auto& [code, value] : takeSiocOutput()) {
         toSioc->writeToBuffer({ code, value });
@@ -309,6 +310,21 @@ namespace nwk {
       flushPsxUpdates();
 
       EXPECT_EQ(finishPsxWire(), "Qh386=2\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, PreservesBothMalfunctionCommandsForOneQcodeInOneFlush) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::MfAilLockout }));
+      updateControls({ { Qcode::MfAilLockout, 6 }, { Qcode::MfAilLockout, 0 } });
+      flushPsxUpdates();
+
+      const auto wire = finishPsxWire();
+      constexpr std::string_view activationPrefix{ "Qs137=1;6;" };
+      ASSERT_TRUE(wire.starts_with(activationPrefix));
+      const auto timestamp = wire.substr(activationPrefix.size(), 6);
+      ASSERT_EQ(timestamp.size(), 6U);
+      ASSERT_EQ(timestamp.find_first_not_of("0123456789"), std::string::npos) << wire;
+      EXPECT_EQ(wire.substr(activationPrefix.size() + timestamp.size()),
+        "\r\nQi130=1\r\nQs137=1;6;-99\r\nQi130=1\r\nexit\r\n");
     }
 
     TEST_F(CollectionVarsTest, RoutesBothMomentaryContactsToEachQhControllerInOrder) {

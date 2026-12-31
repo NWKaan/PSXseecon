@@ -16,6 +16,7 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <variant>
 
 //
 // Nico Kaan
@@ -27,11 +28,16 @@
 
 namespace nwk {
 
-  struct QcodeValueData final { // March 2016, Effective C++, Scott Meyers, item 17.
+  struct QcodeValueData final {
     Qcode qcode;
-    int32_t value;
-    QcodeValueData(const Qcode q, const int32_t v) noexcept;
-    // automatic generation of copy ctor, copy assign operator, move ctor, move assign operator, and destructor
+    QcodeValueData(Qcode q, int32_t value) noexcept;
+    QcodeValueData(Qcode q, std::string text) noexcept;
+
+    [[nodiscard]] auto numericValue() const -> int32_t { return std::get<int32_t>(value_); }
+    [[nodiscard]] auto textValue() const -> const std::string& { return std::get<std::string>(value_); }
+
+  private:
+    std::variant<int32_t, std::string> value_;
   };
 
   //

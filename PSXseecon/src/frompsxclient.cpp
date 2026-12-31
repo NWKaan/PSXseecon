@@ -1105,7 +1105,7 @@ namespace {
     const auto target = virtualQhTargets[gf_qcodeNumber(e.qcode, Qcode::Qh0)];
     if (target) {
       if (auto* ptr = varpool_[gf_qcodeIndex(*target)]) {
-        ptr->setValue(e.value);
+        ptr->setValue(e.numericValue());
       }
     }
   }
@@ -1138,7 +1138,8 @@ namespace {
 
   auto FromPSXClient::flushElement(QcodeValueData const& e) -> void {
     const auto var{static_cast<uint32_t>(e.qcode)};
-    g_dbp.at(var) = e.value;  // always update database, you never know.
+    const auto value = e.numericValue();
+    g_dbp.at(var) = value;  // always update database, you never know.
     const auto ptr{varpool_[var]};
     const auto isQh{e.qcode >= Qcode::Qh0 && e.qcode < Qcode::QhSIZE};
     if (isQh) {
@@ -1151,7 +1152,7 @@ namespace {
         }
       } else {  // Qi or Qs exp
         if (!(*ptr).needsCheck()) {
-          (*ptr).setValue(e.value);
+          (*ptr).setValue(value);
         } // else: the object will check against the value in g_dbp[e.qcode];
       }
     }

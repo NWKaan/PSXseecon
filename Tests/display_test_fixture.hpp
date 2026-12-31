@@ -28,6 +28,7 @@ namespace nwk::test {
     void receive(std::initializer_list<std::string_view> messages);
     auto flushAndCheckDisplays() -> std::vector<Output>;
     auto takePsxOutput() -> std::vector<Output>;
+    auto takePsxCommands() -> std::vector<QcodeValueData>;
     auto takeSiocOutput() -> std::vector<Output>;
     auto pool() const -> const VarPool&;
     void expectDisplays(std::span<const std::int32_t> expected) const;

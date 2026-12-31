@@ -5,7 +5,6 @@
 
 #include <memory>
 #include <stdexcept>
-#include <utility>
 
 namespace nwk {
   namespace {
@@ -19,7 +18,6 @@ namespace nwk {
 
       void TearDown() override {
         sender_.reset();
-        g_str = std::move(savedStrings_);
         g_dbp = savedValues_;
         g_CfgMONITOR_PSX_OUT.value_ = savedMonitor_;
         g_CfgCduLScreen.value_ = savedLeftCdu_;
@@ -38,7 +36,6 @@ namespace nwk {
 
     private:
       test::TcpLoopbackConnection connection_;
-      decltype(g_str) savedStrings_{ g_str };
       const decltype(g_dbp) savedValues_{ g_dbp };
       const bool savedMonitor_{ g_CfgMONITOR_PSX_OUT.value_ };
       const bool savedLeftCdu_{ g_CfgCduLScreen.value_ };
@@ -48,14 +45,12 @@ namespace nwk {
 
     TEST_F(ToPsxClientTest, SendsMixedQhQiAndQsUpdatesInQueueOrder) {
       g_dbp.at(gf_qcodeIndex(Qcode::Qh78)) = 99;
-      g_str.at(gf_qcodeIndex(Qcode::Qs109)) = "1;0;-3; ";
-      g_str.at(gf_qcodeIndex(Qcode::Qs561)).clear();
 
       sender_->writeToBuffer({ Qcode::Qh78, -2 });
-      sender_->writeToBuffer({ Qcode::Qs109, 999 });
+      sender_->writeToBuffer({ Qcode::Qs109, "1;0;-3; " });
       sender_->writeToBuffer({ Qcode::Qi34, -15 });
       sender_->writeToBuffer({ Qcode::Qi130, 1 });
-      sender_->writeToBuffer(Qcode::Qs561);
+      sender_->writeToBuffer({ Qcode::Qs561, "" });
       sender_->flushBuffer();
 
       EXPECT_EQ(g_dbp.at(gf_qcodeIndex(Qcode::Qh78)), 99);

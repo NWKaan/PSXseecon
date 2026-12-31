@@ -12,16 +12,19 @@
 #include "main.hpp"
 #include "support.hpp"
 
+#include <utility>
+
 #include <gsl/util>
 
 namespace nwk {
 	using namespace std::literals;
 
-	QcodeValueData::QcodeValueData(const Qcode q, const int32_t v) noexcept
-		:
-		qcode{ q },
-		value{ v } {
-		static_assert(sizeof(QcodeValueData) == 8);
+	QcodeValueData::QcodeValueData(Qcode q, int32_t value) noexcept
+		: qcode{q}, value_{value} {
+	}
+
+	QcodeValueData::QcodeValueData(Qcode q, std::string text) noexcept
+		: qcode{q}, value_{std::move(text)} {
 	}
 
 	auto Client::writeToBuffer(const Qcode q) -> void {
@@ -30,7 +33,7 @@ namespace nwk {
 
 	auto Client::writeToBuffer(QcodeValueData e) -> void {
 		const std::lock_guard queueLock(queue_mutex_);
-		queue_.push_back(e);
+		queue_.push_back(std::move(e));
 	}
 
 	auto Client::hasBufferedUpdates() -> bool {

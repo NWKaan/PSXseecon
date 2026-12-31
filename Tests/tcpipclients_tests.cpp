@@ -25,7 +25,7 @@ namespace nwk {
         if (update.qcode == failOn) {
           throw std::runtime_error("test flush failure");
         }
-        values.emplace_back(update.qcode, update.value);
+        values.emplace_back(update.qcode, update.numericValue());
       }
 
       auto endOfFlush() -> void override {

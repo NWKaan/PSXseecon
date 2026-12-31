@@ -17,7 +17,7 @@ namespace nwk {
     auto takeRotaryUpdates() -> std::vector<Output> {
       std::vector<Output> updates;
       while (const auto delta = gf_getIFRData()) {
-        updates.emplace_back(delta->qcode, delta->value);
+        updates.emplace_back(delta->qcode, delta->numericValue());
       }
       return updates;
     }

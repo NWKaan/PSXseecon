@@ -43,7 +43,7 @@ namespace nwk {
 		if (e.qcode >= Qcode::QCODE_DUMMY_END) {
 			return;
 		}
-		std::format_to(std::back_inserter(flushbuf_), "{}={}:", gf_qcodeIndex(e.qcode), e.value);
+		std::format_to(std::back_inserter(flushbuf_), "{}={}:", gf_qcodeIndex(e.qcode), e.numericValue());
 		if (flushbuf_.size() > kMaxBytesToSIOC) {
 			endOfFlush();
 		}
@@ -124,7 +124,7 @@ namespace nwk {
 		if (!ptr) {  // not necessary but defensive programming
 			throw std::runtime_error(std::string(__func__));
 		}
-		ptr->setValue(e.value);
+		ptr->setValue(e.numericValue());
 	}
 
 	auto FromSiocClient::decodeMessage(std::string_view line) -> void {

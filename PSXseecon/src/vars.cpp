@@ -187,8 +187,8 @@ namespace nwk {
 		return false;
 	}
 
-	auto ControlVar::sendToPSX() const -> void {
-		toPSX_.writeToBuffer(qcode_);
+	auto ControlVar::sendToPSX(std::string text) const -> void {
+		toPSX_.writeToBuffer({qcode_, std::move(text)});
 	}
 
 	auto ControlVar::sendToPSX(const int32_t value) const -> void {
@@ -384,7 +384,7 @@ namespace nwk {
 			res += "-99"s;
 		}
 		g_str[eqi] = res;
-		ExpControlVar::sendToPSX(eqi);
+		toPSX_.writeToBuffer({expqcode_, std::move(res)});
 		// send Qi130 MfEvent;
 		toPSX_.writeToBuffer(QcodeValueData(Qcode::Qi130, 1));
 	}
@@ -617,8 +617,7 @@ namespace nwk {
 		if (!payload.empty()) {
 			payload.pop_back();
 		}
-		g_str[static_cast<uint32_t>(qcode_)] = std::move(payload);
-		sendToPSX();
+		sendToPSX(std::move(payload));
 	}
 
 
@@ -703,7 +702,7 @@ namespace nwk {
 				break;
 			}
 		}
-		sendToPSX();
+		sendToPSX(panel);
 	}
 
 
@@ -783,11 +782,10 @@ namespace nwk {
 		const auto buttonState = [this](std::size_t position, char released, char pressed) {
 			return elements_.at(position) == 1 ? pressed : released;
 		};
-		g_str[static_cast<uint32_t>(qcode_)] = std::format("{}{}{}{}{}{}{}",
+		sendToPSX(std::format("{}{}{}{}{}{}{}",
 			modePattern(elements_.at(0)), buttonState(1, 'G', 'g'), buttonState(2, 'A', 'a'),
 			buttonState(3, 'R', 'r'), buttonState(4, 'E', 'e'),
-			modePattern(elements_.at(5)), buttonState(6, 'G', 'g'));
-		sendToPSX();
+			modePattern(elements_.at(5)), buttonState(6, 'G', 'g')));
 	}
 
 	auto WxRdrPanelPushVar::modePattern(const int32_t mode) -> std::string_view {
@@ -832,9 +830,7 @@ namespace nwk {
 		const auto captainGain = elements_.at(1) - kNeutralGainIndex;
 		const auto firstOfficerTilt = elements_.at(2);
 		const auto firstOfficerGain = elements_.at(3) - kNeutralGainIndex;
-		g_str[static_cast<uint32_t>(qcode_)] = std::format("{};{};{};{}",
-			captainTilt, captainGain, firstOfficerTilt, firstOfficerGain);
-		sendToPSX();
+		sendToPSX(std::format("{};{};{};{}", captainTilt, captainGain, firstOfficerTilt, firstOfficerGain));
 	}
 
 

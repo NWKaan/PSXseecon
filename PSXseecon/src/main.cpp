@@ -24,6 +24,7 @@
 #include <stdexcept>
 #include <tchar.h>
 #include <thread>
+#include <utility>
 
 #include <gsl/util>
 
@@ -184,8 +185,7 @@ namespace nwk {
         l_toPSXPtr->writeToBuffer(*rotary);
       }
       if (auto collection = gf_getDCVData()) {
-        g_str[gf_qcodeIndex(collection->qcode)] = std::move(collection->val);
-        l_toPSXPtr->writeToBuffer(collection->qcode);
+        l_toPSXPtr->writeToBuffer({collection->qcode, std::move(collection->val)});
       }
     }
 

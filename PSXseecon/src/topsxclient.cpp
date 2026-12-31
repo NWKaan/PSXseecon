@@ -86,24 +86,25 @@ namespace nwk {
 	auto ToPSXClient::flushElement(QcodeValueData const& e) -> void {
 		const auto q = e.qcode;
 		if (q == Qcode::Qh998) {  // Local CDU screen selector
-			g_CfgCduLScreen.value_ = (e.value == 0);
-			g_CfgCduCScreen.value_ = (e.value == 1);
-			g_CfgCduRScreen.value_ = (e.value == 2);
+			const auto panel = e.numericValue();
+			g_CfgCduLScreen.value_ = (panel == 0);
+			g_CfgCduCScreen.value_ = (panel == 1);
+			g_CfgCduRScreen.value_ = (panel == 2);
 			g_gui.changeCdu();
 		} else if (q < Qcode::QsSIZE) {
 			const auto num = gf_qcodeNumber(q, Qcode::Qs0);
-			appendQMessage('s', num, g_str.at(num));
+			appendQMessage('s', num, e.textValue());
 		} else if (q >= Qcode::Qh0 && q < Qcode::QhSIZE) {
 			const auto num = gf_qcodeNumber(q, Qcode::Qh0);
-			auto value = e.value;
+			auto value = e.numericValue();
 			if (const auto mask = qhInfoMasks[num]; mask != 0) {
 				auto& current = g_dbp.at(gf_qcodeIndex(q));
-				value = (current & mask) + e.value;
+				value = (current & mask) + value;
 				current = value;
 			}
 			appendQMessage('h', num, value);
 		} else if (isWireQi(q)) {
-			appendQMessage('i', gf_qcodeNumber(q, Qcode::Qi0), e.value);
+			appendQMessage('i', gf_qcodeNumber(q, Qcode::Qi0), e.numericValue());
 		} else if (q >= Qcode::Qexpanded) {
 			throw std::runtime_error(std::format("unexpected flushing of {} to PSX?", gf_qcodeIndex(q)));
 		}

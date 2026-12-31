@@ -52,7 +52,7 @@ namespace nwk {
 
         std::vector<Output> deltas;
         while (const auto delta = gf_getIFRData()) {
-          deltas.emplace_back(delta->qcode, delta->value);
+          deltas.emplace_back(delta->qcode, delta->numericValue());
         }
         const std::vector<Output> expected{ { encoder, 1 }, { encoder, -1 } };
         EXPECT_EQ(deltas, expected);

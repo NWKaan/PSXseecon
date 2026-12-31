@@ -13,18 +13,28 @@ namespace nwk {
     public:
       explicit RecordingClient(std::string name) : Client(std::move(name)) {}
 
-      auto takeOutput() -> std::vector<Output> {
+      auto takeCommands() -> std::vector<QcodeValueData> {
         flushBuffer();
         return std::exchange(output_, {});
       }
 
+      auto takeNumericOutput() -> std::vector<Output> {
+        const auto commands = takeCommands();
+        std::vector<Output> values;
+        values.reserve(commands.size());
+        for (const auto& command : commands) {
+          values.emplace_back(command.qcode, command.numericValue());
+        }
+        return values;
+      }
+
     protected:
       auto flushElement(const QcodeValueData& update) -> void override {
-        output_.emplace_back(update.qcode, update.value);
+        output_.push_back(update);
       }
 
     private:
-      std::vector<Output> output_;
+      std::vector<QcodeValueData> output_;
     };
 
     RecordingClient testSioc{ "Test SIOC" };
@@ -54,7 +64,7 @@ namespace nwk {
 
   void test::DisplayReceiveFixture::TearDown() {
     g_dbp = savedValues_;
-    EXPECT_TRUE(takePsxOutput().empty());
+    EXPECT_TRUE(takePsxCommands().empty());
     takeSiocOutput();
   }
 
@@ -73,11 +83,15 @@ namespace nwk {
   }
 
   auto test::DisplayReceiveFixture::takePsxOutput() -> std::vector<Output> {
-    return testPsx.takeOutput();
+    return testPsx.takeNumericOutput();
+  }
+
+  auto test::DisplayReceiveFixture::takePsxCommands() -> std::vector<QcodeValueData> {
+    return testPsx.takeCommands();
   }
 
   auto test::DisplayReceiveFixture::takeSiocOutput() -> std::vector<Output> {
-    return testSioc.takeOutput();
+    return testSioc.takeNumericOutput();
   }
 
   auto test::DisplayReceiveFixture::pool() const -> const VarPool& {
