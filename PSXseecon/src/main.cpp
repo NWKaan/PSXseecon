@@ -39,7 +39,7 @@ namespace nwk {
     constexpr auto lkExitSendTimeout{ 1'000ms };
     constexpr auto lkInitialValueWait{ 1s };
     constexpr auto lkSyncLimit{ 2s };
-    constexpr auto lkSiocListDisplayTime{ 3s };
+    constexpr auto lkSiocListDisplayTime{ 5s };
 
     constinit bool l_psxWritable{ false };
     constinit bool l_siocWritable{ false };

@@ -179,7 +179,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 self.fail("PSXseecon did not report list generation")
 
             with self.assertRaises(subprocess.TimeoutExpired):
-                process.wait(timeout=2.5)
+                process.wait(timeout=4.5)
             self.assert_exited(process, log, "E_SIOC_LIST_COMPLETE")
             self.assertGreater((directory / "SIOC_variables_by_Qcode.txt").stat().st_size, 0)
 
