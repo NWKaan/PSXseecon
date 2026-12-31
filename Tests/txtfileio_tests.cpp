@@ -3,7 +3,10 @@
 
 #include <windows.h>
 
+#include <algorithm>
+#include <barrier>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <format>
 #include <forward_list>
@@ -13,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -243,6 +247,67 @@ namespace nwk {
       writer.closeFile();
 
       EXPECT_EQ(readFile("output.txt"), "first line\r\n\r\nsecond line\r\n\r\nthird line\r\ntail");
+    }
+
+    TEST_F(TxtFileWriterTest, KeepsConcurrentWritesAndLineBatchesIntact) {
+      TxtFileWriter writer;
+      ASSERT_TRUE(writer.openFile(path("Log.txt")));
+
+      constexpr int rounds = 200;
+      constexpr std::string_view batchFirst = "batch first ";
+      constexpr std::string_view batchLast = "batch last ";
+      const std::string payload(512, 'x');
+      const auto record = [&payload](std::string_view label, int index) {
+        return std::format("{}{} {}", label, index, payload);
+      };
+      std::barrier startRound(3);
+      {
+        std::jthread rawWriter([&] {
+          for (int i = 0; i < rounds; ++i) {
+            const auto text = record("raw ", i) + '\n';
+            startRound.arrive_and_wait();
+            writer.writeString(text);
+          }
+        });
+        std::jthread batchWriter([&] {
+          for (int i = 0; i < rounds; ++i) {
+            const std::list<std::string> batch{record(batchFirst, i), record(batchLast, i)};
+            startRound.arrive_and_wait();
+            writer.writeStringList(batch);
+          }
+        });
+        for (int i = 0; i < rounds; ++i) {
+          const auto text = record("line ", i);
+          startRound.arrive_and_wait();
+          writer.line(text);
+          writer.newLine();
+        }
+      }
+      writer.closeFile();
+
+      TxtFileReader reader;
+      ASSERT_TRUE(reader.openFile(path("Log.txt")));
+      std::vector<std::string> actual;
+      reader.toStringVector(actual);
+      std::vector<std::string> expected;
+      for (int i = 0; i < rounds; ++i) {
+        expected.push_back(record("raw ", i));
+        expected.push_back(record("line ", i));
+        expected.push_back(record(batchFirst, i));
+        expected.push_back(record(batchLast, i));
+        expected.emplace_back();
+      }
+      ASSERT_EQ(actual.size(), expected.size());
+      for (std::size_t i = 0; i < actual.size(); ++i) {
+        if (std::string_view first = actual[i]; first.starts_with(batchFirst)) {
+          ASSERT_LT(i + 1, actual.size());
+          ASSERT_TRUE(actual[i + 1] == std::format("{}{}", batchLast, first.substr(batchFirst.size())))
+            << "Log lines from the batch at line " << i + 1 << " were separated or corrupted";
+        }
+      }
+      std::ranges::sort(actual);
+      std::ranges::sort(expected);
+      EXPECT_TRUE(actual == expected) << "Missing, duplicate or corrupted log lines";
     }
 
     TEST_F(TxtFileWriterTest, TruncatesAnExistingFileAndFlushesWhenDestroyed) {

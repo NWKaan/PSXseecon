@@ -73,10 +73,10 @@ namespace nwk {
 		auto writeString(std::string_view s) -> void;       // writes (just) the std::string to the file (note and NOT adding end of line)
 		auto writeStringList(const std::list<std::string>& li) -> void;   // writes a list of strings, adding end of line to each std::string
 
-		auto line(std::string_view s) -> void;  // thread safe
+		auto line(std::string_view s) -> void;
 		auto newLine() -> void;
 
-	protected:
+	private:
 		std::mutex mutex_;
 		std::ofstream file_;
 	};

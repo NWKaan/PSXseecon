@@ -168,6 +168,7 @@ namespace nwk {
 	};
 
 	auto TxtFileWriter::openFile(std::filesystem::path const& path_name) -> bool {
+		const std::lock_guard lock(mutex_);
 		if (file_.open(path_name.string().c_str()); !file_.is_open()) {
 			file_.clear();
 			return false;
@@ -176,6 +177,7 @@ namespace nwk {
 	}
 
 	auto TxtFileWriter::closeFile() -> void {
+		const std::lock_guard lock(mutex_);
 		if (file_.is_open()) {
 			file_.flush();
 			file_.close();
@@ -183,12 +185,14 @@ namespace nwk {
 	}
 
 	auto TxtFileWriter::writeString(std::string_view s) -> void {
+		const std::lock_guard lock(mutex_);
 		if (file_.is_open()) {
 			file_ << s;
 		}
 	}
 
 	auto TxtFileWriter::writeStringList(const std::list<std::string>& li) -> void {
+		const std::lock_guard lock(mutex_);
 		if (file_.is_open()) {
 			for (auto const& s : li) {
 				(file_ << s) << std::endl;
@@ -197,15 +201,15 @@ namespace nwk {
 	}
 
 	auto TxtFileWriter::line(std::string_view s) -> void {
+		const std::lock_guard lock(mutex_);
 		if (file_.is_open()) {
-			const std::lock_guard lk(mutex_);
 			(file_ << s) << std::endl;
 		}
 	}
 
 	auto TxtFileWriter::newLine() -> void {
+		const std::lock_guard lock(mutex_);
 		if (file_.is_open()) {
-			const std::lock_guard lk(mutex_);
 			file_ << std::endl;
 		}
 	}
