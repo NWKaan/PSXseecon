@@ -22,15 +22,8 @@ namespace nwk {
         fromSioc_.initInicio(controls, pool());
       }
 
-      void expectRejected(std::string_view message, std::string_view reason) {
-        try {
-          fromSioc_.decodeMessage(message);
-          ADD_FAILURE() << "Expected an error for " << message;
-        } catch (const std::runtime_error& exception) {
-          const std::string_view details{ exception.what() };
-          EXPECT_TRUE(details.starts_with("From SIOC: ")) << details;
-          EXPECT_NE(details.find(reason), std::string_view::npos) << details;
-        }
+      void expectSkipped(std::string_view message) {
+        EXPECT_NO_THROW(fromSioc_.decodeMessage(message));
         EXPECT_FALSE(fromSioc_.hasBufferedUpdates());
       }
 
@@ -75,34 +68,48 @@ namespace nwk {
       EXPECT_FALSE(fromSioc_.hasBufferedUpdates());
     }
 
-    TEST_F(FromSiocClientTest, RejectsInvalidAndOutOfRangeVariableNumbers) {
+    TEST_F(FromSiocClientTest, SkipsInvalidAndOutOfRangeVariableNumbers) {
       for (const auto token : { "-1", "invalid", "4294967296" }) {
         SCOPED_TRACE(token);
-        expectRejected(std::format("Arn.Resp:{}=1:\r\n", token), "invalid SIOC variable number");
+        expectSkipped(std::format("Arn.Resp:{}=1:\r\n", token));
       }
-      expectRejected(std::format("Arn.Resp:{}=1:\r\n", gf_qcodeIndex(Qcode::QCODE_DUMMY_END)),
-        "invalid SIOC variable number");
+      expectSkipped(std::format("Arn.Resp:{}=1:\r\n", gf_qcodeIndex(Qcode::QCODE_DUMMY_END)));
     }
 
-    TEST_F(FromSiocClientTest, RejectsInvalidAndOutOfRangeValues) {
+    TEST_F(FromSiocClientTest, SkipsInvalidAndOutOfRangeValues) {
       for (const auto token : { "invalid", "1x", "2147483648", "-2147483649" }) {
         SCOPED_TRACE(token);
-        expectRejected(std::format("Arn.Resp:1078={}:\r\n", token), "invalid integer input");
+        expectSkipped(std::format("Arn.Resp:1078={}:\r\n", token));
       }
     }
 
-    TEST_F(FromSiocClientTest, RejectsUnregisteredVariablesBeforeFlushing) {
-      expectRejected("Arn.Resp:1079=1:\r\n", "unregistered SIOC variable 1079");
+    TEST_F(FromSiocClientTest, SkipsUnregisteredVariablesBeforeFlushing) {
+      expectSkipped("Arn.Resp:1079=1:\r\n");
       EXPECT_THROW(fromSioc_.initInicio({ Qcode::Qh79 }, pool()), std::runtime_error);
     }
 
-    TEST_F(FromSiocClientTest, RejectsAValueMissingAtTheEndOfAMessage) {
-      expectRejected("Arn.Resp:1078=:\r\n", "missing SIOC value for variable 1078");
+    TEST_F(FromSiocClientTest, SkipsAValueMissingAtTheEndOfAMessage) {
+      expectSkipped("Arn.Resp:1078=:\r\n");
       fromSioc_.decodeMessage("Arn.Resp:1078=-1:\r\n");
       fromSioc_.flushBuffer();
 
       const std::vector<Output> expected{ { Qcode::Qh78, 1 } };
       EXPECT_EQ(takePsxOutput(), expected);
+    }
+
+    TEST_F(FromSiocClientTest, ProcessesValidFieldsOnBothSidesOfInvalidFieldsInWireOrder) {
+      fromSioc_.decodeMessage("Arn.Resp:1078=-1:1078=:bad: 1077 = -2 :1079=1:1078=Fin:1078=1:\r\n");
+      fromSioc_.flushBuffer();
+      const std::vector<Output> expected{ { Qcode::Qh78, 1 }, { Qcode::Qh77, 2 }, { Qcode::Qh78, -1 } };
+      EXPECT_EQ(takePsxOutput(), expected);
+    }
+
+    TEST_F(FromSiocClientTest, PropagatesTheUpdateQueueLimitForAValidField) {
+      for (std::size_t i = 0; i < Client::kMaxBufferedUpdates; ++i) {
+        fromSioc_.writeToBuffer({Qcode::Qh78, 1});
+      }
+      EXPECT_NO_THROW(fromSioc_.decodeMessage("Arn.Resp:1078=bad:\r\n"));
+      EXPECT_THROW(fromSioc_.decodeMessage("Arn.Resp:1078=1:\r\n"), std::runtime_error);
     }
 
     class ToSiocClientTest : public test::DisplayReceiveFixture {

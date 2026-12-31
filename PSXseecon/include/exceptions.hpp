@@ -23,6 +23,11 @@ namespace nwk {
 		using UserErrorException::UserErrorException;
 	};
 
+	class InvalidPsxUpdate final : public std::invalid_argument {
+	public:
+		using std::invalid_argument::invalid_argument;
+	};
+
 	class SysErrorException : public std::runtime_error {
 	public:
 		explicit SysErrorException(int32_t error_num, std::string const& what_arg);

@@ -57,7 +57,7 @@ namespace nwk {
 
       void expectUnregisteredControl(Qcode control) {
         EXPECT_EQ(pool().getVarPtr(control), nullptr);
-        EXPECT_THROW(updateControls({ { control, 1 } }), std::runtime_error);
+        EXPECT_NO_THROW(updateControls({ { control, 1 } }));
         EXPECT_TRUE(takePsxOutput().empty());
       }
 

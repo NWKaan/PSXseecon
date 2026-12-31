@@ -8,6 +8,7 @@
 #include "stdafx.hpp"
 #include "rcp_display.hpp"
 #include "BCDfies.hpp"
+#include "exceptions.hpp"
 #include "support.hpp"
 
 namespace nwk::rcp {
@@ -66,16 +67,25 @@ namespace nwk::rcp {
     constexpr std::size_t kHfDecimalPointPosition{ 2 };
     constexpr std::size_t kFractionalDigits{ 3 };
     constexpr std::int32_t kFrequencyScale{ 1'000 };
+    if (field.size() < 7) {
+      throw InvalidPsxUpdate("incomplete RCP display field");
+    }
     auto decimalPoint = kVhfDecimalPointPosition;
     if (field.at(decimalPoint) != '.') {
       decimalPoint = kHfDecimalPointPosition;
       if (field.at(decimalPoint) != '.') {
+        if (field.front() >= '0' && field.front() <= '9') {
+          throw InvalidPsxUpdate("missing decimal point in RCP frequency");
+        }
         return 0;
       }
     }
-    const auto wholePart = field.substr(0, decimalPoint);
-    const auto fractionalPart = field.substr(decimalPoint + 1, kFractionalDigits);
-    return str2int32(wholePart) * kFrequencyScale + str2int32(fractionalPart);
+    const auto wholePart = gt_fromChars<std::uint32_t>(field.substr(0, decimalPoint));
+    const auto fractionalPart = gt_fromChars<std::uint32_t>(field.substr(decimalPoint + 1, kFractionalDigits));
+    if (!wholePart || !fractionalPart) {
+      throw InvalidPsxUpdate("invalid numeric field in RCP frequency");
+    }
+    return static_cast<std::int32_t>(*wholePart * kFrequencyScale + *fractionalPart);
   }
 
   auto formatFrequency(const std::uint32_t frequencyKhz, const std::int32_t status, const bool powered) noexcept -> std::uint32_t {

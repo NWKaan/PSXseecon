@@ -17,7 +17,11 @@
 #include "varpool.hpp"
 #include "vars.hpp"
 
+#include <algorithm>
 #include <bit>
+#include <cmath>
+#include <concepts>
+#include <utility>
 
 #include <gsl/util>
 
@@ -26,6 +30,35 @@ namespace nwk {
  
 namespace {
   constinit auto l_dominanceInterrupted{false};
+
+  template<typename T = int32_t>
+  auto lf_parsePsxNumber(std::string_view field) -> T {
+    const auto value = gt_fromChars<T>(field);
+    if (!value) {
+      throw InvalidPsxUpdate(std::format("invalid numeric field {:?}", field.substr(0, 40)));
+    }
+    if constexpr (std::floating_point<T>) {
+      if (!std::isfinite(*value)) {
+        throw InvalidPsxUpdate("non-finite numeric field");
+      }
+    }
+    return *value;
+  }
+
+  auto lf_parsePsxIntegers(std::span<const std::string_view> fields) -> std::vector<int32_t> {
+    std::vector<int32_t> values;
+    values.reserve(fields.size());
+    for (const auto field : fields) {
+      values.push_back(lf_parsePsxNumber(field));
+    }
+    return values;
+  }
+
+  auto lf_requirePsxFields(std::span<const std::string_view> fields, std::size_t count) -> void {
+    if (fields.size() < count) {
+      throw InvalidPsxUpdate(std::format("expected at least {} fields, got {}", count, fields.size()));
+    }
+  }
 
   constexpr auto virtualQhTargets = [] {
     std::array<std::optional<Qcode>, gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)> targets{};
@@ -119,9 +152,8 @@ namespace {
     for (const auto& message : messages) {
       try {
         decodeQcode(message);
-      } catch (const std::exception& e) {
-        g_log.line(std::format("? {} {} {}", __func__, message, e.what()));
-        throw;
+      } catch (const InvalidPsxUpdate& e) {
+        g_log.line(std::format("Ignoring invalid PSX update {:?}: {}", std::string_view{message}.substr(0, 120), e.what()));
       }
     }
   }
@@ -292,68 +324,61 @@ namespace {
   }
 
   auto FromPSXClient::decodeQcode(std::string_view msg) -> void {
-    if (msg.size() < 4) {
-      return;
+    if (msg.size() < 4 || (msg[1] != 's' && msg[1] != 'h' && msg[1] != 'i')) {
+      throw InvalidPsxUpdate("expected Qh, Qi or Qs followed by a number and '='");
     }
-
     const auto type{msg[1]};
-    if (type != 's' && type != 'h' && type != 'i') {
-      return;
-    }
 
     // The digits in the Q-code must be followed by '='.
     const auto separator{msg.find_first_not_of("0123456789", 2)};
     if (separator == std::string_view::npos || separator == 2 ||
         msg[separator] != '=') {
-      return;
+      throw InvalidPsxUpdate("expected a Q-code number followed by '='");
     }
 
     const auto valueStart{separator + 1};
     if (msg.find_first_of("\r\n", valueStart) != std::string_view::npos) {
-      return;
+      throw InvalidPsxUpdate("unexpected line break in update");
     }
 
-    const auto num = gt_fromChars<uint32_t>(msg.substr(2, separator - 2));
-    if (!num) {
-      return;
-    }
+    const auto num = lf_parsePsxNumber<uint32_t>(msg.substr(2, separator - 2));
     const auto value = msg.substr(valueStart);
     if (type == 's') {
-      if (*num >= gf_qcodeNumber(Qcode::QsSIZE, Qcode::Qs0)) {
+      if (num >= gf_qcodeNumber(Qcode::QsSIZE, Qcode::Qs0)) {
         return;
       }
-      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(*num)) {
+      if (*g_CfgMONITOR_PSX_IN_Qs && gf_isQsvarlist(num)) {
         g_log.line(std::format("{}{}", kRecv, msg));
       }
-      decodeQs(static_cast<Qcode>(*num), std::string(value));
+      decodeQs(static_cast<Qcode>(num), std::string(value));
     } else if (type == 'h') {
-      if (*num >= gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)) {
+      if (num >= gf_qcodeNumber(Qcode::QhSIZE, Qcode::Qh0)) {
         return;
       }
-      if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(*num)) {
+      if (*g_CfgMONITOR_PSX_IN_Qh && gf_isQhvarlist(num)) {
         g_log.line(std::format("{}{}", kRecv, msg));
       }
-      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qh0) + *num);
-      decodeQh(q, value);
+      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qh0) + num);
+      decodeQh(q, lf_parsePsxNumber(value));
     } else {
-      if (*num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
+      if (num >= gf_qcodeNumber(Qcode::QiSIZE, Qcode::Qi0)) {
         return;
       }
-      if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(*num)) {
+      if (*g_CfgMONITOR_PSX_IN_Qi && gf_isQivarlist(num)) {
         g_log.line(std::format("{}{}", kRecv, msg));
       }
-      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi0) + *num);
-      decodeQi(q, str2int32(value));
+      const auto q = static_cast<Qcode>(gf_qcodeIndex(Qcode::Qi0) + num);
+      decodeQi(q, lf_parsePsxNumber(value));
     }
   }
 
-  auto FromPSXClient::decodeQh(Qcode q, std::string_view value) -> void {
+  auto FromPSXClient::decodeQh(Qcode q, int32_t value) -> void {
     const auto num = gf_qcodeNumber(q, Qcode::Qh0);
     const bool shouldStore = varpool_[gf_qcodeIndex(q)] || virtualQhTargets[num].has_value() ||
                              varpool_[gf_qcodeIndex(Qcode::Qexpanded) + num] || q == Qcode::Qh424 ||
                              (q == Qcode::Qh69 && varpool_[gf_qcodeIndex(Qcode::Qi34)]);
     if (shouldStore) {
-      writeToBuffer({q, str2int32(value)});
+      writeToBuffer({q, value});
     }
   }
 
@@ -440,32 +465,34 @@ namespace {
       case Qcode::Qs124:
       case Qcode::Qs125:
         if (const bool left = q == Qcode::Qs124; left ? Qs124_ : Qs125_) {
-          if (const auto millis = gt_fromChars<int64_t>(s)) {
-            const auto utc = gf_decode_utc(static_cast<int32_t>(*millis / 1'000));
-            writeToBuffer({left ? Qcode::TimeClockL : Qcode::TimeClockR, utc.hour * 100 + utc.min});
-            writeToBuffer({left ? Qcode::TimeClockL2 : Qcode::TimeClockR2, utc.month * 100 + utc.day});
-            writeToBuffer({left ? Qcode::TimeClockL3 : Qcode::TimeClockR3, utc.year});
+          const auto seconds = lf_parsePsxNumber<int64_t>(s) / 1'000;
+          if (!std::in_range<int32_t>(seconds)) {
+            throw InvalidPsxUpdate("clock value out of range");
           }
+          const auto utc = gf_decode_utc(static_cast<int32_t>(seconds));
+          writeToBuffer({left ? Qcode::TimeClockL : Qcode::TimeClockR, utc.hour * 100 + utc.min});
+          writeToBuffer({left ? Qcode::TimeClockL2 : Qcode::TimeClockR2, utc.month * 100 + utc.day});
+          writeToBuffer({left ? Qcode::TimeClockL3 : Qcode::TimeClockR3, utc.year});
         }
         break;
 
       case Qcode::Qs126:
       case Qcode::Qs127:
         if (const bool left = q == Qcode::Qs126; left ? Qs126_ : Qs127_) {
+          const auto minutes = lf_parsePsxNumber<int64_t>(s) / 60'000;
+          if (!std::in_range<int32_t>(minutes)) {
+            throw InvalidPsxUpdate("elapsed time out of range");
+          }
           auto& blank = left ? g_EtCpBlank : g_EtFoBlank;
           blank = s == "0";
-          if (const auto millis = gt_fromChars<int64_t>(s)) {
-            writeToBuffer({left ? Qcode::ElapMinsL : Qcode::ElapMinsR, static_cast<int32_t>(*millis / 60'000)});
-          }
+          writeToBuffer({left ? Qcode::ElapMinsL : Qcode::ElapMinsR, static_cast<int32_t>(minutes)});
         }
         break;
 
       case Qcode::Qs128:
       case Qcode::Qs129:
         if (const bool left = q == Qcode::Qs128; left ? Qs128_ : Qs129_) {
-          if (const auto millis = gt_fromChars<int32_t>(s)) {
-            writeToBuffer({left ? Qcode::ChroSecsL : Qcode::ChroSecsR, *millis / 1'000});
-          }
+          writeToBuffer({left ? Qcode::ChroSecsL : Qcode::ChroSecsR, lf_parsePsxNumber(s) / 1'000});
         }
         break;
 
@@ -522,6 +549,7 @@ namespace {
           //    11 - D
           //    12 - E
           //    13 - Lower deck cargo bulk
+          std::ranges::replace(s, ',', ';');
           decodeQsn(s, Qcode::CabTempTarFD, 27);
         }
         break;
@@ -544,12 +572,7 @@ namespace {
         }
         break;
       case Qcode::Qs436:
-        if (Qs436_) {
-          if (0 == ATActive_) { // AT not active
-            (*varpool_[var]).act();   // send variables from hardware throttle
-          }
-        }
-        if (1 == ATActive_ && TlaMotorOrQs436Virtual_) {
+        if ((0 == ATActive_ && Qs436_) || (1 == ATActive_ && TlaMotorOrQs436Virtual_)) {
           decodeQs436(s);
         }
         break;
@@ -631,32 +654,19 @@ namespace {
   }
 
   auto FromPSXClient::decodeQsnSv(std::span<const std::string_view> fields, const Qcode q) -> void {
-    g_log.newLine();
-    try {
-      std::vector<int32_t> values;
-      values.reserve(fields.size());
-      for (const auto field : fields) {
-        values.push_back(str2int32(field));
-      }
-
-      auto index = gf_qcodeIndex(q);
-      for (const auto value : values) {
-        writeToBuffer({static_cast<Qcode>(index), value});
-        ++index;
-      }
-    } catch (...) {
-      gf_logUnexpectedAndUnhandledException(__func__);
+    auto index = gf_qcodeIndex(q);
+    for (const auto value : lf_parsePsxIntegers(fields)) {
+      writeToBuffer({static_cast<Qcode>(index), value});
+      ++index;
     }
   }
 
   auto FromPSXClient::decodeQsn(std::string const& s, const Qcode q, const uint32_t n) -> void {
-    if (const auto fields = splitQsFields(s); n == fields.size()) {
-      decodeQsnSv(fields, q);
-    } else {
-      if (*g_CfgMONITOR_PSX_IN_Qs) {
-        g_log.line("error: "s + std::string(__func__) + std::format(" var: {}, s: {}, n:{}, sv size:{}", static_cast<uint32_t>(q), s, n, fields.size()));
-      }
+    const auto fields = splitQsFields(s);
+    if (fields.size() != n) {
+      throw InvalidPsxUpdate(std::format("expected {} fields, got {}", n, fields.size()));
     }
+    decodeQsnSv(fields, q);
   }
 
  /* append(isDhArmed ? 'R' : 'r')
@@ -679,10 +689,11 @@ namespace {
 
   auto FromPSXClient::decodeQsEfisAct(std::string const& s, Qcode hPa, Qcode baroMode) -> void {
     const auto fields = splitQsFields(s);
-    if (fields.size() >= 5) {
-      writeToBuffer({hPa, str2int32(fields[3])});
-      writeToBuffer({baroMode, str2int32(fields[4])});
-    }
+    lf_requirePsxFields(fields, 5);
+    const auto pressure = lf_parsePsxNumber(fields[3]);
+    const auto mode = lf_parsePsxNumber(fields[4]);
+    writeToBuffer({hPa, pressure});
+    writeToBuffer({baroMode, mode});
   }
 
   // Qs106 = "MemRcpL"; Mode = ECON; Min = 71; Max = 77;
@@ -716,9 +727,13 @@ namespace {
 
   auto FromPSXClient::decodeQs106_108(Qcode code, std::string_view payload) -> void {
     const auto fields = splitQsFields(payload);
+    if (fields.size() != 14) {
+      throw InvalidPsxUpdate(std::format("expected 14 RCP memory fields, got {}", fields.size()));
+    }
+    const auto values = lf_parsePsxIntegers(fields);
     auto outputIndex = gf_qcodeIndex(g_RcpHfAmModes.applyMemory(code, fields));
-    for (const auto field : fields) {
-      writeToBuffer({static_cast<Qcode>(outputIndex), str2int32(field)});
+    for (const auto value : values) {
+      writeToBuffer({static_cast<Qcode>(outputIndex), value});
       ++outputIndex;
     }
   }
@@ -769,24 +784,27 @@ namespace {
     constexpr char kDisplayBlank{'B'};
     constexpr char kDisplayPass{'P'};
     constexpr char kTransponderFail{'E'};
-    g_TcasMdtActive = s.at(kMdtStatusOffset) == kMdtActive;
-    const auto displayStatus = s.at(kDisplayStatusOffset);
+    constexpr size_t kDisplayedSquawkOffset{4};
+    constexpr size_t kDisplayedSquawkWidth{4};
+    if (s.size() < 11) {
+      throw InvalidPsxUpdate("transponder display requires 11 characters");
+    }
+    const auto displayedSquawkField = std::string_view{s}.substr(kDisplayedSquawkOffset, kDisplayedSquawkWidth);
+    const auto enteredDigits = displayedSquawkField.substr(0, displayedSquawkField.find('_'));
+    const auto squawk = enteredDigits.empty() ? -1 : lf_parsePsxNumber(enteredDigits);
+    const auto displayStatus = s[kDisplayStatusOffset];
+    g_TcasMdtActive = s[kMdtStatusOffset] == kMdtActive;
     g_TcasDisplayBlank = displayStatus == kDisplayBlank;
     g_TcasDisplayPass = displayStatus == kDisplayPass;
     g_TcasTransponderFailReported = displayStatus == kTransponderFail;
-
-    constexpr size_t kDisplayedSquawkOffset{4};
-    constexpr size_t kDisplayedSquawkWidth{4};
-    const auto displayedSquawkField = std::string_view{s}.substr(kDisplayedSquawkOffset, kDisplayedSquawkWidth);
-    const auto enteredDigits = displayedSquawkField.substr(0, displayedSquawkField.find('_'));
     g_TcasEnteredDigitCount = static_cast<int32_t>(enteredDigits.size());
-    const auto squawk = enteredDigits.empty() ? -1 : str2int32(enteredDigits);
     writeToBuffer({Qcode::SquawkDispl, squawk});
   }
 
   auto FromPSXClient::decodeQs120(std::string const& s) -> void {
     const auto fields = splitQsFields(s);
-    const std::array values{str2int32(fields.at(0)), str2int32(fields.at(1)), str2int32(fields.at(2))};
+    lf_requirePsxFields(fields, 3);
+    const std::array values{lf_parsePsxNumber(fields[0]), lf_parsePsxNumber(fields[1]), lf_parsePsxNumber(fields[2])};
     const auto& [ele, ail, rud] = values;
     if (ElevatorVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ElevatorVirtual)]).setValue(ele);
@@ -825,24 +843,25 @@ namespace {
     // All values are target values. When a value is injected that it not equal to the aircraft's 
     // current value, the aircraft's current value will be smoothly changed to the new target value.
     const auto fields = splitQsFields(s);
-    writeToBuffer({Qcode::PitchRad, str2int32(fields.at(0))});
-    writeToBuffer({Qcode::BankRad, str2int32(fields.at(1))});
-    if (const auto trueHeading{gt_fromChars<float>(fields.at(2))}) {
-      writeToBuffer({Qcode::TrueHeading, std::bit_cast<int32_t>(*trueHeading)});
-    }
-    writeToBuffer({Qcode::Altitude, str2int32(fields.at(3))});
-    writeToBuffer({Qcode::TAS, str2int32(fields.at(4))});
-    if (const auto latitude{gt_fromChars<float>(fields.at(5))}) {
-      writeToBuffer({Qcode::Latitude, std::bit_cast<int32_t>(*latitude)});
-    }
-    if (const auto longitude{gt_fromChars<float>(fields.at(6))}) {
-      writeToBuffer({Qcode::Longitude, std::bit_cast<int32_t>(*longitude)});
+    lf_requirePsxFields(fields, 7);
+    const std::array updates{
+      QcodeValueData{Qcode::PitchRad, lf_parsePsxNumber(fields[0])},
+      QcodeValueData{Qcode::BankRad, lf_parsePsxNumber(fields[1])},
+      QcodeValueData{Qcode::TrueHeading, std::bit_cast<int32_t>(lf_parsePsxNumber<float>(fields[2]))},
+      QcodeValueData{Qcode::Altitude, lf_parsePsxNumber(fields[3])},
+      QcodeValueData{Qcode::TAS, lf_parsePsxNumber(fields[4])},
+      QcodeValueData{Qcode::Latitude, std::bit_cast<int32_t>(lf_parsePsxNumber<float>(fields[5]))},
+      QcodeValueData{Qcode::Longitude, std::bit_cast<int32_t>(lf_parsePsxNumber<float>(fields[6]))},
+    };
+    for (const auto& update : updates) {
+      writeToBuffer(update);
     }
   }
 
   auto FromPSXClient::decodeQs357(std::string const& s) -> void {
     const auto fields = splitQsFields(s);
-    const std::array values{str2int32(fields.at(0)), str2int32(fields.at(1))};
+    lf_requirePsxFields(fields, 2);
+    const std::array values{lf_parsePsxNumber(fields[0]), lf_parsePsxNumber(fields[1])};
     const auto& [rl, rr] = values;
     if (ToeBrakeLeftVirtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::ToeBrakeLeftVirtual)]).setValue(rl);
@@ -857,7 +876,7 @@ namespace {
 
   auto FromPSXClient::decodeQs434(std::string const& s) -> void {
     if (const auto found{s.find(';')}; found != std::string::npos) {
-      const auto ATMode{str2int32(std::string_view(s).substr(0, found))};
+      const auto ATMode{lf_parsePsxNumber(std::string_view(s).substr(0, found))};
       ATActive_ = ((ATMode == 0) || (ATMode == 21L)) ? 0 : 1;
       const auto curval{g_dbp.at(static_cast<uint32_t>(Qcode::ATActive))};
      writeToBuffer({Qcode::ATActive, ATActive_});
@@ -865,7 +884,7 @@ namespace {
         (*varpool_[static_cast<uint32_t>(Qcode::Qs436)]).act();   // send variables from hardware throttle to align the virtual ones.
       }
     } else {
-      g_log.line("! Syserror: "s + std::string(__func__));
+      throw InvalidPsxUpdate("missing autothrottle mode separator");
     }
   }
 
@@ -899,10 +918,15 @@ namespace {
     //  and do not read the TLA values from Precision Simulator.
     //  The current autothrottle mode can be read from the variable Afds(Qs434).
     const auto fields = splitQsFields(s);
-    const auto tla1{str2int32(fields.at(0))};
-    const auto tla2{str2int32(fields.at(1))};
-    const auto tla3{str2int32(fields.at(2))};
-    const auto tla4{str2int32(fields.at(3))};
+    lf_requirePsxFields(fields, 4);
+    const auto tla1{lf_parsePsxNumber(fields[0])};
+    const auto tla2{lf_parsePsxNumber(fields[1])};
+    const auto tla3{lf_parsePsxNumber(fields[2])};
+    const auto tla4{lf_parsePsxNumber(fields[3])};
+    if (ATActive_ == 0) {
+      varpool_[gf_qcodeIndex(Qcode::Qs436)]->act(); // Send the hardware throttle positions.
+      return;
+    }
     if (Tla1Virtual_) {
       (*varpool_[static_cast<uint32_t>(Qcode::Tla1Virtual)]).setValue(tla1);
     }
@@ -916,8 +940,8 @@ namespace {
       (*varpool_[static_cast<uint32_t>(Qcode::Tla4Virtual)]).setValue(tla4);
     }
     if (TlaMotor_) {
-      static auto allth_avg_previous{0};
-      const auto allth_avg{(max(0, tla1) + max(0, tla2) + max(0, tla3) + max(0, tla4)) / 4};  // 0 .. 5000, negative values mean lever is at idle.
+      static int64_t allth_avg_previous{0};
+      const auto allth_avg{(static_cast<int64_t>(max(0, tla1)) + max(0, tla2) + max(0, tla3) + max(0, tla4)) / 4}; // Negative values mean idle.
       constexpr auto delta{25}; // try to get rid of noise
       auto motor{0};
       if ((allth_avg - allth_avg_previous) > delta) {
@@ -1095,12 +1119,11 @@ namespace {
 
     constexpr size_t fieldWidth = 2;
     std::array<std::string_view, 10> fields;
-    if (s.size() != fields.size() * fieldWidth) {
-      g_log.line("QS480 not 20 characters?:"s + s);
+    if (s.starts_with('#')) {
       return;
     }
-    if (s.front() == '#') {
-      return;
+    if (s.size() != fields.size() * fieldWidth) {
+      throw InvalidPsxUpdate("surface positions require 20 characters");
     }
     const std::string_view payload{s};
     for (size_t index = 0; index < fields.size(); ++index) {

@@ -108,19 +108,19 @@ namespace nwk {
       EXPECT_EQ(psxValue(Qcode::BldAirDuctL), 0);
     }
 
-    TEST_F(FromPsxClientTest, ReportsInvalidNumericQhAndQiValuesWithoutQueuingAnUpdate) {
+    TEST_F(FromPsxClientTest, SkipsInvalidNumericQhAndQiValuesAndContinuesInTheSameBatch) {
       ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::Qh78, Qcode::Qi219 }));
       for (const auto line : {
         "Qh78=\r\n", "Qh78=12x\r\n", "Qh78=2147483648\r\n",
         "Qi219=bad\r\n", "Qi219=3.0\r\n", "Qi219=-2147483649\r\n",
       }) {
         SCOPED_TRACE(line);
-        EXPECT_THROW(receive({ line }), std::invalid_argument);
+        EXPECT_NO_THROW(receive({ line }));
         EXPECT_FALSE(receiver_.hasBufferedUpdates());
       }
 
-      receive({ "Qh78=-1\r\n", "Qi219=32\r\n" });
-      expectOutput({ { Qcode::Qi219, 32 } });
+      receive({ "Qi219=31\r\n", "Qh78=bad\r\n", "Qi219=invalid\r\n", "Qh78=-1\r\n", "Qi219=32\r\n" });
+      expectOutput({ { Qcode::Qi219, 31 }, { Qcode::Qi219, 32 } });
       EXPECT_EQ(psxValue(Qcode::Qh78), -1);
     }
 
@@ -152,6 +152,61 @@ namespace nwk {
       EXPECT_EQ(psxValue(Qcode::BldAirDuctL), 22);
       EXPECT_EQ(psxValue(Qcode::AilOutbLeft), 15);
       EXPECT_EQ(psxValue(Qcode::PhysIAS), 315);
+    }
+
+    TEST_F(FromPsxClientTest, KeepsPreviousEfisPressureIfTheModeIsInvalid) {
+      ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::EfisActLhPa, Qcode::EfisActLBaro }));
+      receive({ "Qs448=R-1;-101;0;101325;2;-1;-1;2600110000110c\r\n" });
+      expectOutput({ { Qcode::EfisActLhPa, 101325 }, { Qcode::EfisActLBaro, 2 } });
+
+      receive({ "Qs448=R-1;-101;0;99800;bad;-1;-1;2600110000110c\r\n" });
+      expectOutput({});
+      EXPECT_EQ(psxValue(Qcode::EfisActLhPa), 101325);
+      EXPECT_EQ(psxValue(Qcode::EfisActLBaro), 2);
+    }
+
+    TEST_F(FromPsxClientTest, KeepsBothRcpFrequenciesIfEitherFieldIsMalformedOrMissing) {
+      ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::RcpLa, Qcode::RcpLs, Qcode::Qi219 }));
+      receive({ "Qs458=118.000123.450;\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_EQ(psxValue(Qcode::RcpLa), 118'000);
+      EXPECT_EQ(psxValue(Qcode::RcpLs), 123'450);
+
+      receive({ "Qs458=119.00012x.450;\r\n", "Qs458=120.000\r\n", "Qi219=32\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_EQ(takeSiocOutput(), (std::vector<Output>{ { Qcode::Qi219, 32 } }));
+      EXPECT_EQ(psxValue(Qcode::RcpLa), 118'000);
+      EXPECT_EQ(psxValue(Qcode::RcpLs), 123'450);
+    }
+
+    TEST_F(FromPsxClientTest, KeepsPreviousFlightDataWhenALaterFieldIsInvalid) {
+      ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::PitchRad, Qcode::Qi219 }));
+      receive({ "Qs121=6619;0;0.1047695;35670084;481795;-0.51714;-1.78785\r\n" });
+      expectOutput({ { Qcode::PitchRad, 6619 } });
+
+      receive({ "Qs121=1234;0;0.1;35000000;481795;-0.5;bad\r\n", "Qs121=4321;0\r\n", "Qi219=32\r\n" });
+      expectOutput({ { Qcode::Qi219, 32 } });
+      EXPECT_EQ(psxValue(Qcode::PitchRad), 6619);
+    }
+
+    TEST_F(FromPsxClientTest, AcceptsCommaSeparatedCabinTemperaturePairsAndSkipsAnInvalidPair) {
+      ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::CabTempTarFD, Qcode::CabTempActFD }));
+      receive({ "Qs432=73,74;78,78;75,75;62,62;62,62;72,38;72,72;77,77;76,76;73,73;73,73;73,73;72,72;75;\r\n" });
+      expectOutput({ { Qcode::CabTempTarFD, 73 }, { Qcode::CabTempActFD, 74 } });
+
+      receive({ "Qs432=81,82;78,78;75,75;62,62;62,62;72,38;72,72;77,77;76,76;73,73;73,73;73,73;72,bad;75;\r\n" });
+      expectOutput({});
+      EXPECT_EQ(psxValue(Qcode::CabTempTarFD), 73);
+      EXPECT_EQ(psxValue(Qcode::CabTempActFD), 74);
+    }
+
+    TEST_F(FromPsxClientTest, PropagatesTheDecodedQueueLimitForAValidNumericRow) {
+      ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::BldAirDuctL }));
+      for (std::size_t i = 0; i < Client::kMaxBufferedUpdates; ++i) {
+        receiver_.writeToBuffer({ Qcode::BldAirDuctL, 22 });
+      }
+      receiver_.decodeMessage("Qs428=22;33;44;\r\n");
+      EXPECT_THROW(receiver_.decodeBufferedMessages(), std::runtime_error);
     }
 
     TEST_F(FromPsxClientTest, IgnoresAnEmptyFuelQuantityRowAndAcceptsTheNextUpdate) {

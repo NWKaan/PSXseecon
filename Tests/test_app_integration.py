@@ -242,6 +242,26 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 self.assertEqual(total, expected)
             self.close_application(process, psx, sioc, log)
 
+    def test_invalid_psx_and_sioc_updates_are_logged_and_the_session_continues(self):
+        with self.running_application() as (process, psx, sioc, log):
+            psx.send(b"Qh78=bad\r\nQi33=bad\r\nQi33=274\r\n")
+            sioc.expect_line(f"Arn.Resp:{HDG.display}={0x274}:\r\n".encode("ascii"))
+
+            sioc.send(b"Arn.Resp:1078=:1077=1:1078=Fin:1078=-1:\r\n")
+            psx.expect_line(b"Qh78=1\r\n")
+            self.close_application(process, psx, sioc, log)
+
+            contents = log.read_text(encoding="utf-8", errors="replace")
+            for entry in (
+                'Ignoring invalid PSX update "Qh78=bad": invalid numeric field',
+                'Ignoring invalid PSX update "Qi33=bad": invalid numeric field',
+                'Ignoring invalid SIOC update "1078=": missing value',
+                'Ignoring invalid SIOC update "1077=1": variable is not registered',
+                'Ignoring invalid SIOC update "1078=Fin": invalid integer value',
+            ):
+                self.assertIn(entry, contents)
+            self.assertNotIn("System Error:", contents)
+
     def test_psx_server_can_start_late(self):
         with self.running_application(late_peer="PSX") as (process, psx, sioc, log):
             self.close_application(process, psx, sioc, log)

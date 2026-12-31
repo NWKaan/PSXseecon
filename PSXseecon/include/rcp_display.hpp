@@ -76,8 +76,10 @@ namespace nwk {
       // Qs458–Qs460 place the 7-character active field before the standby field.
       constexpr std::size_t kFrequencyFieldWidth{ 7 };
       const auto& sources = kDisplaySources.at(displayPanel(frequencyCode));
-      write(sources.active, decodeFrequency(payload.substr(0, kFrequencyFieldWidth)));
-      write(sources.standby, decodeFrequency(payload.substr(kFrequencyFieldWidth, kFrequencyFieldWidth)));
+      const auto active = decodeFrequency(payload.substr(0, kFrequencyFieldWidth));
+      const auto standby = decodeFrequency(payload.substr(kFrequencyFieldWidth, kFrequencyFieldWidth));
+      write(sources.active, active);
+      write(sources.standby, standby);
     }
 
     auto formatFrequency(std::uint32_t frequencyKhz, std::int32_t status, bool powered) noexcept -> std::uint32_t;

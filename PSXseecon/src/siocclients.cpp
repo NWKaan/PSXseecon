@@ -14,21 +14,32 @@
 #include "varpool.hpp"
 #include "vars.hpp"
 
+#include <ranges>
+
 namespace nwk {
 	using namespace std::literals;
 
 	namespace {
 #pragma warning(push)
-		constexpr auto kVivo{ "Vivo"s };
-		constexpr auto kArn{ "Arn"s };
-		constexpr auto kResp{ "Resp"s };
-		constexpr auto kFin{ "Fin"s };
 		constexpr auto kArnkVivo{ "Arn.Vivo:"s };
 		constexpr auto kArnInicio{ "Arn.Inicio:"s };
 		constexpr auto kArnResp{ "Arn.Resp:"s };
 		constexpr auto kArnFin{ "Arn.Fin:"s };
 		constexpr size_t kMaxBytesToSIOC = 4'000U;
 #pragma warning(pop)
+
+		auto lf_trimSiocField(std::string_view field) noexcept -> std::string_view {
+			constexpr std::string_view whitespace{" \t\r\n"};
+			const auto first = field.find_first_not_of(whitespace);
+			if (first == std::string_view::npos) {
+				return {};
+			}
+			return field.substr(first, field.find_last_not_of(whitespace) - first + 1);
+		}
+
+		auto lf_logInvalidSiocUpdate(std::string_view field, std::string_view reason) -> void {
+			g_log.line(std::format("Ignoring invalid SIOC update {:?}: {}", field.substr(0, 120), reason));
+		}
 	} // namespace unnamed
 
 #pragma warning(push)
@@ -131,51 +142,47 @@ namespace nwk {
 		if (*g_CfgMONITOR_SIOC_IN) {
 			g_log.writeString(std::format("{}{}", kRecvS, line));
 		}
-		try {
-			std::optional<Qcode> pendingVar;
-			constexpr std::string_view separators{".:= \t\r\n"};
-			auto start = line.find_first_not_of(separators);
-			while (start != std::string_view::npos) {
-				const auto end = line.find_first_of(separators, start);
-				const auto token = line.substr(start, end - start);
-				start = line.find_first_not_of(separators, end);
-
-				if (token == kFin) {
-					throw FinReceivedException();
-				}
-				if (token == kVivo) {
-					if (sender_) {
-						sender_->sendData(kArnkVivo + "\r\n");
-					}
-					continue;
-				}
-				if (token == kArn || token == kResp) {
-					continue;
-				}
-
-				if (!pendingVar) {
-					const auto number = gt_fromChars<uint32_t>(token);
-					if (!number || *number >= varpool_.size()) {
-						throw std::invalid_argument(std::format("invalid SIOC variable number {}", token));
-					}
-					pendingVar = static_cast<Qcode>(*number);
-				} else {
-					const auto value = str2int32(token);
-					const auto index = gf_qcodeIndex(*pendingVar);
-					if (!varpool_[index]) {
-						throw std::runtime_error(std::format("unregistered SIOC variable {}", index));
-					}
-					writeToBuffer({*pendingVar, value});
-					pendingVar.reset();
-				}
+		// Each variable=value field has its own boundary, so it can be skipped independently.
+		for (const auto part : line | std::views::split(':')) {
+			const auto field = lf_trimSiocField(std::string_view{part.begin(), part.end()});
+			if (field.empty() || field == "Arn.Resp" || field == "Arn" || field == "Resp") {
+				continue;
 			}
-			if (pendingVar) {
-				throw std::invalid_argument(std::format("missing SIOC value for variable {}", gf_qcodeIndex(*pendingVar)));
+			if (field == "Arn.Fin" || field == "Fin") {
+				throw FinReceivedException();
 			}
-		} catch (const FinReceivedException&) {
-			throw;  // re-throw,  main will handle this
-		} catch (const std::exception& e) {
-			throw std::runtime_error(std::format("From SIOC: {}, {}\n", line, e.what()));  // re-throw, main will handle this
+			if (field == "Arn.Vivo" || field == "Vivo") {
+				if (sender_) {
+					sender_->sendData(kArnkVivo + "\r\n");
+				}
+				continue;
+			}
+
+			const auto separator = field.find('=');
+			if (separator == std::string_view::npos) {
+				lf_logInvalidSiocUpdate(field, "expected variable=value");
+				continue;
+			}
+			const auto number = gt_fromChars<uint32_t>(lf_trimSiocField(field.substr(0, separator)));
+			if (!number || *number >= varpool_.size()) {
+				lf_logInvalidSiocUpdate(field, "invalid variable number");
+				continue;
+			}
+			const auto text = lf_trimSiocField(field.substr(separator + 1));
+			if (text.empty()) {
+				lf_logInvalidSiocUpdate(field, "missing value");
+				continue;
+			}
+			const auto value = gt_fromChars<int32_t>(text);
+			if (!value) {
+				lf_logInvalidSiocUpdate(field, "invalid integer value");
+				continue;
+			}
+			if (!varpool_[*number]) {
+				lf_logInvalidSiocUpdate(field, "variable is not registered");
+				continue;
+			}
+			writeToBuffer({static_cast<Qcode>(*number), *value});
 		}
 	}
 } // namespace nwk
