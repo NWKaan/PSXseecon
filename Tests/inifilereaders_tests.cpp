@@ -2,6 +2,8 @@
 #include "exceptions.hpp"
 #include "siocparameters.hpp"
 
+#include <gsl/util>
+
 namespace nwk {
   namespace {
     class IniFileReadersTest : public test::ConfigFileTest {
@@ -13,10 +15,14 @@ namespace nwk {
       }
 
       void writeSiocIni(std::string_view contents) const {
-        std::ofstream file(siocFolder_ / "sioc.ini");
+        writeIniFile(siocFolder_ / "sioc.ini", contents);
+      }
+
+      void writeIniFile(const std::filesystem::path& path, std::string_view contents) const {
+        std::ofstream file(path);
         file << contents;
         file.close();
-        EXPECT_TRUE(file);
+        EXPECT_TRUE(file) << path;
       }
 
       auto readParameters() const -> SiocParametersPtr {
@@ -53,6 +59,65 @@ namespace nwk {
       writeSiocIni(" \tIoCp_PoRt = 8092 \t\nCONFIG_FILE=.\\panel.lst\n");
 
       expectParameters("127.0.0.1", 8092, siocFolder_ / "panel.ssi");
+    }
+
+    TEST_F(IniFileReadersTest, FindsAnIniFileUnderAnotherFolderNameAndIgnoresDirectoriesWithThatName) {
+      const auto root = std::filesystem::current_path();
+      ASSERT_TRUE(std::filesystem::create_directories(siocFolder_ / "sioc.ini"));
+      const auto actual = root / "Hardware" / "IOCP profiles" / "SIOC.INI";
+      ASSERT_TRUE(std::filesystem::create_directories(actual.parent_path()));
+      writeIniFile(actual, "IOCP_port=8092\nCONFIG_FILE=panel.lst\n");
+
+      const auto found = gf_findSiocIni(root, {});
+      ASSERT_EQ(found, actual);
+      const auto parameters = gf_determineSiocParameters({}, found.parent_path());
+      ASSERT_NE(parameters, nullptr);
+      EXPECT_EQ(*parameters->port, 8092);
+      EXPECT_EQ(std::filesystem::path{ *parameters->configfile }, actual.parent_path() / "panel.ssi");
+    }
+
+    TEST_F(IniFileReadersTest, SearchContinuesAfterAnInaccessibleDirectory) {
+      const auto root = std::filesystem::current_path();
+      const auto blocked = siocFolder_ / "00-blocked";
+      ASSERT_TRUE(std::filesystem::create_directory(blocked));
+      writeIniFile(blocked / "sioc.ini", "IOCP_port=9000\nCONFIG_FILE=blocked.ssi\n");
+
+      const auto handle = CreateFileW(blocked.c_str(), FILE_LIST_DIRECTORY, 0,
+        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+      ASSERT_NE(handle, INVALID_HANDLE_VALUE) << GetLastError();
+      const auto close = gsl::finally([handle] { CloseHandle(handle); });
+      std::error_code error;
+      const std::filesystem::directory_iterator denied(blocked, error);
+      ASSERT_TRUE(error) << "The test directory must be inaccessible";
+
+      EXPECT_TRUE(gf_findSiocIni(root, {}).empty());
+      const auto actual = siocFolder_ / "01-readable" / "sioc.ini";
+      ASSERT_TRUE(std::filesystem::create_directory(actual.parent_path()));
+      writeIniFile(actual, "IOCP_port=8092\nCONFIG_FILE=panel.ssi\n");
+      EXPECT_EQ(gf_findSiocIni(root, {}), actual);
+    }
+
+    TEST_F(IniFileReadersTest, SearchContinuesAfterAnUnreadableIniFile) {
+      const auto root = std::filesystem::current_path();
+      writeSiocIni("IOCP_port=9000\nCONFIG_FILE=blocked.ssi\n");
+      const auto blocked = siocFolder_ / "sioc.ini";
+      const auto handle = CreateFileW(blocked.c_str(), GENERIC_READ, 0,
+        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+      ASSERT_NE(handle, INVALID_HANDLE_VALUE) << GetLastError();
+      const auto close = gsl::finally([handle] { CloseHandle(handle); });
+
+      EXPECT_TRUE(gf_findSiocIni(root, {}).empty());
+      const auto actual = root / "Other installation" / "sioc.ini";
+      ASSERT_TRUE(std::filesystem::create_directory(actual.parent_path()));
+      writeIniFile(actual, "IOCP_port=8092\nCONFIG_FILE=panel.ssi\n");
+      EXPECT_EQ(gf_findSiocIni(root, {}), actual);
+    }
+
+    TEST_F(IniFileReadersTest, CancelledFileSearchReturnsNoIniEvenWhenOneExists) {
+      writeSiocIni("IOCP_port=8092\nCONFIG_FILE=panel.ssi\n");
+      std::stop_source stop;
+      stop.request_stop();
+      EXPECT_TRUE(gf_findSiocIni(std::filesystem::current_path(), stop.get_token()).empty());
     }
 
     TEST_F(IniFileReadersTest, ResolvesRelativeIniPathsAndKeepsAbsolutePaths) {

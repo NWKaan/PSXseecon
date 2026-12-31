@@ -39,15 +39,10 @@ namespace nwk {
 
 	using SiocParametersPtr = std::unique_ptr<SiocParameters>;
 
-	//
-	// gf_determineSiocParameters 
-	// provides very powerful (!) functionality for reading the SIOC 
-	// connection parameters, either from a sioc.ini file (using the gf_findPathToSioCFolder function above)
-	// or from an <productname>.ini file in the MyDocuments folder or in the current folder. 
-	// inicfg: if TRUE .ini else .cfg
-	// Note: Parmeters in the <productname>.ini file (if found) have priority 
-	// over parameters found in sioc.ini.
-	//
+	// Returns the first readable sioc.ini under root, or an empty path if the search finds none or is cancelled.
+	[[nodiscard]] auto gf_findSiocIni(const std::filesystem::path& root, std::stop_token stop) -> std::filesystem::path;
+
+	// Valid PSXseecon.cfg settings take precedence over sioc.ini.
 	// An explicitly supplied SIOC folder replaces automatic folder discovery.
 	// Returns an empty pointer when the search is cancelled.
 	auto gf_determineSiocParameters(std::stop_token stop,

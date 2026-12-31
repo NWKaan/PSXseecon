@@ -14,8 +14,9 @@
 #include "utf8win.hpp"
 #include "winapi.hpp"
 
-#include <list>
 #include <set>
+#include <system_error>
+#include <utility>
 
 namespace nwk {
   using namespace std::literals;  
@@ -37,19 +38,17 @@ namespace nwk {
       }
     }
 
-    [[nodiscard]] auto lf_findSIOCFolderRecursive(
-        std::filesystem::path const& directory, std::filesystem::path& result, std::stop_token stop) {
-      for (auto const& entry : std::filesystem::recursive_directory_iterator(directory)) {
-        if (stop.stop_requested()) {
-          return false;
-        }
-        auto const& file{entry.path()};
-        if (file.filename() == kSIOCPath && std::filesystem::is_directory(file)) {
-          result = file;
-          return true;
-        }
+    [[nodiscard]] auto lf_isReadableIni(const std::filesystem::path& file) -> bool {
+      std::error_code error;
+      if (!std::filesystem::is_regular_file(file, error)) {
+        return false;
       }
-      return false;
+      try {
+        TxtFileReader reader;
+        return reader.openFile(file);
+      } catch (const std::filesystem::filesystem_error&) {
+        return false;
+      }
     }
 
     [[nodiscard]] auto lf_tryDrives(std::filesystem::path const& pathtosiocfolder) {
@@ -57,7 +56,7 @@ namespace nwk {
       for (auto const& c : l_valid_driveletters) {
         auto p{ pathtosiocfolder.string() };
         p[0] = c;  // replace question mark by a valid drive letter !
-        if (TxtFileReader r; r.openFile(std::filesystem::path(p) / std::filesystem::path(kSiociniStr))) {
+        if (lf_isReadableIni(std::filesystem::path(p) / kSiociniStr)) {
           l_pathToSIOCFolder = std::filesystem::path(p);
           b = true;
           break;
@@ -103,38 +102,43 @@ namespace nwk {
       return t;
     }
 
-    [[nodiscard]] auto lf_getSIOCFolderSlow(std::stop_token stop) {
-      std::filesystem::path res;
-      std::list<std::string> drives;
-      const auto driveletters{ "CDEFGHIJKLMNOPQRSTUVWXYZ"s };
-      for (const auto c : driveletters) {
-        if (stop.stop_requested()) {
-          return std::filesystem::path{};
-        }
-        std::string d{ R"(?:\)" };
-        d.erase(0, 1);
-        d.insert(0, 1, c);
-        if (GetDriveType(utf8_to_wide(d).c_str()) == static_cast<UINT>(DRIVE_FIXED)) {
-          std::string ds{ R"(?:\)" };
-          ds.erase(0, 1);
-          ds.insert(0, 1, c);
-          drives.push_back(ds);
+    [[nodiscard]] auto lf_findSiocIniOnFixedDrives(std::stop_token stop) -> std::filesystem::path {
+      for (wchar_t drive = L'C'; drive <= L'Z' && !stop.stop_requested(); ++drive) {
+        const wchar_t root[]{drive, L':', L'\\', L'\0'};
+        if (GetDriveTypeW(root) == DRIVE_FIXED) {
+          if (auto file = gf_findSiocIni(root, stop); !file.empty()) {
+            return file;
+          }
         }
       }
-      for (auto const& drive : drives) {
-        if (stop.stop_requested()) {
-          return std::filesystem::path{};
-        }
-        if (lf_findSIOCFolderRecursive(std::filesystem::path(drive), res, stop)
-            && exists(res / kSiociniStr)) {
-          break;
-        }
-      }
-      return res;
+      return {};
     }
 
   } // namespace unnamed
 
+  auto gf_findSiocIni(const std::filesystem::path& root, std::stop_token stop) -> std::filesystem::path {
+    namespace fs = std::filesystem;
+    std::vector<fs::path> pending{root};
+    while (!pending.empty() && !stop.stop_requested()) {
+      auto directory = std::move(pending.back());
+      pending.pop_back();
+      // Open directories independently so an error in one leaves its siblings available.
+      std::error_code iterationError;
+      for (fs::directory_iterator entry(directory, fs::directory_options::skip_permission_denied, iterationError), end;
+           entry != end && !iterationError && !stop.stop_requested(); entry.increment(iterationError)) {
+        std::error_code statusError;
+        const auto& file = entry->path();
+        // Inspect the entry itself so directory links and junctions are not followed.
+        if (fs::is_directory(entry->symlink_status(statusError))) {
+          pending.push_back(file);
+        } else if (CompareStringOrdinal(file.filename().c_str(), -1, L"sioc.ini", -1, TRUE) == CSTR_EQUAL
+                   && lf_isReadableIni(file)) {
+          return file;
+        }
+      }
+    }
+    return {};
+  }
 
   class IniFileReaders : public TxtFileReader {
   public:
@@ -301,17 +305,22 @@ namespace nwk {
     if (cfgptr && lf_fullAndFineCfg(*cfgptr)) {
       result = std::move(cfgptr); // don't look further for sioc.ini, because cfg has priority over sioc.ini
     } else {
-      if (!siocFolder) {
-        siocFolder = lf_getSIOCFolderQuick();
-        if (siocFolder->empty() && !stop.stop_requested()) {
-          siocFolder = lf_getSIOCFolderSlow(stop);
+      std::filesystem::path iniFile;
+      if (siocFolder) {
+        iniFile = *siocFolder / kSiociniStr;
+      } else if (const auto folder = lf_getSIOCFolderQuick(); !folder.empty()) {
+        iniFile = folder / kSiociniStr;
+      } else {
+        iniFile = lf_findSiocIniOnFixedDrives(stop);
+        if (iniFile.empty()) {
+          iniFile = kSiociniStr;
         }
       }
       if (stop.stop_requested()) {
         return {};
       }
-      SiocIniFileReader sio(*siocFolder);
-      auto sioptr{ lf_get(sio, *siocFolder / std::filesystem::path(kSiociniStr)) };
+      SiocIniFileReader sio(iniFile.parent_path());
+      auto sioptr{ lf_get(sio, iniFile) };
       if ((!cfgptr) && (!sioptr)) {
         throw UserErrorException(11, kSiociniStr + " and "s + gkProductNameCfgPath.string() + " not found"s);
       }
