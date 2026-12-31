@@ -171,6 +171,7 @@
     <ClInclude Include="display_test_fixture.hpp" />
     <ClInclude Include="tcp_loopback_fixture.hpp" />
     <None Include="check_mcp_hdg_live.py" />
+    <None Include="test_app_integration.py" />
     <None Include="packages.config" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

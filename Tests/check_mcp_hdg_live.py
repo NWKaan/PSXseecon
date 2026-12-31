@@ -22,15 +22,19 @@ VS_MODE_SWITCH = 1069
 FIVE_DIGIT_BLANK = 0xAAAAA
 
 
-def write_config(directory, port, encoder, controls):
+def write_ssi_file(config_file, variables):
     ssi = bytearray()
-    for number in sorted(controls | {encoder.display}):
+    for number in sorted(variables):
         record = bytearray(400)
         record[0] = 4
         struct.pack_into("<i", record, 140, -number)
         ssi.extend(record)
-    config_file = directory / "McpEncoder.ssi"
     config_file.write_bytes(ssi)
+
+
+def write_config(directory, port, encoder, controls):
+    config_file = directory / "McpEncoder.ssi"
+    write_ssi_file(config_file, controls | {encoder.display})
     (directory / "PSXseecon.cfg").write_text(
         f"CONFIG_FILE={config_file}\n"
         "IOCP_HOSTADDRESS=127.0.0.1\n"

@@ -1,0 +1,206 @@
+"""Exercise the Production executable with local PSX and SIOC servers."""
+
+from collections import deque
+from contextlib import contextmanager, ExitStack
+import ctypes
+from ctypes import wintypes
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+from check_mcp_hdg_live import ENCODERS, send_update, write_ssi_file
+
+
+EXECUTABLE = Path(__file__).resolve().parents[1] / "x64" / "Production" / "PSXseecon.exe"
+PSX_PORT = 10747
+TIMEOUT = 8
+HDG = ENCODERS["HDG"]
+
+
+def listen(stack, port):
+    listener = stack.enter_context(socket.socket())
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    try:
+        listener.bind(("127.0.0.1", port))
+    except OSError as error:
+        raise RuntimeError(f"Could not bind the test server on 127.0.0.1:{port}: {error}") from error
+    listener.listen(1)
+    listener.settimeout(TIMEOUT)
+    return listener
+
+
+class Peer:
+    def __init__(self, stack, name, listener):
+        self.name = name
+        try:
+            connection, _ = listener.accept()
+        except socket.timeout as error:
+            raise AssertionError(f"PSXseecon did not connect to {name}") from error
+        self.connection = stack.enter_context(connection)
+        self.connection.settimeout(TIMEOUT)
+        self.messages = stack.enter_context(connection.makefile("rb"))
+
+    def send(self, data):
+        self.connection.sendall(data)
+
+    def disconnect(self):
+        self.messages.close()
+        self.connection.close()
+
+    def expect_line(self, expected):
+        deadline = time.monotonic() + TIMEOUT
+        recent = deque(maxlen=8)
+        while time.monotonic() < deadline:
+            self.connection.settimeout(max(0.001, deadline - time.monotonic()))
+            try:
+                line = self.messages.readline()
+            except socket.timeout:
+                break
+            finally:
+                self.connection.settimeout(TIMEOUT)
+            if line == expected:
+                return
+            if not line:
+                break
+            recent.append(line)
+        raise AssertionError(f"{self.name} did not receive {expected!r}; recent lines: {list(recent)!r}")
+
+    def expect_eof(self):
+        line = self.messages.readline()
+        if line:
+            raise AssertionError(f"{self.name} expected EOF, received {line!r}")
+
+
+def close_main_window(pid):
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = (callback_type, wintypes.LPARAM)
+    user32.EnumWindows.restype = wintypes.BOOL
+    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    user32.GetClassNameW.restype = ctypes.c_int
+    user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+    user32.PostMessageW.restype = wintypes.BOOL
+
+    windows = []
+
+    @callback_type
+    def find_window(window, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if owner.value == pid:
+            name = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(window, name, len(name))
+            if name.value == "PSXseecon":
+                windows.append(window)
+        return True
+
+    if not user32.EnumWindows(find_window, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if len(windows) != 1:
+        raise AssertionError(f"Expected one PSXseecon main window for PID {pid}; found {len(windows)}")
+    wm_close = 0x0010
+    if not user32.PostMessageW(windows[0], wm_close, 0, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def stop_process(process):
+    if process.poll() is None:
+        process.kill()
+    process.wait(timeout=TIMEOUT)
+
+
+class ApplicationIntegrationTest(unittest.TestCase):
+    @contextmanager
+    def running_application(self):
+        self.assertTrue(EXECUTABLE.is_file(), f"Build Production | x64 first: {EXECUTABLE}")
+        with ExitStack() as stack:
+            directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
+            psx_listener = listen(stack, PSX_PORT)
+            sioc_listener = listen(stack, 0)
+            sioc_port = sioc_listener.getsockname()[1]
+            write_ssi_file(directory / "Integration.ssi", {HDG.control, HDG.display})
+            (directory / "PSXseecon.cfg").write_text(
+                "CONFIG_FILE=Integration.ssi\n"
+                "IOCP_HOSTADDRESS=127.0.0.1\n"
+                f"IOCP_port={sioc_port}\n"
+                "PSX_HOSTADDRESS=127.0.0.1\n",
+                encoding="ascii",
+            )
+            startup = subprocess.STARTUPINFO()
+            startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startup.wShowWindow = subprocess.SW_HIDE
+            process = subprocess.Popen([str(EXECUTABLE)], cwd=str(directory), startupinfo=startup)
+            stack.callback(stop_process, process)
+            log = directory / "Log.txt"
+            try:
+                sioc = Peer(stack, "SIOC", sioc_listener)
+                psx = Peer(stack, "PSX", psx_listener)
+                sioc.expect_line(f"Arn.Inicio:{HDG.control}:\r\n".encode("ascii"))
+                send_update(sioc.connection, HDG.control, 0)
+                psx.send(b"Qi12=1\r\nQi36=1\r\nQi33=273\r\n")
+                sioc.expect_line(f"Arn.Resp:{HDG.display}={0x273}:\r\n".encode("ascii"))
+                yield process, psx, sioc, log
+            except Exception:
+                if log.is_file():
+                    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+                    print("\nPSXseecon Log.txt:\n" + "\n".join(lines[-30:]), file=sys.stderr)
+                raise
+
+    def assert_exited(self, process, log, reason):
+        self.assertEqual(process.wait(timeout=TIMEOUT), 0)
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        self.assertTrue(any(line.endswith(f"Exiting: {reason}") for line in lines), reason)
+
+    def test_startup_routes_heading_and_window_close_notifies_both_servers(self):
+        with self.running_application() as (process, psx, sioc, log):
+            send_update(sioc.connection, HDG.control, -1)
+            psx.expect_line(b"Qh78=1\r\n")
+            psx.send(b"Qi33=274\r\n")
+            sioc.expect_line(f"Arn.Resp:{HDG.display}={0x274}:\r\n".encode("ascii"))
+
+            close_main_window(process.pid)
+            psx.expect_line(b"exit\r\n")
+            sioc.expect_line(b"Arn.Fin:\r\n")
+            self.assert_exited(process, log, "E_USER_CLOSE")
+            psx.expect_eof()
+            sioc.expect_eof()
+
+    def test_psx_tcp_disconnect_notifies_sioc(self):
+        with self.running_application() as (process, psx, sioc, log):
+            psx.disconnect()
+            sioc.expect_line(b"Arn.Fin:\r\n")
+            self.assert_exited(process, log, "E_PSX_CLOSE")
+            sioc.expect_eof()
+
+    def test_sioc_tcp_disconnect_notifies_psx(self):
+        with self.running_application() as (process, psx, sioc, log):
+            sioc.disconnect()
+            psx.expect_line(b"exit\r\n")
+            self.assert_exited(process, log, "E_IOCP_CLOSE")
+            psx.expect_eof()
+
+    def test_psx_exit_notifies_sioc_without_echo(self):
+        with self.running_application() as (process, psx, sioc, log):
+            psx.send(b"exit\r\n")
+            sioc.expect_line(b"Arn.Fin:\r\n")
+            self.assert_exited(process, log, "E_PSX_EXIT")
+            psx.expect_eof()
+            sioc.expect_eof()
+
+    def test_sioc_fin_notifies_psx_without_echo(self):
+        with self.running_application() as (process, psx, sioc, log):
+            sioc.send(b"Arn.Fin:\r\n")
+            psx.expect_line(b"exit\r\n")
+            self.assert_exited(process, log, "E_IOCP_FIN")
+            psx.expect_eof()
+            sioc.expect_eof()
+
+
+if __name__ == "__main__":
+    unittest.main()

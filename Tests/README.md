@@ -11,6 +11,14 @@ Open PSXseecon.sln, restore the solution's NuGet packages, and build the PSXseec
 
 The automated tests use temporary files and loopback sockets.
 
+## Application integration tests
+
+Build PSXseecon in Production | x64 and run the integration suite from the repository root with Python 3.6 or newer on Windows.
+
+    python .\Tests\test_app_integration.py -v
+
+The suite starts PSXseecon.exe with a temporary configuration and local PSX and SIOC test servers. It checks startup, an HDG encoder and display round trip, TCP connection loss on either side, and shutdown from the window or either server. Keep localhost port 10747 free for the PSX test server. SIOC uses a dynamically assigned port.
+
 ## Live MCP encoder test
 
 Start Aerowinx with its main network server listening on localhost port 10747, then build PSXseecon in Production | x64. Use an airborne situation for the V/S test. The script simulates SIOC input and can engage V/S in the simulator session.
