@@ -10,10 +10,9 @@
 #include "main.hpp"
 
 #include <fstream>
-#include <list>
 #include <mutex>
+#include <string_view>
 #include <system_error>
-#include <utility>
 
 #include <gsl/util>
 
@@ -28,39 +27,59 @@ namespace nwk {
 	auto gf_updateCfgPar(std::string const& arg, std::string const& value) -> void {
 		const std::lock_guard lock(cfgWriteMutex);
 		const auto newPar{ arg + "=" + value };
-		std::list<std::string> lines;
-		std::ifstream input(gkProductNameCfgPath);
+		std::string contents;
+		std::string_view newline = "\r\n";
+		bool keyReplaced = false;
+		std::ifstream input(gkProductNameCfgPath, std::ios::binary);
 		const bool existingConfig = input.is_open();
 		if (existingConfig) {
 			for (std::string line; std::getline(input, line);) {
-				lines.push_back(std::move(line));
+				const bool terminated = !input.eof();
+				if (terminated) {
+					const bool crlf = line.ends_with('\r');
+					newline = crlf ? "\r\n" : "\n";
+					if (crlf) {
+						line.pop_back();
+					}
+				}
+
+				const auto separator = line.find('=');
+				if (separator != std::string::npos && gf_matchesConfigKey(std::string_view{line}.substr(0, separator), arg)) {
+					// Write the new value at the first occurrence and discard later copies of this key.
+					if (keyReplaced) {
+						continue;
+					}
+					line = newPar;
+					keyReplaced = true;
+				}
+				contents += line;
+				if (terminated) {
+					contents += newline;
+				}
 			}
 			if (input.bad() || !input.eof()) {
 				g_log.line("Could not read all of PSXseecon.cfg");
 				return;
 			}
 			input.close();
-
-			lines.remove_if([&arg](std::string_view line) {
-				const auto separator{line.find('=')};
-				return separator != std::string_view::npos && gf_matchesConfigKey(line.substr(0, separator), arg);
-			});
-			lines.push_back(newPar);
-			lines.sort();
-			lines.unique();
 		} else if (std::error_code error; std::filesystem::exists(gkProductNameCfgPath, error) || error) {
 			g_log.line("Could not open the existing PSXseecon.cfg for reading");
 			return;
 		}
 
-		if (gf_writeCfgFile(existingConfig, [&](std::ostream& output) {
-			if (existingConfig) {
-				for (const auto& line : lines) {
-					output << line << '\n';
-				}
-			} else {
-				output << newPar;
+		if (!keyReplaced) {
+			const bool hadFinalNewline = contents.ends_with('\n');
+			if (!contents.empty() && !hadFinalNewline) {
+				contents += newline;
 			}
+			contents += newPar;
+			if (hadFinalNewline) {
+				contents += newline;
+			}
+		}
+
+		if (gf_writeCfgFile(existingConfig, [&contents](std::ostream& output) {
+			output << contents;
 		})) {
 			g_log.line(newPar);
 		}
@@ -80,7 +99,7 @@ namespace nwk {
 			}
 		});
 
-		std::ofstream output{std::filesystem::path(tempName.data())};
+		std::ofstream output{std::filesystem::path(tempName.data()), std::ios::binary};
 		if (!output.is_open()) {
 			g_log.line("Could not open the temporary file for PSXseecon.cfg");
 			return false;

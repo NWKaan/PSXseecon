@@ -44,15 +44,15 @@ namespace nwk::test {
       }
     }
 
-    void writeConfig(std::string_view contents) const {
-      std::ofstream file(gkProductNameCfgPath);
+    void writeConfig(std::string_view contents, std::ios::openmode mode = std::ios::out) const {
+      std::ofstream file(gkProductNameCfgPath, mode);
       file << contents;
       file.close();
       EXPECT_TRUE(file) << gkProductNameCfgPath;
     }
 
-    auto readFile(const std::filesystem::path& path) const -> std::string {
-      std::ifstream file(path);
+    auto readFile(const std::filesystem::path& path, std::ios::openmode mode = std::ios::in) const -> std::string {
+      std::ifstream file(path, mode);
       EXPECT_TRUE(file) << path;
       return { std::istreambuf_iterator<char>{ file }, std::istreambuf_iterator<char>{} };
     }

@@ -150,7 +150,7 @@ namespace nwk {
       EXPECT_EQ(*savedPath, "settings=custom.ssi");
 
       enabled.setValue(false);
-      EXPECT_EQ(readFile(gkProductNameCfgPath), "Enabled=0\nOffset=-17\nPath=settings=custom.ssi\n");
+      EXPECT_EQ(readFile(gkProductNameCfgPath), "Enabled=0\nOffset=-17\nPath=settings=custom.ssi");
       savedEnabled.readValue();
       EXPECT_FALSE(*savedEnabled);
     }
@@ -176,7 +176,46 @@ namespace nwk {
 
       port.setValue(10747);
 
-      EXPECT_EQ(readFile(gkProductNameCfgPath), "# note\nPort=10747\nPortBackup=8092\n");
+      EXPECT_EQ(readFile(gkProductNameCfgPath), "PortBackup=8092\nPort=10747\n# note\n");
+    }
+
+    TEST_F(CfgParTest, KeepsUnrelatedDuplicateKeysInTheirOriginalReadOrder) {
+      writeConfig("# PSX connection\nPSX_HOSTADDRESS=192.168.1.20\n\n"
+        "MAIN_WINDOW_X=400\nPSX_HOSTADDRESS=127.0.0.1\nPSX_HOSTADDRESS=127.0.0.1\n");
+      CfgInt windowX{ "MAIN_WINDOW_X", 400, -30'000, 30'000 };
+
+      windowX.setValue(250);
+
+      EXPECT_EQ(readFile(gkProductNameCfgPath),
+        "# PSX connection\nPSX_HOSTADDRESS=192.168.1.20\n\n"
+        "MAIN_WINDOW_X=250\nPSX_HOSTADDRESS=127.0.0.1\nPSX_HOSTADDRESS=127.0.0.1\n");
+      CfgString savedHost{ "PSX_HOSTADDRESS", "" };
+      savedHost.readValue();
+      EXPECT_EQ(*savedHost, "192.168.1.20");
+    }
+
+    TEST_F(CfgParTest, AppendsAMissingKeyAfterTheExistingLines) {
+      constexpr std::string_view original = "Zebra=1\n\n# final comment";
+      for (const std::string_view ending : { "", "\n" }) {
+        SCOPED_TRACE(ending.size());
+        writeConfig(std::string(original).append(ending), std::ios::binary);
+        CfgInt port{ "Port", 0, 0, 65'535 };
+
+        port.setValue(10747);
+
+        EXPECT_EQ(readFile(gkProductNameCfgPath, std::ios::binary),
+          std::string(original).append("\nPort=10747").append(ending));
+      }
+    }
+
+    TEST_F(CfgParTest, PreservesMixedLineEndingsAndAnUnterminatedLastLine) {
+      writeConfig("# settings\r\n\nPort=9000\nPortBackup=8092\r\n# final comment", std::ios::binary);
+      CfgInt port{ "Port", 0, 0, 65'535 };
+
+      port.setValue(10747);
+
+      EXPECT_EQ(readFile(gkProductNameCfgPath, std::ios::binary),
+        "# settings\r\n\nPort=10747\nPortBackup=8092\r\n# final comment");
     }
 
     TEST_F(CfgParTest, PreservesTheConfigWhenWritingTheTemporaryFileFails) {
@@ -197,7 +236,7 @@ namespace nwk {
 
       CfgInt port{ "Port", 0, 0, 65'535 };
       port.setValue(10747);
-      EXPECT_EQ(readFile(gkProductNameCfgPath), "# note\nPort=10747\n");
+      EXPECT_EQ(readFile(gkProductNameCfgPath), "Port=10747\n# note\n");
     }
 
     TEST_F(CfgParTest, PreservesTheConfigAndRemovesTheTemporaryFileWhenReplacementIsBlocked) {
@@ -222,7 +261,7 @@ namespace nwk {
     }
 
     TEST_F(CfgParTest, SavingReplacesAllSpellingsOfTheSameKey) {
-      for (const auto config : { "PORT=8092\nPortBackup=4466\n", "\tPORT\t=8092\nport=9000\nPortBackup=4466\n" }) {
+      for (const auto config : { "# note\nPORT=8092\nPortBackup=4466\n", "# note\n\tPORT\t=8092\nPortBackup=4466\nport=9000\n" }) {
         SCOPED_TRACE(config);
         writeConfig(config);
         CfgInt port{ "Port", 0, 0, 65'535 };
@@ -231,7 +270,7 @@ namespace nwk {
         CfgInt savedPort{ "PORT", 0, 0, 65'535 };
         savedPort.readValue();
         EXPECT_EQ(*savedPort, 10747);
-        EXPECT_EQ(readFile(gkProductNameCfgPath), "Port=10747\nPortBackup=4466\n");
+        EXPECT_EQ(readFile(gkProductNameCfgPath), "# note\nPort=10747\nPortBackup=4466\n");
       }
     }
   }
