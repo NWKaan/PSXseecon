@@ -33,6 +33,7 @@ namespace nwk {
 //	[[nodiscard]] auto gf_isWin10OrLater() noexcept -> bool;
 
 	auto gf_openLog() -> void;
+	[[nodiscard]] auto gf_openLogForStartup() -> std::optional<std::string>;
 	auto gf_logUnexpectedAndUnhandledException(std::string const& s) noexcept -> void;
 	auto gf_threadStart(std::string_view s) noexcept -> void;
 	auto gf_threadFinished(std::string_view s) noexcept -> void;

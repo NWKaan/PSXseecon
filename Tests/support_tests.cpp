@@ -339,6 +339,30 @@ namespace nwk {
       EXPECT_EQ(readFile("Log.txt"), "locked");
     }
 
+    TEST_F(SupportFileTest, StartupReportsALockedLogAndKeepsTheOriginalContents) {
+      writeFile("Log.txt", "locked");
+      const auto file = directory_ / "Log.txt";
+      useTemporaryWorkingDirectory();
+
+      for (const DWORD sharing : std::array<DWORD, 2>{ 0, FILE_SHARE_READ }) {
+        SCOPED_TRACE(sharing);
+        {
+          const auto handle = CreateFileW(file.c_str(), GENERIC_READ, sharing, nullptr,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+          ASSERT_NE(handle, INVALID_HANDLE_VALUE);
+          const auto closeHandle = gsl::finally([handle] { CloseHandle(handle); });
+
+          const auto error = gf_openLogForStartup();
+          ASSERT_TRUE(error.has_value());
+          EXPECT_TRUE(error->starts_with("PSXseecon could not open Log.txt."));
+          EXPECT_NE(error->find("Close any program using the log file"), std::string::npos);
+        }
+        EXPECT_EQ(readFile("Log.txt"), "locked");
+      }
+
+      EXPECT_FALSE(gf_openLogForStartup().has_value());
+    }
+
     TEST_F(SupportFileTest, UnexpectedExceptionWritesOneLineAndToleratesAClosedLog) {
       ASSERT_TRUE(g_log.openFile(directory_ / "unexpected.txt"));
       gf_logUnexpectedAndUnhandledException("support test");

@@ -775,7 +775,10 @@ namespace nwk {
     UNREFERENCED_PARAMETER(hPrevInstance);
     UNREFERENCED_PARAMETER(lpCmdLine);
     UNREFERENCED_PARAMETER(nCmdShow);
-    gf_openLog();
+    if (const auto logError = gf_openLogForStartup()) {
+      MessageBoxA(nullptr, logError->c_str(), "PSXseecon", MB_OK | MB_ICONERROR);
+      return 1;
+    }
 
     std::optional<CduFonts> fonts;
     try {

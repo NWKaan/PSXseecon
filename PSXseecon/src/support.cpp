@@ -187,6 +187,18 @@ namespace nwk {
 		}
 	}
 
+	auto gf_openLogForStartup() -> std::optional<std::string> {
+		try {
+			gf_openLog();
+			return std::nullopt;
+		} catch (const std::exception& e) {
+			return std::format(
+				"PSXseecon could not open Log.txt.\n\n"
+				"Close any program using the log file and check that the working folder is writable. "
+				"Then start PSXseecon again.\n\n{}", e.what());
+		}
+	}
+
 	auto gf_logUnexpectedAndUnhandledException(std::string const& s) noexcept -> void {
 		try {
 			g_log.line("! Exception in "s + s);
