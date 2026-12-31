@@ -166,7 +166,7 @@ namespace nwk {
 		createInicioPsxVars();
 	}
 
-	auto VarPool::generateSIOCVarsList() -> void {
+	auto VarPool::generateSIOCVarsList() -> std::string {
 		std::vector<SiocListRow> rows;
 		for (const bool dual : {true, false}) {
 			VarPool catalog;
@@ -185,7 +185,7 @@ namespace nwk {
 		for (auto const& row : rows) {
 			w.line(row.text);
 		}
-		g_log.line(std::format("{} written, with {} SIOC variables.", file.string(), rows.size()));
+		return std::format("{} written, with {} SIOC variables.", file.string(), rows.size());
 	}
 
 	auto VarPool::getInicio() const noexcept -> QcodeSet const& {

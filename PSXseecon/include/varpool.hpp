@@ -36,7 +36,7 @@ namespace nwk {
 		[[nodiscard]] auto getVarPtr(Qcode q) const -> Var*;
 		auto getNumberOfVars() const noexcept -> uint32_t;
 		auto getVarNumbersForLog() const noexcept -> const std::list<std::string>&;
-		auto generateSIOCVarsList() -> void;
+		auto generateSIOCVarsList() -> std::string;
 
 	private:
 		class CatalogBuilder;

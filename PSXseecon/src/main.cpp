@@ -39,6 +39,7 @@ namespace nwk {
     constexpr auto lkExitSendTimeout{ 1'000ms };
     constexpr auto lkInitialValueWait{ 1s };
     constexpr auto lkSyncLimit{ 2s };
+    constexpr auto lkSiocListDisplayTime{ 3s };
 
     constinit bool l_psxWritable{ false };
     constinit bool l_siocWritable{ false };
@@ -350,8 +351,10 @@ namespace nwk {
           return;
         }
         if (*g_CfgListSiocVars) {
-          l_varpoolPtr->generateSIOCVarsList();
-          lf_requestExit(ExitReason::SiocListComplete);
+          g_gui.line(l_varpoolPtr->generateSIOCVarsList());
+          if (!lf_waitForStop(stop, lkSiocListDisplayTime)) {
+            lf_requestExit(ExitReason::SiocListComplete);
+          }
           return;
         }
         auto parameters = gf_determineSiocParameters(stop);

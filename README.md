@@ -24,6 +24,6 @@ You can configure PSXseecon further with a `PSXseecon.cfg` file. See the [manual
 
 ## Generate the SIOC variable list
 
-Add `LIST_SIOC_VARS=1` to `PSXseecon.cfg` in the program's working directory and start PSXseecon. It writes `SIOC_variables_by_Qcode.txt` to that directory and exits before connecting to PSX or SIOC. You can include the generated list in the installation ZIP.
+Add `LIST_SIOC_VARS=1` to `PSXseecon.cfg` in the program's working directory and start PSXseecon. It writes `SIOC_variables_by_Qcode.txt` to that directory, shows a confirmation in the bottom status line for three seconds, and exits without connecting to PSX or SIOC. You can include the generated list in the installation ZIP.
 
 Set `LIST_SIOC_VARS=0` or remove the setting to resume normal startup.

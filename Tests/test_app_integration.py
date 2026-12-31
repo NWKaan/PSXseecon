@@ -1,4 +1,4 @@
-"""Exercise the Production executable with local PSX and SIOC servers."""
+"""Exercise the Production executable in list mode and with local PSX and SIOC servers."""
 
 from collections import deque
 from contextlib import contextmanager, ExitStack
@@ -116,9 +116,17 @@ def stop_process(process):
 
 
 class ApplicationIntegrationTest(unittest.TestCase):
+    def start_application(self, stack, directory):
+        self.assertTrue(EXECUTABLE.is_file(), f"Build Production | x64 first: {EXECUTABLE}")
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = subprocess.SW_HIDE
+        process = subprocess.Popen([str(EXECUTABLE)], cwd=str(directory), startupinfo=startup)
+        stack.callback(stop_process, process)
+        return process
+
     @contextmanager
     def running_application(self):
-        self.assertTrue(EXECUTABLE.is_file(), f"Build Production | x64 first: {EXECUTABLE}")
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
             psx_listener = listen(stack, PSX_PORT)
@@ -132,11 +140,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 "PSX_HOSTADDRESS=127.0.0.1\n",
                 encoding="ascii",
             )
-            startup = subprocess.STARTUPINFO()
-            startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            startup.wShowWindow = subprocess.SW_HIDE
-            process = subprocess.Popen([str(EXECUTABLE)], cwd=str(directory), startupinfo=startup)
-            stack.callback(stop_process, process)
+            process = self.start_application(stack, directory)
             log = directory / "Log.txt"
             try:
                 sioc = Peer(stack, "SIOC", sioc_listener)
@@ -156,6 +160,28 @@ class ApplicationIntegrationTest(unittest.TestCase):
         self.assertEqual(process.wait(timeout=TIMEOUT), 0)
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
         self.assertTrue(any(line.endswith(f"Exiting: {reason}") for line in lines), reason)
+
+    def test_sioc_list_waits_before_exiting(self):
+        with ExitStack() as stack:
+            directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
+            (directory / "PSXseecon.cfg").write_text("LIST_SIOC_VARS=1\n", encoding="ascii")
+            process = self.start_application(stack, directory)
+            log = directory / "Log.txt"
+            deadline = time.monotonic() + TIMEOUT
+            while time.monotonic() < deadline:
+                if log.is_file() and "SIOC_variables_by_Qcode.txt written, with " in log.read_text(
+                    encoding="utf-8", errors="replace"
+                ):
+                    break
+                self.assertIsNone(process.poll(), "PSXseecon exited before reporting list generation")
+                time.sleep(0.05)
+            else:
+                self.fail("PSXseecon did not report list generation")
+
+            with self.assertRaises(subprocess.TimeoutExpired):
+                process.wait(timeout=2.5)
+            self.assert_exited(process, log, "E_SIOC_LIST_COMPLETE")
+            self.assertGreater((directory / "SIOC_variables_by_Qcode.txt").stat().st_size, 0)
 
     def test_startup_routes_heading_and_window_close_notifies_both_servers(self):
         with self.running_application() as (process, psx, sioc, log):
