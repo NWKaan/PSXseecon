@@ -3,6 +3,7 @@
 
 #include <gsl/util>
 
+#include <format>
 #include <stdexcept>
 
 namespace nwk {
@@ -226,13 +227,47 @@ namespace nwk {
       }
       receiver_.decodeMessage("Qh78=2\r\n");
       EXPECT_THROW(receiver_.decodeMessage("Qh78=3\r\n"), std::runtime_error);
-      receiver_.decodeBufferedMessages();
+      while (receiver_.decodeBufferedMessages() != 0) {
+        receiver_.flushBuffer();
+      }
       receiver_.flushBuffer();
       EXPECT_EQ(psxValue(Qcode::Qh78), 2);
 
       receive({ "Qh78=4\r\n" });
       receiver_.flushBuffer();
       EXPECT_EQ(psxValue(Qcode::Qh78), 4);
+    }
+
+    TEST_F(FromPsxClientTest, KeepsNewArrivalsBehindEarlierBatches) {
+      ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::Qi219 }));
+      constexpr auto batchSize = FromPSXClient::kMaxMessagesPerBatch;
+      constexpr auto initialCount = 2 * batchSize + 1;
+      std::vector<Output> expected;
+      for (std::size_t i = 0; i < initialCount; ++i) {
+        const auto value = static_cast<std::int32_t>(i + 1);
+        receiver_.decodeMessage(std::format("Qi219={}\r\n", value));
+        expected.emplace_back(Qcode::Qi219, value);
+      }
+
+      EXPECT_EQ(receiver_.decodeBufferedMessages(), initialCount - batchSize);
+      receiver_.flushBuffer();
+      auto output = takeSiocOutput();
+      EXPECT_EQ(output.size(), batchSize);
+
+      receiver_.decodeMessage("Qi219=9000\r\n");
+      expected.emplace_back(Qcode::Qi219, 9000);
+      EXPECT_EQ(receiver_.decodeBufferedMessages(), 2U);
+      receiver_.flushBuffer();
+      const auto second = takeSiocOutput();
+      EXPECT_EQ(second.size(), batchSize);
+      output.insert(output.end(), second.begin(), second.end());
+
+      EXPECT_EQ(receiver_.decodeBufferedMessages(), 0U);
+      receiver_.flushBuffer();
+      const auto tail = takeSiocOutput();
+      EXPECT_EQ(tail.size(), 2U);
+      output.insert(output.end(), tail.begin(), tail.end());
+      EXPECT_EQ(output, expected);
     }
 
     TEST_F(FromPsxClientTest, BoundsPendingMessageBytesAndReusesCapacityAfterDecoding) {

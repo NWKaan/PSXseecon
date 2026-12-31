@@ -178,8 +178,11 @@ namespace nwk {
       if (lf_waitForStop(stop, (std::min)(readyAt, deadline) - std::chrono::steady_clock::now())) {
         return false;
       }
-      // Decode the initial PSX rows before applying the first hardware values.
-      l_fromPSXPtr->decodeBufferedMessages();
+      // Prepare the first PSX batch before applying the initial hardware values.
+      const auto remainingPsxMessages = l_fromPSXPtr->decodeBufferedMessages();
+      if (remainingPsxMessages != 0) {
+        g_log.line(std::format("Initial synchronisation: {} PSX messages deferred to the processing loop", remainingPsxMessages));
+      }
       if (!siocRegistrationSent || readyAt > deadline) {
         g_log.line(std::format("Initial synchronisation deadline reached (SIOC registration sent: {}, SIOC updates buffered: {}, PSX updates buffered: {})",
             siocRegistrationSent, l_fromSIOCPtr->hasBufferedUpdates(), l_fromPSXPtr->hasBufferedUpdates()));
@@ -188,7 +191,7 @@ namespace nwk {
         g_log.line("Initial synchronisation: no value received for SIOC 1134 (Autobr)");
       }
       const auto& psxVars = l_varpoolPtr->getInicioPsx();
-      if ((psxVars.contains(Qcode::Qh134) || psxVars.contains(Qcode::AutobrVirtual))
+      if (remainingPsxMessages == 0 && (psxVars.contains(Qcode::Qh134) || psxVars.contains(Qcode::AutobrVirtual))
           && !l_fromPSXPtr->hasBufferedUpdate(Qcode::Qh134)) {
         g_log.line("Initial synchronisation: no value received for PSX Qh134 (Autobr)");
       }

@@ -74,6 +74,20 @@ class Peer:
         if line:
             raise AssertionError(f"{self.name} expected EOF, received {line!r}")
 
+    def expect_sioc_updates(self, expected):
+        remaining = deque(expected)
+        while remaining:
+            line = self.messages.readline()
+            if not line.startswith(b"Arn.Resp:"):
+                raise AssertionError(f"SIOC expected {remaining[0]!r}, received {line!r}")
+            for field in line.rstrip().split(b":")[1:-1]:
+                number, _, value = field.partition(b"=")
+                actual = (int(number), int(value))
+                if not remaining or actual != remaining[0]:
+                    wanted = remaining[0] if remaining else None
+                    raise AssertionError(f"SIOC expected {wanted!r}, received {actual!r}")
+                remaining.popleft()
+
 
 def close_main_window(pid):
     user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -126,7 +140,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
         return process
 
     @contextmanager
-    def running_application(self, late_peer=None, extra_controls=(), initial_psx=b""):
+    def running_application(self, late_peer=None, extra_controls=(), initial_psx=b"", initial_outputs=()):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
             listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, PSX_PORT)}
@@ -135,7 +149,8 @@ class ApplicationIntegrationTest(unittest.TestCase):
                     listener.listen(1)
             sioc_port = listeners["SIOC"].getsockname()[1]
             controls = {HDG.control, *extra_controls}
-            write_ssi_file(directory / "Integration.ssi", controls | {HDG.display})
+            displays = {HDG.display, *(number for number, _ in initial_outputs)}
+            write_ssi_file(directory / "Integration.ssi", controls | displays)
             (directory / "PSXseecon.cfg").write_text(
                 "CONFIG_FILE=Integration.ssi\n"
                 "IOCP_HOSTADDRESS=127.0.0.1\n"
@@ -159,7 +174,10 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 sioc.expect_line(f"Arn.Inicio:{registration}\r\n".encode("ascii"))
                 send_update(sioc.connection, HDG.control, 0)
                 psx.send(initial_psx + b"Qi12=1\r\nQi36=1\r\nQi33=273\r\n")
-                sioc.expect_line(f"Arn.Resp:{HDG.display}={0x273}:\r\n".encode("ascii"))
+                if initial_outputs:
+                    sioc.expect_sioc_updates([*initial_outputs, (HDG.display, 0x273)])
+                else:
+                    sioc.expect_line(f"Arn.Resp:{HDG.display}={0x273}:\r\n".encode("ascii"))
                 yield process, psx, sioc, log
             except Exception:
                 if log.is_file():
@@ -268,6 +286,30 @@ class ApplicationIntegrationTest(unittest.TestCase):
                     self.assertLessEqual(abs(total), abs(expected))
                 self.assertEqual(total, expected)
             self.close_application(process, psx, sioc, log)
+
+    def test_large_valid_psx_bursts_keep_every_update_in_order(self):
+        cabin_temperature, aircraft_height = 4890, 2219
+        other_temperatures = "74;78,78;75,75;62,62;62,62;72,38;72,72;77,77;76,76;73,73;73,73;73,73;72,72;75;"
+
+        def burst(height):
+            messages = []
+            outputs = []
+            for i in range(512):
+                temperature = 20 + i % 70
+                messages.append(f"Qs432={temperature},{other_temperatures}\r\n")
+                outputs.append((cabin_temperature, temperature))
+                if i % 128 == 127:
+                    messages.append(f"Qi219={height + i}\r\n")
+                    outputs.append((aircraft_height, height + i))
+            return "".join(messages).encode("ascii"), outputs
+
+        initial_psx, initial_outputs = burst(1000)
+        with self.running_application(initial_psx=initial_psx, initial_outputs=initial_outputs) as (process, psx, sioc, log):
+            messages, outputs = burst(2000)
+            psx.send(messages)
+            sioc.expect_sioc_updates(outputs)
+            self.close_application(process, psx, sioc, log)
+            self.assertNotIn("System Error:", log.read_text(encoding="utf-8", errors="replace"))
 
     def test_invalid_psx_and_sioc_updates_are_logged_and_the_session_continues(self):
         with self.running_application() as (process, psx, sioc, log):

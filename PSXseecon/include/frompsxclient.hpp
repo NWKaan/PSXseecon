@@ -15,11 +15,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace nwk {
 	class Var;
@@ -29,6 +29,8 @@ namespace nwk {
 	public:
 		static constexpr std::size_t kMaxBufferedMessages = 8'192;
 		static constexpr std::size_t kMaxBufferedMessageBytes = 4 * 1024 * 1024;
+		// The largest decoded Qs row supplies 27 values. Leave room below the decoded queue limit.
+		static constexpr std::size_t kMaxMessagesPerBatch = 256;
 
 		FromPSXClient();
 		~FromPSXClient() = default;
@@ -36,8 +38,8 @@ namespace nwk {
 		auto initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void;
 		[[nodiscard]] auto demandCodes() const noexcept -> const QcodeVector&;
 		auto decodeMessage(std::string_view line) -> void override;
-		// Run on the processing thread before applying the buffered values.
-		auto decodeBufferedMessages() -> void;
+		// Decode one batch before applying its values. Returns the number of messages left at extraction.
+		auto decodeBufferedMessages() -> std::size_t;
 
 	protected:
 		auto flushElement(QcodeValueData const& e) -> void override;
@@ -110,7 +112,7 @@ namespace nwk {
 		bool Qs357T_ = false;
 
 		std::mutex pendingMessagesMutex_;
-		std::vector<std::string> pendingMessages_;
+		std::deque<std::string> pendingMessages_;
 		// Include the batch currently being decoded as well as messages still waiting.
 		std::size_t bufferedMessageCount_{ 0 };
 		std::size_t bufferedMessageBytes_{ 0 };

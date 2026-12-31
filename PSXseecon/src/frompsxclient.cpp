@@ -22,6 +22,7 @@
 #include <cmath>
 #include <concepts>
 #include <utility>
+#include <vector>
 
 #include <gsl/util>
 
@@ -129,14 +130,21 @@ namespace {
     bufferedMessageBytes_ += line.size();
   }
 
-  auto FromPSXClient::decodeBufferedMessages() -> void {
+  auto FromPSXClient::decodeBufferedMessages() -> std::size_t {
     std::vector<std::string> messages;
+    std::size_t remaining = 0;
     {
       const std::lock_guard lock(pendingMessagesMutex_);
-      messages.swap(pendingMessages_);
-    }
-    if (messages.empty()) {
-      return;
+      const auto count = (std::min)(kMaxMessagesPerBatch, pendingMessages_.size());
+      if (count == 0) {
+        return 0;
+      }
+      messages.reserve(count);
+      for (std::size_t i = 0; i < count; ++i) {
+        messages.push_back(std::move(pendingMessages_.front()));
+        pendingMessages_.pop_front();
+      }
+      remaining = pendingMessages_.size();
     }
     const auto releaseBatch = gsl::finally([&] {
       const auto count = messages.size();
@@ -156,6 +164,7 @@ namespace {
         g_log.line(std::format("Ignoring invalid PSX update {:?}: {}", std::string_view{message}.substr(0, 120), e.what()));
       }
     }
+    return remaining;
   }
 
   auto FromPSXClient::initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void {
