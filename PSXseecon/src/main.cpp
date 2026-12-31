@@ -20,6 +20,7 @@
 #include "vars.hpp"
 #include "winapi.hpp"
 
+#include <chrono>
 #include <condition_variable>
 #include <stdexcept>
 #include <tchar.h>
@@ -38,11 +39,15 @@ namespace nwk {
     constexpr UINT_PTR lkExitTimer{ 1 };
     constexpr UINT_PTR lkSiocRetryTimer{ 2 };
     constexpr UINT_PTR lkPsxRetryTimer{ 3 };
+    constexpr UINT_PTR lkConnectionWatchdogTimer{ 4 };
     constexpr auto lkExitSendTimeout{ 1'000ms };
     constexpr auto lkConnectionRetryDelay{ 1'000ms };
     constexpr auto lkInitialValueWait{ 1s };
     constexpr auto lkSyncLimit{ 2s };
     constexpr auto lkSiocListDisplayTime{ 5s };
+    constexpr auto lkConnectionCheckInterval{ 500ms };
+    constexpr auto lkIdleBeforeProbe{ 10s };
+    constexpr auto lkProbeTimeout{ 5s };
 
     constinit bool l_psxWritable{ false };
     constinit bool l_siocWritable{ false };
@@ -57,11 +62,36 @@ namespace nwk {
     const auto l_fromPSXPtr{ std::make_unique<FromPSXClient>() };
 
     enum class ExitReason {
-      None, UserClose, SiocClose, PsxClose, PsxExit, SiocFin, SystemError, SiocListComplete
+      None, UserClose, SiocClose, PsxClose, PsxExit, SiocFin, SystemError, SiocListComplete, PsxTimeout, SiocTimeout
     };
     constexpr std::array lkExitNames{
-      "", "E_USER_CLOSE", "E_IOCP_CLOSE", "E_PSX_CLOSE", "E_PSX_EXIT", "E_IOCP_FIN", "E_SYSTEM_ERROR", "E_SIOC_LIST_COMPLETE"
+      "", "E_USER_CLOSE", "E_IOCP_CLOSE", "E_PSX_CLOSE", "E_PSX_EXIT", "E_IOCP_FIN", "E_SYSTEM_ERROR", "E_SIOC_LIST_COMPLETE",
+      "E_PSX_TIMEOUT", "E_IOCP_TIMEOUT"
     };
+    struct ConnectionWatchdog {
+      auto reset(std::chrono::steady_clock::time_point now) noexcept -> void {
+        lastActivity_ = now;
+        awaitingResponse_ = false;
+      }
+
+      auto timedOut(ToTCPIPClient& client, const std::string& probe, std::chrono::steady_clock::time_point now) -> bool {
+        if (awaitingResponse_) {
+          return now - lastActivity_ >= lkProbeTimeout;
+        }
+        if (now - lastActivity_ >= lkIdleBeforeProbe) {
+          client.sendData(probe);
+          lastActivity_ = now;
+          awaitingResponse_ = true;
+        }
+        return false;
+      }
+
+    private:
+      std::chrono::steady_clock::time_point lastActivity_{};
+      bool awaitingResponse_{ false };
+    };
+    ConnectionWatchdog l_psxWatchdog;
+    ConnectionWatchdog l_siocWatchdog;
     constinit std::atomic l_exitReason{ ExitReason::None };
     enum class ExitPhase { WaitingForWorkers, Draining, Finished };
     constinit ExitPhase l_exitPhase{ ExitPhase::WaitingForWorkers };
@@ -404,7 +434,38 @@ namespace nwk {
 
     auto lf_startMainLoopIfReady() -> void {
       if (!lf_exitRequested() && g_siocparameters && !l_mainLoopThread.joinable() && l_psxWritable && l_siocWritable) {
+        const auto now = std::chrono::steady_clock::now();
+        l_psxWatchdog.reset(now);
+        l_siocWatchdog.reset(now);
+        if (SetTimer(g_gui.getMainWindow(), lkConnectionWatchdogTimer, static_cast<UINT>(lkConnectionCheckInterval.count()),
+                     nullptr) == 0) {
+          throw std::runtime_error(std::format("Could not start the connection watchdog timer (Windows error {})", GetLastError()));
+        }
         l_mainLoopThread = std::jthread(lf_mainLoop_as_Thread);
+      }
+    }
+
+    auto lf_checkConnections() -> void {
+      if (lf_exitRequested()) {
+        return;
+      }
+      const auto now = std::chrono::steady_clock::now();
+      // PSX replies to bang with its current values. SIOC acknowledges an empty
+      // registration request without adding variables to the existing subscription.
+      static const std::string psxProbe{ "bang\r\n"s };
+      static const std::string siocProbe{ "Arn.Inicio:\r\n"s };
+      if (l_psxWatchdog.timedOut(*l_toPSXPtr, psxProbe, now)) {
+        l_toPSXPtr->stopSending();
+        l_psxWritable = false;
+        g_gui.setPSXStatus(false);
+        g_gui.error("PSX did not respond to the connection check");
+        lf_requestExit(ExitReason::PsxTimeout);
+      } else if (l_siocWatchdog.timedOut(*l_toSIOCPtr, siocProbe, now)) {
+        l_toSIOCPtr->stopSending();
+        l_siocWritable = false;
+        g_gui.setSIOCStatus(false);
+        g_gui.error("SIOC did not respond to the connection check");
+        lf_requestExit(ExitReason::SiocTimeout);
       }
     }
 
@@ -439,8 +500,8 @@ namespace nwk {
         break;
 
       case FD_READ:    // Winsock ready for read
-        if (!lf_exitRequested()) {
-          l_toSIOCPtr->receive(*l_fromSIOCPtr);
+        if (!lf_exitRequested() && l_toSIOCPtr->receive(*l_fromSIOCPtr)) {
+          l_siocWatchdog.reset(std::chrono::steady_clock::now());
         }
         break;
 
@@ -470,8 +531,8 @@ namespace nwk {
         break;
 
       case FD_READ:    // Winsock ready for read
-        if (!lf_exitRequested()) {
-          l_toPSXPtr->receive(*l_fromPSXPtr);
+        if (!lf_exitRequested() && l_toPSXPtr->receive(*l_fromPSXPtr)) {
+          l_psxWatchdog.reset(std::chrono::steady_clock::now());
         }
         break;
 
@@ -587,6 +648,7 @@ namespace nwk {
       }
       KillTimer(window, lkSiocRetryTimer);
       KillTimer(window, lkPsxRetryTimer);
+      KillTimer(window, lkConnectionWatchdogTimer);
       l_startupThread.request_stop();
       l_mainLoopThread.request_stop();
       if ((l_startupThread.joinable() && !l_startupFinished.load())
@@ -673,6 +735,12 @@ namespace nwk {
             g_log.line("Timed out sending pending exit messages");
           }
           lf_finishExit(hWnd);
+        } else if (wParam == lkConnectionWatchdogTimer) {
+          try {
+            lf_checkConnections();
+          } catch (const std::exception& e) {
+            lf_systemError(e);
+          }
         } else if (wParam == lkSiocRetryTimer || wParam == lkPsxRetryTimer) {
           KillTimer(hWnd, wParam);
           try {

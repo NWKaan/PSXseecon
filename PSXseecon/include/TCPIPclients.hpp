@@ -139,7 +139,7 @@ namespace nwk {
     auto sendData(std::string const& str) const -> void;
     auto retrySendPending() const -> void;
     [[nodiscard]] auto hasPendingSend() const -> bool;
-    auto receive(FromTCPIPClient& decoder) -> void; // Call when data is available on the socket.
+    auto receive(FromTCPIPClient& decoder) -> bool; // True if it delivered a nonempty line.
     auto stopSending() noexcept -> void;
     auto closeConnection() noexcept -> void;
     virtual auto exit() -> void = 0;

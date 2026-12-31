@@ -302,22 +302,23 @@ namespace nwk {
 		tracked_send_time_.reset();
 	}
 
-	auto ToTCPIPClient::receive(FromTCPIPClient& decoder) -> void {
+	auto ToTCPIPClient::receive(FromTCPIPClient& decoder) -> bool {
 		const auto newbytes = recv(socket_, recv_buffer_, static_cast<int>(sizeof(recv_buffer_)), 0);
 		if (newbytes == SOCKET_ERROR) {
 			const auto error = WSAGetLastError();
 			if (error == WSAEWOULDBLOCK) {
-				return;
+				return false;
 			}
 			throw std::runtime_error(clientName_ + " receive: " + gf_errornum2String(error));
 		}
 		if (newbytes == 0) {
-			return;
+			return false;
 		}
 
 		pending_receive_.append(recv_buffer_, static_cast<size_t>(newbytes));
 		const std::string_view received{pending_receive_};
 		size_t consumed = 0;
+		bool receivedLine = false;
 		const auto discardConsumed = gsl::finally([&] { pending_receive_.erase(0, consumed); });
 		for (;;) {
 			const auto end = received.find('\n', consumed);
@@ -335,7 +336,9 @@ namespace nwk {
 			const auto message = received.substr(consumed, length);
 			consumed += length;  // A decoder exception also consumes the delivered line.
 			decoder.decodeMessage(message);
+			receivedLine |= message != "\n" && message != "\r\n";
 		}
+		return receivedLine;
 	}
 
 	auto ToTCPIPClient::shouldHandleEvent(SOCKET source, int event, int error) const -> bool {

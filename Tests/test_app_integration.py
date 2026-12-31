@@ -18,6 +18,7 @@ from check_mcp_hdg_live import ENCODERS, send_update, write_ssi_file
 EXECUTABLE = Path(__file__).resolve().parents[1] / "x64" / "Production" / "PSXseecon.exe"
 PSX_PORT = 10747
 TIMEOUT = 8
+CONNECTION_CHECK_TIMEOUT = 18
 HDG = ENCODERS["HDG"]
 
 
@@ -50,8 +51,8 @@ class Peer:
         self.messages.close()
         self.connection.close()
 
-    def expect_line(self, expected):
-        deadline = time.monotonic() + TIMEOUT
+    def expect_line(self, expected, timeout=TIMEOUT):
+        deadline = time.monotonic() + timeout
         recent = deque(maxlen=8)
         while time.monotonic() < deadline:
             self.connection.settimeout(max(0.001, deadline - time.monotonic()))
@@ -294,6 +295,47 @@ class ApplicationIntegrationTest(unittest.TestCase):
 
     def test_sioc_server_can_start_late(self):
         with self.running_application(late_peer="SIOC") as (process, psx, sioc, log):
+            self.close_application(process, psx, sioc, log)
+
+    def expect_connection_checks(self, psx, sioc):
+        psx.expect_line(b"bang\r\n", timeout=CONNECTION_CHECK_TIMEOUT)
+        sioc.expect_line(b"Arn.Inicio:\r\n", timeout=CONNECTION_CHECK_TIMEOUT)
+
+    def test_psx_timeout_notifies_sioc_when_psx_leaves_tcp_open(self):
+        with self.running_application() as (process, psx, sioc, log):
+            self.expect_connection_checks(psx, sioc)
+            # A fragment from PSX does not answer the check.
+            psx.send(b"Qi33=")
+            sioc.send(b"Arn.Vivo:\r\nArn.Resp:\r\n")
+            sioc.expect_line(b"Arn.Vivo:\r\n")
+            sioc.expect_line(b"Arn.Fin:\r\n")
+            self.assert_exited(process, log, "E_PSX_TIMEOUT")
+            self.assertIn("PSX did not respond to the connection check", log.read_text(encoding="utf-8"))
+            psx.expect_eof()
+            sioc.expect_eof()
+
+    def test_sioc_timeout_notifies_psx_when_sioc_leaves_tcp_open(self):
+        with self.running_application() as (process, psx, sioc, log):
+            self.expect_connection_checks(psx, sioc)
+            psx.send(b"Qi33=273\r\n")
+            psx.expect_line(b"exit\r\n")
+            self.assert_exited(process, log, "E_IOCP_TIMEOUT")
+            self.assertIn("SIOC did not respond to the connection check", log.read_text(encoding="utf-8"))
+            psx.expect_eof()
+            sioc.expect_eof()
+
+    def test_idle_connections_keep_running_when_both_servers_answer_checks(self):
+        with self.running_application() as (process, psx, sioc, log):
+            for heading in (274, 275):
+                self.expect_connection_checks(psx, sioc)
+                sioc.send(b"Arn.Vivo:\r\nArn.Resp:\r\n")
+                sioc.expect_line(b"Arn.Vivo:\r\n")
+                psx.send(f"Qi33={heading}\r\n".encode("ascii"))
+                expected_display = int(str(heading), 16)
+                sioc.expect_line(f"Arn.Resp:{HDG.display}={expected_display}:\r\n".encode("ascii"))
+
+            send_update(sioc.connection, HDG.control, -1)
+            psx.expect_line(b"Qh78=1\r\n")
             self.close_application(process, psx, sioc, log)
 
     def test_psx_tcp_disconnect_notifies_sioc(self):
