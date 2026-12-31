@@ -115,7 +115,7 @@ namespace nwk {
         "Qi219=bad\r\n", "Qi219=3.0\r\n", "Qi219=-2147483649\r\n",
       }) {
         SCOPED_TRACE(line);
-        EXPECT_THROW(receiver_.decodeMessage(line), std::invalid_argument);
+        EXPECT_THROW(receive({ line }), std::invalid_argument);
         EXPECT_FALSE(receiver_.hasBufferedUpdates());
       }
 
@@ -156,11 +156,11 @@ namespace nwk {
 
     TEST_F(FromPsxClientTest, IgnoresAnEmptyFuelQuantityRowAndAcceptsTheNextUpdate) {
       ASSERT_NO_FATAL_FAILURE(startReceiver({ Qcode::TankMain1 }));
-      EXPECT_NO_THROW(receiver_.decodeMessage("Qs438=\r\n"));
+      EXPECT_NO_THROW(receive({ "Qs438=\r\n" }));
       EXPECT_FALSE(receiver_.hasBufferedUpdates());
       expectOutput({});
 
-      receiver_.decodeMessage("Qs438=d300272;493261;493261;300272;88296;88296;0;0;0;359413;2127;\r\n");
+      receive({ "Qs438=d300272;493261;493261;300272;88296;88296;0;0;0;359413;2127;\r\n" });
       expectOutput({ { Qcode::TankMain1, 300272 } });
     }
 

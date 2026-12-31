@@ -146,6 +146,8 @@ namespace nwk {
       if (lf_waitForStop(stop, (std::min)(readyAt, deadline) - std::chrono::steady_clock::now())) {
         return false;
       }
+      // Decode the initial PSX rows before applying the first hardware values.
+      l_fromPSXPtr->decodeBufferedMessages();
       if (!siocRegistrationSent || readyAt > deadline) {
         g_log.line(std::format("Initial synchronisation deadline reached (SIOC registration sent: {}, SIOC updates buffered: {}, PSX updates buffered: {})",
             siocRegistrationSent, l_fromSIOCPtr->hasBufferedUpdates(), l_fromPSXPtr->hasBufferedUpdates()));
@@ -190,6 +192,7 @@ namespace nwk {
     }
 
     auto lf_processTick(bool periodicChecksDue) -> void {
+      l_fromPSXPtr->decodeBufferedMessages();
       l_fromPSXPtr->flushBuffer();
       lf_queueCduClearReleases();
       l_fromSIOCPtr->flushBuffer();

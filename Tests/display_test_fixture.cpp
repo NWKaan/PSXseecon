@@ -72,6 +72,7 @@ namespace nwk {
     for (const auto message : messages) {
       receiver_.decodeMessage(message);
     }
+    receiver_.decodeBufferedMessages();
   }
 
   auto test::DisplayReceiveFixture::flushAndCheckDisplays() -> std::vector<Output> {

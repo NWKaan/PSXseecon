@@ -8,6 +8,7 @@
 #include <gsl/util>
 
 #include <format>
+#include <future>
 #include <iterator>
 #include <limits>
 #include <memory>
@@ -31,7 +32,6 @@ namespace nwk {
         fromSioc_.flushBuffer();
       }
 
-    private:
       FromSiocClient fromSioc_;
     };
 
@@ -397,6 +397,27 @@ namespace nwk {
         "Qs117=0;1;0;2\r\nQh13=-1\r\nQs104=FwTMGAREFWtMG\r\n"
         "Qh13=1\r\nQs104=FwTMgAREFWtMG\r\n"
         "Qs117=0;1;2;2\r\nQs104=FwTMgAREFWtMg\r\nQh13=0\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, AppliesBothPeersUpdatesOnlyWhenProcessingTheirBuffers) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::P71A_01, Qcode::P71A_03 }));
+
+      auto receiveOnSocketThread = std::async(std::launch::async, [this] {
+        receiver_.decodeMessage("Qs4=nYbNybnnnnnnn\r\n");
+        fromSioc_.decodeMessage(std::format("Arn.Resp:{}=1:{}=1:\r\n",
+          gf_qcodeIndex(Qcode::P71A_01), gf_qcodeIndex(Qcode::P71A_03)));
+      });
+      ASSERT_NO_THROW(receiveOnSocketThread.get());
+
+      EXPECT_TRUE(g_str.at(gf_qcodeIndex(Qcode::Qs4)).empty());
+      EXPECT_TRUE(takePsxCommands().empty());
+      EXPECT_TRUE(fromSioc_.hasBufferedUpdate(Qcode::P71A_01));
+
+      receiver_.decodeBufferedMessages();
+      receiver_.flushBuffer();
+      fromSioc_.flushBuffer();
+      flushPsxUpdates();
+      EXPECT_EQ(finishPsxWire(), "Qs4=nYbNybnnnnnnn\r\nQs4=NYbNybnnnnnnn\r\nQs4=NYBNybnnnnnnn\r\nexit\r\n");
     }
 
     TEST_F(CollectionVarsTest, AppliesBothCircuitBreakersToQs4OnceThePsxRowIsComplete) {

@@ -73,21 +73,32 @@ namespace {
       return;
     }
 
-    const auto terminatorLength{line.ends_with("\r\n") ? 2U : 1U};
-    const auto messageLength{line.size() - terminatorLength};
-    if (messageLength == 0) {
+    line.remove_suffix(line.ends_with("\r\n") ? 2U : 1U);
+    if (line.empty()) {
+      return;
+    }
+    if (!line.starts_with('Q')) {
+      decodeNonQcode(line);
       return;
     }
 
-    try {
-      decodeOneMessage(line.substr(0, messageLength));
+    const std::lock_guard lock(pendingMessagesMutex_);
+    pendingMessages_.emplace_back(line);
+  }
+
+  auto FromPSXClient::decodeBufferedMessages() -> void {
+    std::vector<std::string> messages;
+    {
+      const std::lock_guard lock(pendingMessagesMutex_);
+      messages.swap(pendingMessages_);
     }
-    catch (const ExitPSXReceivedException&) {
-      throw;
-    }
-    catch (const std::exception& e) {
-      g_log.line(std::format("? {} {} {}\n", __func__, line, e.what()));
-      throw;
+    for (const auto& message : messages) {
+      try {
+        decodeQcode(message);
+      } catch (const std::exception& e) {
+        g_log.line(std::format("? {} {} {}", __func__, message, e.what()));
+        throw;
+      }
     }
   }
 
@@ -256,13 +267,7 @@ namespace {
     return nullptr;
   }
 
-  auto FromPSXClient::decodeOneMessage(std::string_view msg) -> void {
-    // decodeMessage only passes non-empty lines.
-    if (!msg.starts_with('Q')) {
-      decodeNonQcode(msg);
-      return;
-    }
-
+  auto FromPSXClient::decodeQcode(std::string_view msg) -> void {
     if (msg.size() < 4) {
       return;
     }

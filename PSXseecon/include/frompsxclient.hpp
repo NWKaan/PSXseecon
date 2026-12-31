@@ -14,9 +14,11 @@
 
 #include <array>
 #include <cstdint>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace nwk {
 	class Var;
@@ -30,12 +32,14 @@ namespace nwk {
 		auto initInicio(QcodeSet const& registeredvars, const VarPool& pool) -> void;
 		[[nodiscard]] auto demandCodes() const noexcept -> const QcodeVector&;
 		auto decodeMessage(std::string_view line) -> void override;
+		// Run on the processing thread before applying the buffered values.
+		auto decodeBufferedMessages() -> void;
 
 	protected:
 		auto flushElement(QcodeValueData const& e) -> void override;
 
 	private:
-		auto decodeOneMessage(std::string_view msg) -> void;
+		auto decodeQcode(std::string_view msg) -> void;
 
 		static auto canBeSkipped(std::string_view s) -> bool;
 		[[nodiscard]] auto leadingQiControl(Qcode q) const -> Var*;
@@ -100,6 +104,9 @@ namespace nwk {
     bool ToeBrakeRightVirtual_ = false;
 		bool Qs120T_ = false;
 		bool Qs357T_ = false;
+
+		std::mutex pendingMessagesMutex_;
+		std::vector<std::string> pendingMessages_;
 
 		int32_t ATActive_ = 0;
 		QcodeVector demandCodes_;
