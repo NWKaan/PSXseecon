@@ -1,6 +1,8 @@
 #include "config_test_fixture.hpp"
 #include "CfgPar.hpp"
 
+#include <gsl/util>
+
 namespace nwk {
   namespace {
     using CfgParTest = test::ConfigFileTest;
@@ -175,6 +177,48 @@ namespace nwk {
       port.setValue(10747);
 
       EXPECT_EQ(readFile(gkProductNameCfgPath), "# note\nPort=10747\nPortBackup=8092\n");
+    }
+
+    TEST_F(CfgParTest, PreservesTheConfigWhenWritingTheTemporaryFileFails) {
+      constexpr auto original = "Port=9000\n# note\n";
+      const std::filesystem::path log{ "cfg-test.log" };
+      writeConfig(original);
+      ASSERT_TRUE(g_log.openFile(log));
+
+      EXPECT_FALSE(gf_writeCfgFile(true, [](std::ostream& output) {
+        output << "Port=10";
+        output.setstate(std::ios::badbit);
+      }));
+
+      EXPECT_EQ(readFile(gkProductNameCfgPath), original);
+      g_log.closeFile();
+      EXPECT_NE(readFile(log).find("Could not finish writing the temporary file for PSXseecon.cfg"), std::string::npos);
+      EXPECT_EQ(std::distance(std::filesystem::directory_iterator("."), std::filesystem::directory_iterator{}), 2);
+
+      CfgInt port{ "Port", 0, 0, 65'535 };
+      port.setValue(10747);
+      EXPECT_EQ(readFile(gkProductNameCfgPath), "# note\nPort=10747\n");
+    }
+
+    TEST_F(CfgParTest, PreservesTheConfigAndRemovesTheTemporaryFileWhenReplacementIsBlocked) {
+      constexpr auto original = "Port=9000\n# note\n";
+      const std::filesystem::path log{ "cfg-test.log" };
+      writeConfig(original);
+      ASSERT_TRUE(g_log.openFile(log));
+      CfgInt port{ "Port", 0, 0, 65'535 };
+      {
+        const auto handle = CreateFileW(gkProductNameCfgPath.c_str(), GENERIC_READ, FILE_SHARE_READ,
+          nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        ASSERT_NE(handle, INVALID_HANDLE_VALUE);
+        const auto closeHandle = gsl::finally([handle] { CloseHandle(handle); });
+
+        EXPECT_NO_THROW(port.setValue(10747));
+        EXPECT_EQ(readFile(gkProductNameCfgPath), original);
+      }
+
+      g_log.closeFile();
+      EXPECT_NE(readFile(log).find("Could not replace PSXseecon.cfg"), std::string::npos);
+      EXPECT_EQ(std::distance(std::filesystem::directory_iterator("."), std::filesystem::directory_iterator{}), 2);
     }
 
     TEST_F(CfgParTest, SavingReplacesAllSpellingsOfTheSameKey) {

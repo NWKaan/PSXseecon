@@ -14,6 +14,8 @@
 #include <charconv>
 #include <cstdint>
 #include <format>
+#include <functional>
+#include <iosfwd>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -150,6 +152,8 @@ namespace nwk {
 		log();
 	}
 
+	// Publish the generated config only after the output stream closes successfully.
+	[[nodiscard]] auto gf_writeCfgFile(bool existingConfig, const std::function<void(std::ostream&)>& write) -> bool;
 	auto gf_updateCfgPar(std::string const& arg, std::string const& value) -> void;
 
 	template<typename T>
