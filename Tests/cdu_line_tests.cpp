@@ -31,6 +31,11 @@ namespace nwk::cdu {
       EXPECT_EQ(composeScreenLine(line, 1), line);
     }
 
+    TEST(CduTextLine, KeepsOnlyTheTextAndFontMarkersThatFitOnTheScreen) {
+      const auto visible = kFullWidthText + std::string(kColumns, '-');
+      EXPECT_EQ(composeScreenLine(visible + std::string(4096, '+'), 1), visible);
+    }
+
     TEST(CduTextLine, MapsAerowinxSpecialCharactersToDisplayGlyphs) {
       const auto expected = " cn^_ebd" + std::string(16, ' ') + std::string(kColumns, '+');
       EXPECT_EQ(composeScreenLine("_btulrod", 0), expected);
@@ -48,6 +53,11 @@ namespace nwk::cdu {
     TEST(CduColorLine, PreservesAllCodesInAFullWidthLine) {
       const std::string colors = "rgbwrgbwrgbwrgbwrgbwrgbw";
       EXPECT_EQ(composeColorLine(colors), colors);
+    }
+
+    TEST(CduColorLine, KeepsOnlyTheColorsThatFitOnTheScreen) {
+      const std::string visible(kColumns, 'g');
+      EXPECT_EQ(composeColorLine(visible + std::string(4096, 'r')), visible);
     }
   }
 }

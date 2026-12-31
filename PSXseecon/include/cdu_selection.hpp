@@ -8,60 +8,55 @@
 //
 
 #include "cdu_screen.hpp"
-
-#include <optional>
-#include <span>
-#include <vector>
-
 #include "qcode.hpp"
+
+#include <array>
+#include <cstddef>
+#include <string_view>
+#include <utility>
 
 namespace nwk::cdu {
   class Selection {
   public:
-    auto select(const std::size_t panel, std::span<const std::string> values, const bool lcd,
-                std::vector<LineUpdate>& pending) -> void {
-      const auto textStart = gf_qcodeIndex(textCodes_.at(panel));
-      const auto colorStart = gf_qcodeIndex(colorCodes_.at(panel));
-      std::vector<LineUpdate> replacement;
-      replacement.reserve(2 + (lcd ? 2 : 1) * kScreenRows);
-      replacement.push_back({ kBlankScreen, {}, {} });
-      for (std::uint32_t row = 0; row < kScreenRows; ++row) {
-        replacement.push_back({ row, composeScreenLine(values[textStart + row], row), {} });
-        if (lcd) {
-          replacement.push_back({ row + kScreenRows, {}, composeColorLine(values[colorStart + row]) });
-        }
-      }
-      replacement.push_back({ blanked_.at(panel) ? kBlankScreen : kWriteScreen, {}, {} });
-      pending.swap(replacement);
+    auto select(const std::size_t panel) noexcept -> void {
       selected_ = panel;
+      repaintPending_ = true;
     }
 
-    auto setBlanked(const std::size_t panel, const bool blank, std::vector<LineUpdate>& pending) -> void {
-      blanked_.at(panel) = blank;
-      if (selected_ == panel) {
-        pending.push_back({ blank ? kBlankScreen : kWriteScreen, {}, {} });
-      }
+    auto setBlanked(const std::size_t panel, const bool blank) -> void {
+      screens_.at(panel).setBlanked(blank);
+      repaintPending_ |= selected_ == panel;
     }
 
-    auto setLine(const Qcode code, std::string value, const bool isTextLine, std::span<std::string> values,
-                 std::vector<LineUpdate>& pending) const -> void {
-      auto& cached = values[gf_qcodeIndex(code)];
-      cached = std::move(value);
-      const auto offset = gf_qcodeNumber(code, isTextLine ? textCodes_.front() : colorCodes_.front());
-      if (selected_ == offset / kScreenRows) {
-        const auto row = offset % kScreenRows;
-        if (isTextLine) {
-          pending.push_back({ row, composeScreenLine(cached, row), {} });
-        } else {
-          pending.push_back({ row + kScreenRows, {}, composeColorLine(cached) });
-        }
+    auto setLine(const Qcode code, const std::string_view value, const bool lcd) -> void {
+      const bool isTextLine = code < Qcode::Qs500;
+      if (!isTextLine && !lcd) {
+        return;
       }
+
+      const auto offset = gf_qcodeNumber(code, isTextLine ? Qcode::Qs62 : Qcode::Qs500);
+      const auto panel = offset / kScreenRows;
+      const auto row = offset % kScreenRows;
+      auto& screen = screens_.at(panel);
+      if (isTextLine) {
+        screen.setText(row, value);
+      } else {
+        screen.setColor(row, value);
+      }
+      repaintPending_ |= selected_ == panel;
+    }
+
+    [[nodiscard]] auto selectedScreen() const -> const Screen& {
+      return screens_.at(selected_);
+    }
+
+    [[nodiscard]] auto takeRepaintRequest() noexcept -> bool {
+      return std::exchange(repaintPending_, false);
     }
 
   private:
-    static constexpr std::array textCodes_{ Qcode::Qs62, Qcode::Qs76, Qcode::Qs90 };
-    static constexpr std::array colorCodes_{ Qcode::Qs500, Qcode::Qs514, Qcode::Qs528 };
-    std::array<bool, textCodes_.size()> blanked_{ true, true, true };
-    std::optional<std::size_t> selected_;
+    std::array<Screen, 3> screens_;
+    std::size_t selected_{ 0 };
+    bool repaintPending_{ false };
   };
 }

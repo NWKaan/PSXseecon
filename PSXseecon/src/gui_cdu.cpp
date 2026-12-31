@@ -7,14 +7,10 @@
 //
 //
 #include "stdafx.hpp"
-#include "frompsxclient.hpp"
 #include "gui.hpp"
 #include "main.hpp"
 #include "readcfg.hpp"
 #include "vars.hpp"
-
-#include <iterator>
-#include <utility>
 
 namespace nwk {
 	using namespace std::literals;
@@ -60,15 +56,26 @@ namespace nwk {
 	};
 
 	auto Gui::paintCdu(HDC hdc) -> void {
-		applyCduUpdates();
+		// Copy the latest state under the lock and draw it without blocking new updates.
+		const auto screen = [this] {
+			const std::lock_guard lock(cduUpdatesMutex_);
+			return cduSelection_.selectedScreen();
+		}();
 		FillRect(hdc, &r_cdu_, kBlackBrush_);
-		if (!cduScreen_.blanked()) {
+		if (screen.blanked()) {
+			if (!cduWasBlanked_) {
+				g_log.line("BLANK screen");
+			}
+		} else {
 			CduDrawState state(hdc);
 			state.setBackgroundColor(kColBlack);
 			state.setBackgroundMode(OPAQUE);
 			state.setTextColor(cdu_green_);
-			writeCduScreen(state);
+			for (auto row{ 0U }; row < cdu::kScreenRows; ++row) {
+				writeCduLine(state, row, screen.line(row));
+			}
 		}
+		cduWasBlanked_ = screen.blanked();
 	}
 
 	auto Gui::myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void {
@@ -146,7 +153,6 @@ namespace nwk {
 				if (!hFontLarge_) {
 					g_log.line("? hFontLarge_  == NULL"s);
 				}
-				cduScreen_.resetDisplay(*g_CfgLCDCdu);
 				if (!*g_CfgCduBorder) {
 					SetWindowLongPtr(main_window_, GWL_STYLE, GetWindowLongPtr(main_window_, GWL_STYLE) & ~(WS_BORDER | WS_DLGFRAME | WS_THICKFRAME));
 				}
@@ -165,50 +171,29 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::applyCduUpdates() -> void {
-		std::vector<cdu::LineUpdate> ready;
-		{
-			const std::lock_guard lock(cduUpdatesMutex_);
-			ready.swap(updatesReadyToPaint_);
-		}
-		for (auto& update : ready) {
-			if (cduScreen_.apply(std::move(update), *g_CfgLCDCdu).redraw == cdu::Redraw::blank) {
-				g_log.line("BLANK screen");
-			}
-		}
-	}
-
 	auto Gui::changeCdu() -> void {
 		const std::lock_guard lock(cduUpdatesMutex_);
 		if (g_CfgCduScreen) {
 			const auto panel = *g_CfgCduLScreen ? LCR::left : (*g_CfgCduCScreen ? LCR::center : LCR::right);
-			cduSelection_.select(static_cast<size_t>(panel), g_str, *g_CfgLCDCdu, updates_);
+			cduSelection_.select(static_cast<size_t>(panel));
 		}
 	}
 
 	auto Gui::setCduBlankWrite(LCR screen, bool blank) -> void {
 		const std::lock_guard lock(cduUpdatesMutex_);
-		cduSelection_.setBlanked(static_cast<size_t>(screen), blank, updates_);
+		cduSelection_.setBlanked(static_cast<size_t>(screen), blank);
 	}
 
-	auto Gui::setCduLine(Qcode code, std::string value, bool isTextLine) -> void {
+	auto Gui::setCduLine(Qcode code, std::string_view value) -> void {
 		const std::lock_guard lock(cduUpdatesMutex_);
-		cduSelection_.setLine(code, std::move(value), isTextLine, g_str, updates_);
+		cduSelection_.setLine(code, value, *g_CfgLCDCdu);
 	}
 
 	auto Gui::requestCduRepaint() -> void {
 		{
 			const std::lock_guard lock(cduUpdatesMutex_);
-			if (updates_.empty()) {
+			if (!cduSelection_.takeRepaintRequest()) {
 				return;
-			}
-			if (updatesReadyToPaint_.empty()) {
-				updatesReadyToPaint_.swap(updates_);
-			} else {
-				// WM_PAINT can combine repaint requests from several processing ticks.
-				updatesReadyToPaint_.insert(updatesReadyToPaint_.end(),
-					std::make_move_iterator(updates_.begin()), std::make_move_iterator(updates_.end()));
-				updates_.clear();
 			}
 		}
 		requestRepaint();
@@ -228,10 +213,4 @@ namespace nwk {
 		}
 	}
 
-	auto Gui::writeCduScreen(CduDrawState& state) -> void {
-		for (auto i{ 0U }; i < cdu::kScreenRows; i++) {
-			const auto& line = cduScreen_.line(i);
-			writeCduLine(state, i, line);
-		}
-	}
 }

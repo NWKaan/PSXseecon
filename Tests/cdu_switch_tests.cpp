@@ -28,119 +28,113 @@ namespace nwk::cdu {
         setBlanked(right, false);
       }
 
-      void setText(const Qcode code, std::string value) {
-        selection_.setLine(code, std::move(value), true, values_, pending_);
+      void setText(const Qcode code, const std::string_view value) {
+        selection_.setLine(code, value, true);
       }
 
-      void setColor(const Qcode code, std::string value) {
-        selection_.setLine(code, std::move(value), false, values_, pending_);
+      void setColor(const Qcode code, const std::string_view value) {
+        selection_.setLine(code, value, true);
       }
 
       void setBlanked(const Panel panel, const bool blank) {
-        selection_.setBlanked(panel, blank, pending_);
+        selection_.setBlanked(panel, blank);
       }
 
-      void select(const Panel panel, const bool lcd = true) {
-        selection_.select(panel, values_, lcd, pending_);
+      void switchTo(const Panel panel) {
+        selection_.select(panel);
+        EXPECT_TRUE(selection_.takeRepaintRequest());
       }
 
-      auto paint(std::vector<LineUpdate>& batch, const bool lcd = true) -> Redraw {
-        Redraw redraw = Redraw::none;
-        for (auto& update : batch) {
-          redraw = screen_.apply(std::move(update), lcd).redraw;
-        }
-        batch.clear();
-        return redraw;
+      auto screen() const -> const Screen& {
+        return selection_.selectedScreen();
       }
 
-      auto switchTo(const Panel panel, const bool lcd = true) -> Redraw {
-        select(panel, lcd);
-        return paint(pending_, lcd);
+      void expectLine(const std::uint32_t row, const std::string_view text, const std::string_view color) {
+        EXPECT_EQ(screen().line(row).text, composeScreenLine(text, row));
+        EXPECT_EQ(screen().line(row).color, composeColorLine(color));
       }
 
-      void expectLine(const std::uint32_t row, const std::string& text, const std::string& color) {
-        EXPECT_EQ(screen_.line(row).text, composeScreenLine(text, row));
-        EXPECT_EQ(screen_.line(row).color, composeColorLine(color));
-      }
-
-      std::array<std::string, gf_qcodeIndex(Qcode::QsSIZE)> values_{};
-      std::vector<LineUpdate> pending_;
       Selection selection_;
-      Screen screen_;
     };
 
     TEST_F(CduSwitchTest, UsesFirstAndLastTextAndColorRowsOfEachSelectedPanel) {
-      EXPECT_EQ(switchTo(left), Redraw::full);
+      switchTo(left);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "LEFT FIRST", "r");
       expectLine(kLastRow, "LEFT LAST", "m");
 
-      EXPECT_EQ(switchTo(center), Redraw::full);
+      switchTo(center);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "CENTER FIRST", "c");
       expectLine(kLastRow, "CENTER LAST", "b");
 
-      EXPECT_EQ(switchTo(right), Redraw::full);
+      switchTo(right);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "RIGHT FIRST", "g");
       expectLine(kLastRow, "RIGHT LAST", "y");
 
-      EXPECT_EQ(switchTo(left), Redraw::full);
+      switchTo(left);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "LEFT FIRST", "r");
       expectLine(kLastRow, "LEFT LAST", "m");
     }
 
     TEST_F(CduSwitchTest, RemembersBlankingUpdatesForInactivePanels) {
-      ASSERT_EQ(switchTo(left), Redraw::full);
+      switchTo(left);
       setBlanked(center, true);
       setBlanked(right, true);
       setBlanked(right, false);
-      EXPECT_TRUE(pending_.empty());
-      EXPECT_FALSE(screen_.blanked());
+      EXPECT_FALSE(selection_.takeRepaintRequest());
+      EXPECT_FALSE(screen().blanked());
 
-      EXPECT_EQ(switchTo(center), Redraw::blank);
-      EXPECT_TRUE(screen_.blanked());
+      switchTo(center);
+      EXPECT_TRUE(screen().blanked());
       expectLine(kLastRow, "CENTER LAST", "b");
 
-      EXPECT_EQ(switchTo(right), Redraw::full);
-      EXPECT_FALSE(screen_.blanked());
+      switchTo(right);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kLastRow, "RIGHT LAST", "y");
 
-      EXPECT_EQ(switchTo(center), Redraw::blank);
+      switchTo(center);
+      EXPECT_TRUE(screen().blanked());
       setBlanked(center, false);
-      ASSERT_EQ(pending_.size(), 1U);
-      EXPECT_EQ(screen_.apply(std::move(pending_.front()), true).redraw, Redraw::full);
-      EXPECT_FALSE(screen_.blanked());
+      EXPECT_TRUE(selection_.takeRepaintRequest());
+      EXPECT_FALSE(screen().blanked());
       expectLine(kLastRow, "CENTER LAST", "b");
     }
 
-    TEST_F(CduSwitchTest, ReplacesOldUpdatesAndClearsColorsMissingFromTheNewPanel) {
-      ASSERT_EQ(switchTo(left), Redraw::full);
+    TEST_F(CduSwitchTest, ClearsColorsMissingFromTheNewPanel) {
+      switchTo(left);
       setText(Qcode::Qs62, "QUEUED LEFT");
       setColor(Qcode::Qs500, "m");
-      ASSERT_EQ(pending_.size(), 2U);
+      ASSERT_TRUE(selection_.takeRepaintRequest());
       setColor(Qcode::Qs514, "");
       setText(Qcode::Qs76, "NEW CENTER");
-      EXPECT_EQ(pending_.size(), 2U);
+      EXPECT_FALSE(selection_.takeRepaintRequest());
 
-      EXPECT_EQ(switchTo(center), Redraw::full);
+      switchTo(center);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "NEW CENTER", "");
       expectLine(kLastRow, "CENTER LAST", "b");
 
-      EXPECT_EQ(switchTo(left), Redraw::full);
+      switchTo(left);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "QUEUED LEFT", "m");
     }
 
     TEST_F(CduSwitchTest, RoutesUpdatesByPanelAcrossSeveralSelectionsBeforePainting) {
-      ASSERT_EQ(switchTo(left), Redraw::full);
+      switchTo(left);
       setText(Qcode::Qs62, "LEFT QUEUED");
       setColor(Qcode::Qs500, "a");
       setBlanked(left, true);
 
-      select(center);
+      switchTo(center);
       setColor(Qcode::Qs500, "m");
       setText(Qcode::Qs76, "CENTER QUEUED");
       setColor(Qcode::Qs514, "b");
       setBlanked(center, true);
 
-      select(right);
+      switchTo(right);
       setText(Qcode::Qs76, "CENTER LATE");
       setColor(Qcode::Qs514, "c");
       setText(Qcode::Qs90, "RIGHT NEW");
@@ -149,31 +143,34 @@ namespace nwk::cdu {
       setText(Qcode::Qs62, "LEFT LATE");
       setBlanked(left, false);
 
-      EXPECT_EQ(paint(pending_), Redraw::blank);
-      EXPECT_TRUE(screen_.blanked());
+      EXPECT_TRUE(selection_.takeRepaintRequest());
+      EXPECT_TRUE(screen().blanked());
       expectLine(kFirstRow, "RIGHT NEW", "w");
 
-      EXPECT_EQ(switchTo(center), Redraw::blank);
+      switchTo(center);
+      EXPECT_TRUE(screen().blanked());
       expectLine(kFirstRow, "CENTER LATE", "c");
-      EXPECT_EQ(switchTo(left), Redraw::full);
+      switchTo(left);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "LEFT LATE", "m");
 
-      ASSERT_EQ(switchTo(right), Redraw::blank);
+      switchTo(right);
+      ASSERT_TRUE(screen().blanked());
       setBlanked(right, false);
-      EXPECT_EQ(paint(pending_), Redraw::full);
+      EXPECT_TRUE(selection_.takeRepaintRequest());
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "RIGHT NEW", "w");
     }
 
-    TEST_F(CduSwitchTest, KeepsNewUpdatesSeparateFromABatchWaitingToBePainted) {
-      ASSERT_EQ(switchTo(left), Redraw::full);
-      select(center);
+    TEST_F(CduSwitchTest, KeepsThePaintSnapshotStableWhenNewUpdatesArrive) {
+      switchTo(center);
       setText(Qcode::Qs76, "CENTER SNAPSHOT");
       setColor(Qcode::Qs514, "c");
       setBlanked(center, true);
 
-      // Simulate the handoff to the painter before the next messages arrive.
-      std::vector<LineUpdate> handedOff;
-      handedOff.swap(pending_);
+      // WM_PAINT takes a copy before drawing outside the mutex.
+      ASSERT_TRUE(selection_.takeRepaintRequest());
+      const Screen painting = selection_.selectedScreen();
 
       setText(Qcode::Qs62, "LEFT LATE");
       setColor(Qcode::Qs500, "m");
@@ -181,29 +178,69 @@ namespace nwk::cdu {
       setText(Qcode::Qs90, "RIGHT LATE");
       setColor(Qcode::Qs528, "y");
       setBlanked(right, false);
-      EXPECT_TRUE(pending_.empty());
+      EXPECT_FALSE(selection_.takeRepaintRequest());
 
       setColor(Qcode::Qs514, "g");
       setText(Qcode::Qs76, "CENTER LATE");
       setBlanked(center, false);
-      ASSERT_EQ(pending_.size(), 3U);
-      EXPECT_EQ(paint(handedOff), Redraw::blank);
-      EXPECT_TRUE(screen_.blanked());
-      expectLine(kFirstRow, "CENTER SNAPSHOT", "c");
+      ASSERT_TRUE(selection_.takeRepaintRequest());
+      EXPECT_TRUE(painting.blanked());
+      EXPECT_EQ(painting.line(kFirstRow).text, composeScreenLine("CENTER SNAPSHOT", kFirstRow));
+      EXPECT_EQ(painting.line(kFirstRow).color, composeColorLine("c"));
+      EXPECT_FALSE(screen().blanked());
+      expectLine(kFirstRow, "CENTER LATE", "g");
 
-      EXPECT_EQ(switchTo(right), Redraw::full);
+      switchTo(right);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "RIGHT LATE", "y");
-      EXPECT_EQ(switchTo(left), Redraw::blank);
+      switchTo(left);
+      EXPECT_TRUE(screen().blanked());
       expectLine(kFirstRow, "LEFT LATE", "m");
-      EXPECT_EQ(switchTo(center), Redraw::full);
+      switchTo(center);
+      EXPECT_FALSE(screen().blanked());
       expectLine(kFirstRow, "CENTER LATE", "g");
     }
 
-    TEST_F(CduSwitchTest, UsesTextWithoutLcdColorsForTheLegacyGreenDisplay) {
-      EXPECT_EQ(switchTo(left, false), Redraw::full);
-      expectLine(kFirstRow, "LEFT FIRST", "");
-      EXPECT_EQ(switchTo(right, false), Redraw::full);
-      expectLine(kLastRow, "RIGHT LAST", "");
+    TEST_F(CduSwitchTest, PaintsOnlyTheLatestStateAfterManyRepaintRequests) {
+      switchTo(left);
+      for (int tick = 0; tick < 2000; ++tick) {
+        setText(Qcode::Qs62, "OLDER TEXT");
+        setColor(Qcode::Qs500, "r");
+        setBlanked(left, tick % 2 == 0);
+        ASSERT_TRUE(selection_.takeRepaintRequest());
+        ASSERT_FALSE(selection_.takeRepaintRequest());
+      }
+
+      setBlanked(left, true);
+      setColor(Qcode::Qs500, "c");
+      setText(Qcode::Qs62, "NEW TEXT");
+      setText(Qcode::Qs75, "UPDATED LAST LINE");
+      ASSERT_TRUE(selection_.takeRepaintRequest());
+      const Screen firstPaint = selection_.selectedScreen();
+      EXPECT_TRUE(firstPaint.blanked());
+      EXPECT_EQ(firstPaint.line(kFirstRow).text, composeScreenLine("NEW TEXT", kFirstRow));
+      EXPECT_EQ(firstPaint.line(kFirstRow).color, composeColorLine("c"));
+      EXPECT_EQ(firstPaint.line(kLastRow).text, composeScreenLine("UPDATED LAST LINE", kLastRow));
+      EXPECT_EQ(firstPaint.line(kLastRow).color, composeColorLine("m"));
+
+      setBlanked(left, false);
+      EXPECT_TRUE(selection_.takeRepaintRequest());
+      EXPECT_FALSE(screen().blanked());
+      expectLine(kFirstRow, "NEW TEXT", "c");
+    }
+
+    TEST(CduSelectionTest, IgnoresLcdColorsForTheLegacyGreenDisplay) {
+      Selection selection;
+      selection.select(right);
+      selection.setLine(Qcode::Qs103, "RIGHT LAST", false);
+      selection.setBlanked(right, false);
+      EXPECT_TRUE(selection.takeRepaintRequest());
+      selection.setLine(Qcode::Qs541, "g", false);
+      EXPECT_FALSE(selection.takeRepaintRequest());
+      const auto& screen = selection.selectedScreen();
+      EXPECT_FALSE(screen.blanked());
+      EXPECT_EQ(screen.line(kLastRow).text, composeScreenLine("RIGHT LAST", kLastRow));
+      EXPECT_TRUE(screen.line(kLastRow).color.empty());
     }
   }
 }

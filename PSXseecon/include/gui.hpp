@@ -19,7 +19,6 @@
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace nwk {
 
@@ -41,7 +40,7 @@ namespace nwk {
 
 		auto setCdu(const bool onoff) -> void;
 		auto setCduBlankWrite(LCR screen, bool blank) -> void;
-		auto setCduLine(Qcode code, std::string value, bool isTextLine) -> void;
+		auto setCduLine(Qcode code, std::string_view value) -> void;
 		auto requestCduRepaint() -> void;
 
 		auto setPSXStatus(const bool connected) noexcept -> void;
@@ -70,7 +69,7 @@ namespace nwk {
 
 	private:
 		// Construct the screen strings before allocating GDI handles.
-		cdu::Screen cduScreen_;
+		cdu::Selection cduSelection_;
 
 		static constexpr int32_t kTitleBarHeight{ 40 };
 		static constexpr int32_t kvo{ 7 };
@@ -107,19 +106,16 @@ namespace nwk {
 		auto writePSX(HDC hdc) -> void;
 		auto myTextOutCh(CduDrawState& state, const int32_t x, CONST int32_t y, const char c, const char color) -> void;
 		auto writeCduLine(CduDrawState& state, const uint32_t i, const cdu::ScreenLine& line) -> void;
-		auto writeCduScreen(CduDrawState& state) -> void;
-		auto applyCduUpdates() -> void;
 		auto writePort(HDC hdc, int32_t x, int32_t y) const -> void;
 		RECT r_cdu_;
 		uint32_t numofvars_{ 0 };
 		int32_t CDULineDistance_{ 0 };
 		bool cduActive_{ false };
+		bool cduWasBlanked_{ false };
 		HFONT hFontSmall_ = nullptr;
 		HFONT hFontLarge_ = nullptr;
 		bool SIOC_status_ = false;
 		std::mutex cduUpdatesMutex_;
-		std::vector<cdu::LineUpdate> updates_;
-		std::vector<cdu::LineUpdate> updatesReadyToPaint_;
 		COLORREF cdu_green_;
 		COLORREF lcd_cdu_amber_{ RGB(255, 0, 255) };
 		COLORREF lcd_cdu_blue_{ RGB(0, 0, 255) };
@@ -130,7 +126,6 @@ namespace nwk {
 
 		bool PSX_status_ = false;
 		std::string PSX_version_;
-		cdu::Selection cduSelection_;
 	};
 
 } // namespace nwk

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace nwk::cdu {
   inline constexpr std::size_t kScreenColumns{ 24 };
@@ -18,11 +19,12 @@ namespace nwk::cdu {
     return std::string(kScreenColumns, ' ') + std::string(kScreenColumns, '+');
   }
 
-  inline auto composeScreenLine(std::string line, const std::uint32_t row) -> std::string {
-    if (line.empty()) {
+  inline auto composeScreenLine(const std::string_view text, const std::uint32_t row) -> std::string {
+    if (text.empty()) {
       return blankScreenLine();
     }
 
+    std::string line(text.substr(0, 2 * kScreenColumns));
     if (line.size() < kScreenColumns) {
       // A short scratchpad line uses the large font at every position.
       line.resize(kScreenColumns, ' ');
@@ -51,7 +53,8 @@ namespace nwk::cdu {
     return line;
   }
 
-  inline auto composeColorLine(std::string line) -> std::string {
+  inline auto composeColorLine(const std::string_view colors) -> std::string {
+    std::string line(colors.substr(0, kScreenColumns));
     if (!line.empty() && line.size() < kScreenColumns) {
       line.resize(kScreenColumns, line.back());
     }

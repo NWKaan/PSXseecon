@@ -410,12 +410,8 @@ namespace {
         g_str[var] = std::move(s);
         (*varpool_[var]).act();   // yes, let it re-send its value (representing our SIOC variable state), NOTE: tested upon use was already done
       }
-    } else if (const bool isTextLine = q >= Qcode::Qs62 && q <= Qcode::Qs103;
-               isTextLine || (q >= Qcode::Qs500 && q <= Qcode::Qs541)) {
-      if (!isTextLine && !*g_CfgLCDCdu) {
-        return;
-      }
-      g_gui.setCduLine(q, std::move(s), isTextLine);
+    } else if ((q >= Qcode::Qs62 && q <= Qcode::Qs103) || (q >= Qcode::Qs500 && q <= Qcode::Qs541)) {
+      g_gui.setCduLine(q, s);
     } else if (q >= Qcode::Qs137 && q <= Qcode::Qs320) {
       constexpr auto offset{static_cast<uint32_t>(Qcode::MfAilLockout) - static_cast<uint32_t>(Qcode::Qs137)};
       if (varpool_[static_cast<size_t>(var) + static_cast<size_t>(offset)]) {  // are we using this Malfunction var?
