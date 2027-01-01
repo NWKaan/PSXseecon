@@ -18,6 +18,10 @@
 namespace nwk {
 	using namespace std::literals;
 
+	namespace {
+		constexpr uint16_t kDefaultPsxPort{10'747};
+	}
+
 #pragma warning(push)
 #pragma warning(disable:26426)
 	CfgBool g_CfgListSiocVars;
@@ -37,6 +41,7 @@ namespace nwk {
 		g_CfgCduScreenY, g_CfgCduColorR, g_CfgCduColorG, g_CfgCduColorB, g_CfgFontSize, g_CfgSmallFontYOffset, g_cduX, g_cduY, g_CfgkWindowX, g_CfgkWindowY;
 
 	CfgString g_CfgPSXHostAddress;
+	constinit uint16_t g_CfgPSXPort{ kDefaultPsxPort };
 
 	std::set<uint32_t> l_Qh_VarList;
 	std::set<uint32_t> l_Qi_VarList;
@@ -66,6 +71,7 @@ namespace nwk {
 		g_CfgkWindowY = { "MAIN_WINDOW_Y"s, 20, -30'000, 30'000 };
 
 		g_CfgPSXHostAddress = { "PSX_HOSTADDRESS"s, "" };
+		g_CfgPSXPort = kDefaultPsxPort;
 		g_CfgListSiocVars = { "LIST_SIOC_VARS"s, false };
 
 		g_CfgPSXseeconAsCduWindowWidth = { "PSXSEECON_AS_CDU_WIDTH"s, 900, 600, 1200 };
@@ -198,6 +204,7 @@ namespace nwk {
 
 	auto gf_getCfgData() -> void {
 		static const std::string kLocalHostIPAddressStr{ "127.0.0.1"s };
+		g_CfgPSXPort = kDefaultPsxPort;
 		if (TxtFileReader r1; !r1.openFile(gkProductNameCfgPath)) {
 			g_log.line("No "s + gkProductNameCfgPath.string() + " found, default values taken"s);
 			g_CfgPSXHostAddress.value_ = kLocalHostIPAddressStr;
@@ -263,6 +270,9 @@ namespace nwk {
 						g_CfgPSXHostAddress.arg_, gkProductNameCfgPath.string(), kLocalHostIPAddressStr));
 				} else {
 					g_log.line(g_CfgPSXHostAddress.arg_ + "=" + *g_CfgPSXHostAddress);
+				}
+				if (const auto port = gt_fromChars<uint16_t>(r1.findArgNumber("PSX_PORT"s)); port && *port != 0) {
+					g_CfgPSXPort = *port;
 				}
 
 				CfgString lCfgQhVarList{ "Qh_VarList"s, "" };

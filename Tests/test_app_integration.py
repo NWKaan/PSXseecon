@@ -140,14 +140,15 @@ class ApplicationIntegrationTest(unittest.TestCase):
         return process
 
     @contextmanager
-    def running_application(self, late_peer=None, extra_controls=(), initial_psx=b"", initial_outputs=()):
+    def running_application(self, late_peer=None, extra_controls=(), initial_psx=b"", initial_outputs=(), *, custom_psx_port=False):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
-            listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, PSX_PORT)}
+            listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, 0 if custom_psx_port else PSX_PORT)}
             for name, listener in listeners.items():
                 if name != late_peer:
                     listener.listen(1)
             sioc_port = listeners["SIOC"].getsockname()[1]
+            psx_port_setting = f"PSX_PORT={listeners['PSX'].getsockname()[1]}\n" if custom_psx_port else ""
             controls = {HDG.control, *extra_controls}
             displays = {HDG.display, *(number for number, _ in initial_outputs)}
             write_ssi_file(directory / "Integration.ssi", controls | displays)
@@ -155,7 +156,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 "CONFIG_FILE=Integration.ssi\n"
                 "IOCP_HOSTADDRESS=127.0.0.1\n"
                 f"IOCP_port={sioc_port}\n"
-                "PSX_HOSTADDRESS=127.0.0.1\n",
+                f"PSX_HOSTADDRESS=127.0.0.1\n{psx_port_setting}",
                 encoding="ascii",
             )
             process = self.start_application(stack, directory)
@@ -229,6 +230,16 @@ class ApplicationIntegrationTest(unittest.TestCase):
             psx.send(b"Qi33=274\r\n")
             sioc.expect_line(f"Arn.Resp:{HDG.display}={0x274}:\r\n".encode("ascii"))
 
+            self.close_application(process, psx, sioc, log)
+
+    def test_connects_to_the_configured_psx_port(self):
+        with self.running_application(custom_psx_port=True) as (process, psx, sioc, log):
+            psx_port = psx.connection.getsockname()[1]
+            self.assertNotEqual(psx_port, PSX_PORT)
+            self.assertIn(f"PSX_port={psx_port}", log.read_text(encoding="utf-8"))
+
+            send_update(sioc.connection, HDG.control, -1)
+            psx.expect_line(b"Qh78=1\r\n")
             self.close_application(process, psx, sioc, log)
 
     def test_startup_waits_for_each_valid_sioc_switch_value_before_resending(self):

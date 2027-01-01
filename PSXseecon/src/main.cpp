@@ -36,7 +36,6 @@ namespace nwk {
   constinit bool ControlVar::syncPhase_{ true };
 
   namespace {
-    constexpr uint16_t lkPSXport{ 10'747 };
     constexpr UINT_PTR lkExitTimer{ 1 };
     constexpr UINT_PTR lkSiocRetryTimer{ 2 };
     constexpr UINT_PTR lkPsxRetryTimer{ 3 };
@@ -393,7 +392,7 @@ namespace nwk {
     }
 
     auto lf_connectToPSX() -> void {
-      lf_connect(*l_toPSXPtr, "PSX", *g_CfgPSXHostAddress, lkPSXport, MSG_PSX_WINSOCK, lkPsxRetryTimer);
+      lf_connect(*l_toPSXPtr, "PSX", *g_CfgPSXHostAddress, g_CfgPSXPort, MSG_PSX_WINSOCK, lkPsxRetryTimer);
     }
 
     auto lf_connectToSIOC() -> void {
@@ -426,7 +425,7 @@ namespace nwk {
         g_log.line("\nSIOC parameters\n"s + parameters->toString());
         g_log.line("\nPSX parameters"s);
         g_log.line(" PSX_HOSTADDRESS="s + *g_CfgPSXHostAddress);
-        g_log.line(std::format(" PSX_port={}", lkPSXport));
+        g_log.line(std::format(" PSX_port={}", g_CfgPSXPort));
         lf_initVars(parameters->configfile.value_);
         if (lf_exitRequested() || stop.stop_requested()) {
           return;

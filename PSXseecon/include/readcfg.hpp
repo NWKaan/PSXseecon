@@ -39,6 +39,7 @@ namespace nwk {
 		g_CfgkWindowY;
 
 	extern CfgString g_CfgPSXHostAddress;
+	extern uint16_t g_CfgPSXPort;
 
 	auto gf_isQhvarlist(const uint32_t varnum) -> bool;
 	auto gf_isQivarlist(const uint32_t varnum) -> bool;

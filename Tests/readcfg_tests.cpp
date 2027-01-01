@@ -17,6 +17,7 @@ namespace nwk {
 
       void expectStartupDefaults() const {
         EXPECT_EQ(*g_CfgPSXHostAddress, "127.0.0.1");
+        EXPECT_EQ(g_CfgPSXPort, 10'747);
         EXPECT_FALSE(*g_CfgListSiocVars);
         EXPECT_FALSE(*g_CfgMONITOR_PSX_IN_Qh);
         EXPECT_FALSE(*g_CfgMONITOR_PSX_IN_Qi);
@@ -115,6 +116,39 @@ namespace nwk {
         writeConfig(std::format("PSX_HOSTADDRESS={}\n", invalid));
         gf_getCfgData();
         EXPECT_EQ(*g_CfgPSXHostAddress, "127.0.0.1");
+      }
+    }
+
+    TEST_F(ReadCfgTest, AcceptsNonDefaultPsxPortsAndBothTcpPortBoundaries) {
+      for (const auto port : { 1, 10'748, 65'535 }) {
+        SCOPED_TRACE(port);
+        writeConfig(std::format(" \tpsx_Port \t= {} \t\n", port));
+        gf_getCfgData();
+        EXPECT_EQ(g_CfgPSXPort, port);
+      }
+    }
+
+    TEST_F(ReadCfgTest, UsesTheDefaultPsxPortWhenTheSettingIsRemoved) {
+      writeConfig("PSX_PORT=10748\n");
+      gf_getCfgData();
+      ASSERT_EQ(g_CfgPSXPort, 10'748);
+
+      writeConfig("PSX_HOSTADDRESS=192.168.1.25\n");
+      gf_getCfgData();
+      EXPECT_EQ(g_CfgPSXPort, 10'747);
+      EXPECT_EQ(*g_CfgPSXHostAddress, "192.168.1.25");
+    }
+
+    TEST_F(ReadCfgTest, UsesTheDefaultPsxPortWhenTheSettingIsInvalid) {
+      for (const auto invalid : { "", " \t", "0", "-1", "65536", "99999999999", "abc", "10748x", "10.5" }) {
+        SCOPED_TRACE(invalid);
+        writeConfig("PSX_PORT=10748\n");
+        gf_getCfgData();
+        ASSERT_EQ(g_CfgPSXPort, 10'748);
+
+        writeConfig(std::format("PSX_PORT={}\n", invalid));
+        gf_getCfgData();
+        EXPECT_EQ(g_CfgPSXPort, 10'747);
       }
     }
 
