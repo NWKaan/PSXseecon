@@ -67,6 +67,7 @@ namespace nwk {
 		virtual auto getExpandedQcode() const -> std::string;
 		auto getQcode() const noexcept -> Qcode;
 		auto getValue() const noexcept -> int32_t;
+		virtual auto psxControlValue() const noexcept -> int32_t { return val_; }
 
 	protected:
 		Var(const Qcode var, std::string name);
@@ -273,7 +274,8 @@ namespace nwk {
 		AutoStart1234Var(const Qcode q, std::string const& name);
 		~AutoStart1234Var() = default;
 
-		auto act() -> void override;
+	private:
+		auto psxControlValue() const noexcept -> int32_t override;
 	};
 
 	class CollectionVar : public ControlVar {
@@ -323,7 +325,11 @@ namespace nwk {
 		QsCBLineVar(const Qcode q, std::string const& name, const uint32_t num_elements);
 		~QsCBLineVar() = default;
 
+		auto applyPsxRow(std::string row) -> void;
 		auto act() -> void override;
+
+	private:
+		auto updatePanel(bool sendUnchanged) -> void;
 	};
 
 	inline constexpr int32_t kRcpRotaryDeltaLimit{ 8 };
@@ -379,6 +385,9 @@ namespace nwk {
 		~QhEVACPshButtonsCollectionVar() = default;
 
 		auto act() -> void override;
+
+	private:
+		auto psxControlValue() const noexcept -> int32_t override;
 	};
 
 	class QhEVACSignalCmndsCollectionVar final : public CollectionVar {
@@ -394,7 +403,8 @@ namespace nwk {
 		QhRotSwitchCollectionVar(const Qcode q, std::string const& name);
 		~QhRotSwitchCollectionVar() = default;
 
-		auto act() -> void override;
+	private:
+		auto psxControlValue() const noexcept -> int32_t override;
 	};
 
 	class QhFireSwitchVar final : public CollectionVar {

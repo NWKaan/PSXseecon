@@ -14,6 +14,7 @@
 #include "rcp_display.hpp"
 #include "readcfg.hpp"
 #include "support.hpp"
+#include "topsxclient.hpp"
 #include "varpool.hpp"
 #include "vars.hpp"
 
@@ -415,9 +416,8 @@ namespace {
   auto FromPSXClient::decodeQs(const Qcode q, std::string s) -> void {
     const auto var{static_cast<uint32_t>(q)};
     if (q >= Qcode::Qs4 && q <= Qcode::Qs61) {
-      if (varpool_[var]) {  // are we using this Circuit Breaker var?
-        g_str[var] = std::move(s);
-        (*varpool_[var]).act(); // Apply the known SIOC positions to the PSX row.
+      if (auto* controller = varpool_[var]) {
+        static_cast<QsCBLineVar&>(*controller).applyPsxRow(std::move(s));
       }
     } else if ((q >= Qcode::Qs62 && q <= Qcode::Qs103) || (q >= Qcode::Qs500 && q <= Qcode::Qs541)) {
       g_gui.setCduLine(q, s);
@@ -1204,8 +1204,9 @@ namespace {
     }
     if (ptr) {  // are we using this var?
       if (isQh) {
-        if (*g_cfgDominance && lf_dominanceWanted(e.qcode) && ptr->hasSiocPosition()) {
-          (*ptr).act();  // re-send, momentary action switches too, except for the keyboard vars above
+        if (*g_cfgDominance && lf_dominanceWanted(e.qcode) && ptr->hasSiocPosition() &&
+            ptr->psxControlValue() != (value & ~gf_qhInfoMask(e.qcode))) {
+          ptr->act();
         }
       } else {  // Qi or Qs exp
         if (!(*ptr).needsCheck()) {
@@ -1213,8 +1214,9 @@ namespace {
         } // else: the object will check against the value in g_dbp[e.qcode];
       }
     }
-    if (const auto control = leadingQiControl(e.qcode); control && *g_cfgQiDominance && control->hasSiocPosition()) {
-      control->act();  // Re-send the SIOC control value after updating the database.
+    if (const auto control = leadingQiControl(e.qcode);
+        control && *g_cfgQiDominance && control->hasSiocPosition() && control->psxControlValue() != value) {
+      control->act();
     }
   }
 }

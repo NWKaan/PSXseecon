@@ -58,6 +58,10 @@ namespace nwk {
 		}
 	}
 
+	auto gf_qhInfoMask(Qcode q) noexcept -> int32_t {
+		return qhInfoMasks[gf_qcodeNumber(q, Qcode::Qh0)];
+	}
+
 	ToPSXClient::ToPSXClient() : ToTCPIPClient("ToPSX"s) {
 	}
 
@@ -111,7 +115,7 @@ namespace nwk {
 		} else if (q >= Qcode::Qh0 && q < Qcode::QhSIZE) {
 			const auto num = gf_qcodeNumber(q, Qcode::Qh0);
 			auto value = e.numericValue();
-			if (const auto mask = qhInfoMasks[num]; mask != 0) {
+			if (const auto mask = gf_qhInfoMask(q); mask != 0) {
 				auto& current = g_dbp.at(gf_qcodeIndex(q));
 				value = (current & mask) + value;
 				current = value;

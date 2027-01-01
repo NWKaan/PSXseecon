@@ -15,6 +15,8 @@
 #include <string>
 
 namespace nwk {
+	[[nodiscard]] auto gf_qhInfoMask(Qcode q) noexcept -> int32_t;
+
 	class ToPSXClient final : public ToTCPIPClient {
 	public:
 		ToPSXClient();

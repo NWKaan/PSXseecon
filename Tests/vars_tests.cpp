@@ -122,6 +122,10 @@ namespace nwk {
       const std::vector<Output> expected{ { Qcode::Qh6, 1 } };
       ASSERT_EQ(takePsxOutput(), expected);
 
+      receive({ "Qh6=1\r\n", "Qh6=1\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+
       receive({ "Qh6=0\r\n" });
       receiver_.flushBuffer();
       EXPECT_EQ(stormLight->getValue(), 1);
@@ -134,6 +138,27 @@ namespace nwk {
       EXPECT_EQ(stormLight->getValue(), 1);
       EXPECT_TRUE(takePsxOutput().empty());
       EXPECT_TRUE(takeSiocOutput().empty());
+    }
+
+    TEST_F(VarsTest, ResendsLeadingQiPositionOnlyWhenItDiffers) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::CfgAdfUpCtrl }));
+      receiveSioc(std::format("Arn.Resp:{}=1:\r\n", gf_qcodeIndex(Qcode::CfgAdfUpCtrl)));
+      const std::vector<Output> expected{ { Qcode::Qi2, 1 } };
+      ASSERT_EQ(takePsxOutput(), expected);
+
+      receive({ "Qi2=1\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qi2=0\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_EQ(takePsxOutput(), expected);
+
+      const auto restoreDominance = gsl::finally([previous = *g_cfgQiDominance] { g_cfgQiDominance.value_ = previous; });
+      g_cfgQiDominance.value_ = false;
+      receive({ "Qi2=0\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
     }
 
     TEST_F(VarsTest, ResendsSharedSwitchPositionOnlyAfterBothRegisteredContactsAreKnown) {
@@ -375,6 +400,24 @@ namespace nwk {
       EXPECT_EQ(finishPsxWire(), "Qh423=2\r\nQh423=3\r\nQh423=2\r\nQh423=0\r\nQh423=1\r\nexit\r\n");
     }
 
+    TEST_F(CollectionVarsTest, ComparesTheHeldEvacTestPositionAfterTheHornPulse) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::EvacHornPush, Qcode::EvacTestPress }));
+      const auto restoreSync = gsl::finally([previous = ControlVar::syncPhase_] { ControlVar::syncPhase_ = previous; });
+      ControlVar::syncPhase_ = false;
+      updateControls({ { Qcode::EvacTestPress, 1 }, { Qcode::EvacHornPush, 1 } });
+      const std::vector<Output> initial{ { Qcode::Qh423, 2 }, { Qcode::Qh423, 3 } };
+      ASSERT_EQ(takePsxOutput(), initial);
+
+      receive({ "Qh423=2\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qh423=0\r\n" });
+      receiver_.flushBuffer();
+      const std::vector<Output> expected{ { Qcode::Qh423, 2 } };
+      EXPECT_EQ(takePsxOutput(), expected);
+    }
+
     TEST_F(CollectionVarsTest, CombinesEvacSignalSwitchesAndPreservesPsxStatusBitsOnQh424) {
       ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::EvacSigPilot, Qcode::EvacSigFA }));
       const auto restoreDominance = gsl::finally([previous = *g_cfgDominance] { g_cfgDominance.value_ = previous; });
@@ -389,6 +432,36 @@ namespace nwk {
       flushPsxUpdates();
 
       EXPECT_EQ(finishPsxWire(), "Qh424=7\r\nQh424=15\r\nQh424=14\r\nQh424=6\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, IgnoresPsxOnlyStatusBitsWhenComparingSharedSwitchPositions) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::EvacSigPilot, Qcode::EvacSigFA }));
+      updateControls({ { Qcode::EvacSigPilot, 1 }, { Qcode::EvacSigFA, 1 } });
+      ASSERT_EQ(takePsxCommands().size(), 2);
+
+      receive({ "Qh424=11\r\n", "Qh424=13\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qh424=6\r\n" });
+      receiver_.flushBuffer();
+      flushPsxUpdates();
+      EXPECT_EQ(finishPsxWire(), "Qh424=15\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, ComparesEncodedGuardAndRotaryPositions) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::Qh220, Qcode::EcpNdModeCpMa }));
+      updateControls({ { Qcode::Qh220, 1 }, { Qcode::EcpNdModeCpMa, 1 } });
+      const std::vector<Output> expected{ { Qcode::Qh220, 2 }, { Qcode::Qh32, 2 } };
+      ASSERT_EQ(takePsxOutput(), expected);
+
+      receive({ "Qh220=2\r\n", "Qh32=2\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_TRUE(takePsxOutput().empty());
+
+      receive({ "Qh220=1\r\n", "Qh32=0\r\n" });
+      receiver_.flushBuffer();
+      EXPECT_EQ(takePsxOutput(), expected);
     }
 
     TEST_F(CollectionVarsTest, IsolatesInterleavedAdfRadarAndTcasSwitchUpdates) {
@@ -521,6 +594,18 @@ namespace nwk {
 
       EXPECT_EQ(finishPsxWire(),
         "Qs4=nYBNybnnnnnnn\r\nQs4=nYbNyBnnnnnnn\r\nQs4=nYBNyBnnnnnnn\r\nQs4=nYBNyBnnnnnnn\r\nexit\r\n");
+    }
+
+    TEST_F(CollectionVarsTest, OnlyResendsCircuitBreakerRowsThatNeedACorrection) {
+      ASSERT_NO_FATAL_FAILURE(startUpdates({ Qcode::P71A_03 }));
+      updateControls({ { Qcode::P71A_03, 1 } });
+
+      receive({ "Qs4=NYBNyBnnnnnnn\r\n", "Qs4=nYBNybnnnnnnn\r\n" });
+      EXPECT_TRUE(takePsxCommands().empty());
+
+      receive({ "Qs4=nYbNybnnnnnnn\r\n" });
+      flushPsxUpdates();
+      EXPECT_EQ(finishPsxWire(), "Qs4=nYBNybnnnnnnn\r\nexit\r\n");
     }
 
     TEST_F(CollectionVarsTest, MergesRcpEncoderStepsOnTheirOwnFieldAndKeepsSwitchesInOrder) {

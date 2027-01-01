@@ -360,6 +360,25 @@ class ApplicationIntegrationTest(unittest.TestCase):
         psx.expect_line(b"bang\r\n", timeout=CONNECTION_CHECK_TIMEOUT)
         sioc.expect_line(b"Arn.Inicio:\r\n", timeout=CONNECTION_CHECK_TIMEOUT)
 
+    def test_bang_reply_corrects_only_switches_that_differ(self):
+        storm_light, adf_option, breaker = 1006, 5002, 4002
+        with self.running_application(
+            extra_controls=(storm_light, adf_option, breaker),
+            initial_psx=b"Qh6=1\r\nQi2=1\r\nQs4=NYBNyBnnnnnnn\r\n",
+        ) as (process, psx, sioc, log):
+            sioc.send(f"Arn.Resp:{storm_light}=1:{adf_option}=1:{breaker}=1:\r\n".encode("ascii"))
+            for command in (b"Qh6=1\r\n", b"Qi2=1\r\n", b"Qs4=NYBNyBnnnnnnn\r\n"):
+                self.assertEqual(psx.messages.readline(), command)
+
+            self.expect_connection_checks(psx, sioc)
+            sioc.send(b"Arn.Resp:\r\n")
+            psx.send(b"Qh6=1\r\nQs4=NYBNyBnnnnnnn\r\nQi2=0\r\n")
+            self.assertEqual(psx.messages.readline(), b"Qi2=1\r\n")
+
+            psx.send(b"Qi2=1\r\nQh6=0\r\n")
+            self.assertEqual(psx.messages.readline(), b"Qh6=1\r\n")
+            self.close_application(process, psx, sioc, log)
+
     def test_psx_timeout_notifies_sioc_when_psx_leaves_tcp_open(self):
         with self.running_application() as (process, psx, sioc, log):
             self.expect_connection_checks(psx, sioc)

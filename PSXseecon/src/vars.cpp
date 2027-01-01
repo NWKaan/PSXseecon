@@ -136,7 +136,7 @@ namespace nwk {
 	}
 
 	auto ControlVar::act() -> void {
-		ControlVar::sendToPSX(val_);
+		ControlVar::sendToPSX(psxControlValue());
 	}
 
 	auto ControlVar::setValue(const int32_t v) -> void {
@@ -478,12 +478,8 @@ namespace nwk {
 	}
 
 
-	auto AutoStart1234Var::act() -> void {
-		if (1 == val_) {
-			sendToPSX(2);   // ON and guard open
-		} else {
-			sendToPSX(1);   // OFF and closed guard
-		}
+	auto AutoStart1234Var::psxControlValue() const noexcept -> int32_t {
+		return val_ == 1 ? 2 : 1; // ON with guard open, or OFF with guard closed.
 	}
 
 
@@ -657,11 +653,21 @@ namespace nwk {
 	}
 
 	auto QsCBLineVar::act() -> void {
-		auto& panel{ g_str[static_cast<uint32_t>(qcode_)] };
+		updatePanel(true);
+	}
+
+	auto QsCBLineVar::applyPsxRow(std::string row) -> void {
+		g_str[gf_qcodeIndex(qcode_)] = std::move(row);
+		updatePanel(false);
+	}
+
+	auto QsCBLineVar::updatePanel(bool sendUnchanged) -> void {
+		auto& panel{ g_str[gf_qcodeIndex(qcode_)] };
 		if (!siocPositionKnown_ || panel.size() < num_elements_) {
 			// Keep the SIOC values until PSX supplies a complete row.
 			return;
 		}
+		bool changed = false;
 		for (auto position{ 0U }; position < num_elements_; ++position) {
 			if (!hasSiocElementValue(position)) {
 				continue;
@@ -671,6 +677,7 @@ namespace nwk {
 				continue;
 			}
 			auto& state = panel.at(position);
+			const auto psxState = state;
 			switch (state) {
 			case 'n':
 			case 'N':
@@ -685,8 +692,11 @@ namespace nwk {
 				state = value == 0 ? 'b' : 'B';
 				break;
 			}
+			changed = changed || state != psxState;
 		}
-		sendToPSX(panel);
+		if (changed || sendUnchanged) {
+			sendToPSX(panel);
+		}
 	}
 
 
@@ -851,12 +861,14 @@ namespace nwk {
 	}
 
 
+	auto QhEVACPshButtonsCollectionVar::psxControlValue() const noexcept -> int32_t {
+		return (elements_[0] == 1 ? 1 : 0) | (elements_[1] == 1 ? (1 << 1) : 0);
+	}
+
 	auto QhEVACPshButtonsCollectionVar::act() -> void {
+		val_ = psxControlValue();
 		auto& hornButton = elements_.at(0);
-		const bool hornPressed = hornButton == 1;
-		const bool testPressed = elements_.at(1) == 1;
-		val_ = (hornPressed ? 1 : 0) | (testPressed ? (1 << 1) : 0);
-		if (hornPressed) {
+		if (hornButton == 1) {
 			hornButton = 0;
 		}
 		sendToPSX(val_);
@@ -890,8 +902,8 @@ namespace nwk {
 		CollectionVar(q, name, 1) {
 	}
 
-	auto QhRotSwitchCollectionVar::act() -> void {
-		sendToPSX(elements_.at(0));
+	auto QhRotSwitchCollectionVar::psxControlValue() const noexcept -> int32_t {
+		return elements_.front();
 	}
 
 
