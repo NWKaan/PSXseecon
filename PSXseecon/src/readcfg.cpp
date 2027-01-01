@@ -12,6 +12,7 @@
 #include "support.hpp"
 #include "vars.hpp"
 
+#include <algorithm>
 #include <set>
 #include <sstream>
 
@@ -20,6 +21,18 @@ namespace nwk {
 
 	namespace {
 		constexpr uint16_t kDefaultPsxPort{10'747};
+
+		auto lf_readPsxIdentityField(TxtFileReader& reader, const std::string& key, bool allowColon) -> std::string {
+			auto value = gf_removeLeadTrailSpaces(reader.findArgString(key));
+			const bool hasControlCharacter = std::ranges::any_of(value, [](unsigned char ch) {
+				return ch < 0x20 || ch == 0x7f;
+			});
+			if (hasControlCharacter || (!allowColon && value.contains(':'))) {
+				g_log.line("Ignoring invalid "s + key);
+				return {};
+			}
+			return value;
+		}
 	}
 
 #pragma warning(push)
@@ -42,6 +55,7 @@ namespace nwk {
 
 	CfgString g_CfgPSXHostAddress;
 	constinit uint16_t g_CfgPSXPort{ kDefaultPsxPort };
+	std::string g_CfgPSXClientId, g_CfgPSXClientDescription;
 
 	std::set<uint32_t> l_Qh_VarList;
 	std::set<uint32_t> l_Qi_VarList;
@@ -72,6 +86,8 @@ namespace nwk {
 
 		g_CfgPSXHostAddress = { "PSX_HOSTADDRESS"s, "" };
 		g_CfgPSXPort = kDefaultPsxPort;
+		g_CfgPSXClientId.clear();
+		g_CfgPSXClientDescription.clear();
 		g_CfgListSiocVars = { "LIST_SIOC_VARS"s, false };
 
 		g_CfgPSXseeconAsCduWindowWidth = { "PSXSEECON_AS_CDU_WIDTH"s, 900, 600, 1200 };
@@ -205,6 +221,8 @@ namespace nwk {
 	auto gf_getCfgData() -> void {
 		static const std::string kLocalHostIPAddressStr{ "127.0.0.1"s };
 		g_CfgPSXPort = kDefaultPsxPort;
+		g_CfgPSXClientId.clear();
+		g_CfgPSXClientDescription.clear();
 		if (TxtFileReader r1; !r1.openFile(gkProductNameCfgPath)) {
 			g_log.line("No "s + gkProductNameCfgPath.string() + " found, default values taken"s);
 			g_CfgPSXHostAddress.value_ = kLocalHostIPAddressStr;
@@ -274,6 +292,8 @@ namespace nwk {
 				if (const auto port = gt_fromChars<uint16_t>(r1.findArgNumber("PSX_PORT"s)); port && *port != 0) {
 					g_CfgPSXPort = *port;
 				}
+				g_CfgPSXClientId = lf_readPsxIdentityField(r1, "PSX_CLIENT_ID", false);
+				g_CfgPSXClientDescription = lf_readPsxIdentityField(r1, "PSX_CLIENT_DESCRIPTION", true);
 
 				CfgString lCfgQhVarList{ "Qh_VarList"s, "" };
 				lCfgQhVarList.readValue();

@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace nwk {
 	[[nodiscard]] auto gf_qhInfoMask(Qcode q) noexcept -> int32_t;
@@ -21,6 +22,7 @@ namespace nwk {
 	public:
 		ToPSXClient();
 		~ToPSXClient() = default;
+		auto sendClientName(std::string_view id, std::string_view description) const -> void;
 		auto demandFor(Qcode q) const -> void;
 		auto sendCduClearReleases() -> void;
 		auto exit() -> void override;

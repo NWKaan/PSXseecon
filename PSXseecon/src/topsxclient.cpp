@@ -65,6 +65,18 @@ namespace nwk {
 	ToPSXClient::ToPSXClient() : ToTCPIPClient("ToPSX"s) {
 	}
 
+	auto ToPSXClient::sendClientName(std::string_view id, std::string_view description) const -> void {
+		if (id.empty() && description.empty()) {
+			return;
+		}
+		const auto message = description.empty() ? std::format("clientName={}\r\n", id)
+			: std::format("clientName={}:{}\r\n", id, description);
+		sendData(message);
+		if (*g_CfgMONITOR_PSX_OUT) {
+			g_log.writeString(kSend + message);
+		}
+	}
+
 	template<typename T>
 	auto ToPSXClient::appendQMessage(char type, uint32_t num, const T& value) -> void {
 		std::format_to(std::back_inserter(flushbuf_), "Q{}{}={}\r\n", type, num, value);

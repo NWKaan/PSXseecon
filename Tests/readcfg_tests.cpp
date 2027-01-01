@@ -18,6 +18,8 @@ namespace nwk {
       void expectStartupDefaults() const {
         EXPECT_EQ(*g_CfgPSXHostAddress, "127.0.0.1");
         EXPECT_EQ(g_CfgPSXPort, 10'747);
+        EXPECT_TRUE(g_CfgPSXClientId.empty());
+        EXPECT_TRUE(g_CfgPSXClientDescription.empty());
         EXPECT_FALSE(*g_CfgListSiocVars);
         EXPECT_FALSE(*g_CfgMONITOR_PSX_IN_Qh);
         EXPECT_FALSE(*g_CfgMONITOR_PSX_IN_Qi);
@@ -137,6 +139,35 @@ namespace nwk {
       gf_getCfgData();
       EXPECT_EQ(g_CfgPSXPort, 10'747);
       EXPECT_EQ(*g_CfgPSXHostAddress, "192.168.1.25");
+    }
+
+    TEST_F(ReadCfgTest, ReadsOptionalPsxClientIdentityFieldsIndependently) {
+      writeConfig(" psx_client_id = PSC1 \t\nPSX_CLIENT_DESCRIPTION= PSXseecon: Captain \t\n");
+      gf_getCfgData();
+      EXPECT_EQ(g_CfgPSXClientId, "PSC1");
+      EXPECT_EQ(g_CfgPSXClientDescription, "PSXseecon: Captain");
+
+      writeConfig("PSX_CLIENT_DESCRIPTION=PSXseecon First Officer\n");
+      gf_getCfgData();
+      EXPECT_TRUE(g_CfgPSXClientId.empty());
+      EXPECT_EQ(g_CfgPSXClientDescription, "PSXseecon First Officer");
+
+      writeConfig("PSX_CLIENT_ID=PSC2\nPSX_CLIENT_DESCRIPTION=  \t\n");
+      gf_getCfgData();
+      EXPECT_EQ(g_CfgPSXClientId, "PSC2");
+      EXPECT_TRUE(g_CfgPSXClientDescription.empty());
+    }
+
+    TEST_F(ReadCfgTest, IgnoresAColonInTheClientIdAndControlCharactersInEitherField) {
+      writeConfig("PSX_CLIENT_ID=PSC:1\nPSX_CLIENT_DESCRIPTION=PSXseecon Captain\n");
+      gf_getCfgData();
+      EXPECT_TRUE(g_CfgPSXClientId.empty());
+      EXPECT_EQ(g_CfgPSXClientDescription, "PSXseecon Captain");
+
+      writeConfig("PSX_CLIENT_ID=PSC\t1\nPSX_CLIENT_DESCRIPTION=PSXseecon\tCaptain\n");
+      gf_getCfgData();
+      EXPECT_TRUE(g_CfgPSXClientId.empty());
+      EXPECT_TRUE(g_CfgPSXClientDescription.empty());
     }
 
     TEST_F(ReadCfgTest, UsesTheDefaultPsxPortWhenTheSettingIsInvalid) {

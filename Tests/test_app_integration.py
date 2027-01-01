@@ -139,7 +139,9 @@ class ApplicationIntegrationTest(unittest.TestCase):
         stack.callback(stop_process, process)
         return process
 
-    def start_network_application(self, stack, sioc_port, controls, displays, *, psx_port=None, monitor_psx_out=False):
+    def start_network_application(
+        self, stack, sioc_port, controls, displays, *, psx_port=None, monitor_psx_out=False, extra_config="",
+    ):
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
         psx_port_setting = f"PSX_PORT={psx_port}\n" if psx_port is not None else ""
         psx_monitor_setting = "MONITOR_PSX_OUT=1\n" if monitor_psx_out else ""
@@ -148,7 +150,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
             "CONFIG_FILE=Integration.ssi\n"
             "IOCP_HOSTADDRESS=127.0.0.1\n"
             f"IOCP_port={sioc_port}\n"
-            f"PSX_HOSTADDRESS=127.0.0.1\n{psx_port_setting}{psx_monitor_setting}",
+            f"PSX_HOSTADDRESS=127.0.0.1\n{psx_port_setting}{psx_monitor_setting}{extra_config}",
             encoding="ascii",
         )
         return self.start_application(stack, directory), directory / "Log.txt"
@@ -250,6 +252,24 @@ class ApplicationIntegrationTest(unittest.TestCase):
             send_update(sioc.connection, HDG.control, -1)
             psx.expect_line(b"Qh78=1\r\n")
             self.close_application(process, psx, sioc, log)
+
+    def test_announces_the_configured_client_name_when_psx_connects_before_sioc(self):
+        with ExitStack() as stack:
+            offline_sioc = bind_server(stack, 0)
+            psx_listener = bind_server(stack, 0)
+            psx_listener.listen(1)
+            process, log = self.start_network_application(
+                stack, offline_sioc.getsockname()[1], {HDG.control}, {HDG.display},
+                psx_port=psx_listener.getsockname()[1],
+                extra_config="PSX_CLIENT_ID=PSC1\nPSX_CLIENT_DESCRIPTION=PSXseecon Captain\n",
+            )
+            psx = Peer(stack, "PSX", psx_listener)
+            self.assertEqual(psx.messages.readline(), b"clientName=PSC1:PSXseecon Captain\r\n")
+
+            close_main_window(process.pid)
+            self.assertEqual(psx.messages.readline(), b"exit\r\n")
+            self.assert_exited(process, log, "E_USER_CLOSE")
+            psx.expect_eof()
 
     def test_strobe_switch_updates_are_sent_in_separate_psx_batches(self):
         strobe = 1180

@@ -12,6 +12,7 @@
 #include "qcode.hpp"
 
 #include <cstdint>
+#include <string>
 
 namespace nwk {
 	auto gf_getCfgData() -> void;
@@ -40,6 +41,7 @@ namespace nwk {
 
 	extern CfgString g_CfgPSXHostAddress;
 	extern uint16_t g_CfgPSXPort;
+	extern std::string g_CfgPSXClientId, g_CfgPSXClientDescription;
 
 	auto gf_isQhvarlist(const uint32_t varnum) -> bool;
 	auto gf_isQivarlist(const uint32_t varnum) -> bool;

@@ -549,6 +549,9 @@ namespace nwk {
       case FD_CONNECT:
         g_log.line("PSX connected"s);
         g_gui.setPSXStatus(true);
+        if (!lf_exitRequested()) {
+          l_toPSXPtr->sendClientName(g_CfgPSXClientId, g_CfgPSXClientDescription);
+        }
         break;
 
       case FD_WRITE:

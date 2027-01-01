@@ -43,6 +43,19 @@ namespace nwk {
       const bool savedRightCdu_{ g_CfgCduRScreen.value_ };
     };
 
+    TEST_F(ToPsxClientTest, SendsTheOptionalClientIdAndDescriptionAsOneLine) {
+      sender_->sendClientName("", "");
+      sender_->sendClientName("PSC1", "");
+      sender_->sendClientName("", "PSXseecon Captain");
+      sender_->sendClientName("PSC2", "PSXseecon First Officer");
+
+      EXPECT_EQ(finishWire(),
+        "clientName=PSC1\r\n"
+        "clientName=:PSXseecon Captain\r\n"
+        "clientName=PSC2:PSXseecon First Officer\r\n"
+        "exit\r\n");
+    }
+
     TEST_F(ToPsxClientTest, SendsMixedQhQiAndQsUpdatesInQueueOrder) {
       g_dbp.at(gf_qcodeIndex(Qcode::Qh78)) = 99;
 
