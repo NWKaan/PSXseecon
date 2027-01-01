@@ -140,7 +140,10 @@ class ApplicationIntegrationTest(unittest.TestCase):
         return process
 
     @contextmanager
-    def running_application(self, late_peer=None, extra_controls=(), initial_psx=b"", initial_outputs=(), *, custom_psx_port=False):
+    def running_application(
+        self, late_peer=None, extra_controls=(), initial_psx=b"", initial_outputs=(), *,
+        custom_psx_port=False, monitor_psx_out=False,
+    ):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
             listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, 0 if custom_psx_port else PSX_PORT)}
@@ -149,6 +152,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
                     listener.listen(1)
             sioc_port = listeners["SIOC"].getsockname()[1]
             psx_port_setting = f"PSX_PORT={listeners['PSX'].getsockname()[1]}\n" if custom_psx_port else ""
+            psx_monitor_setting = "MONITOR_PSX_OUT=1\n" if monitor_psx_out else ""
             controls = {HDG.control, *extra_controls}
             displays = {HDG.display, *(number for number, _ in initial_outputs)}
             write_ssi_file(directory / "Integration.ssi", controls | displays)
@@ -156,7 +160,7 @@ class ApplicationIntegrationTest(unittest.TestCase):
                 "CONFIG_FILE=Integration.ssi\n"
                 "IOCP_HOSTADDRESS=127.0.0.1\n"
                 f"IOCP_port={sioc_port}\n"
-                f"PSX_HOSTADDRESS=127.0.0.1\n{psx_port_setting}",
+                f"PSX_HOSTADDRESS=127.0.0.1\n{psx_port_setting}{psx_monitor_setting}",
                 encoding="ascii",
             )
             process = self.start_application(stack, directory)
@@ -241,6 +245,28 @@ class ApplicationIntegrationTest(unittest.TestCase):
             send_update(sioc.connection, HDG.control, -1)
             psx.expect_line(b"Qh78=1\r\n")
             self.close_application(process, psx, sioc, log)
+
+    def test_strobe_switch_updates_are_sent_in_separate_psx_batches(self):
+        strobe = 1180
+        expected_batches = []
+        with self.running_application(
+            extra_controls=(strobe,), initial_psx=b"Qh180=1\r\n",
+            custom_psx_port=True, monitor_psx_out=True,
+        ) as (process, psx, sioc, log):
+            for value in (0, 1, 0, 1):
+                command = f"Qh180={value}"
+                send_update(sioc.connection, strobe, value)
+                self.assertEqual(psx.messages.readline(), f"{command}\r\n".encode("ascii"))
+                expected_batches.append(f"> {command}")
+
+            self.close_application(process, psx, sioc, log)
+
+            # Only the first command in each PSX send batch has the > prefix.
+            strobe_commands = [
+                line for line in log.read_text(encoding="utf-8").splitlines()
+                if line.startswith(("> Qh180=", "Qh180="))
+            ]
+            self.assertEqual(strobe_commands, expected_batches)
 
     def test_startup_waits_for_each_valid_sioc_switch_value_before_resending(self):
         storm_light, adf_option = 1006, 5002
