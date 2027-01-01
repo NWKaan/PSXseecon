@@ -12,7 +12,7 @@ Extract the ZIP to a folder and run `Start PSXseecon.exe`. The launcher starts P
 
 ## Regression tests
 
-GitHub Actions runs the Production x64 build and both test suites. See the [workflow guide](Tests/README.md#github-actions) for when it runs, how to start it manually, and where to find the test results.
+Start the **Windows regression tests** workflow manually in GitHub Actions to run the Production x64 build and both test suites. See the [workflow guide](Tests/README.md#github-actions) for the controls and test results.
 
 The GoogleTest regression suite is part of the `PSXseecon.Tests` project in `PSXseecon.sln`. Restore the solution's NuGet packages and build the test project in **Production | x64**. From a PowerShell prompt at the repository root, run the executable on its own for the full suite or use `--gtest_filter` to select one test. See the [test project README](Tests/README.md) for prerequisites.
 

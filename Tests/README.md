@@ -2,7 +2,7 @@
 
 ## GitHub Actions
 
-GitHub runs **Windows regression tests** on pushes to `main` and branches under `ci/`, and when a pull request targeting `main` is opened, reopened, or receives new commits. The job builds **Production | x64**, runs GoogleTests, and runs the application integration tests against local PSX and SIOC test servers on the Windows runner. [Open the workflow runs](https://github.com/NWKaan/PSXseecon/actions/workflows/windows-regression.yml)
+The **Windows regression tests** workflow starts only on request. The job builds **Production | x64**, runs GoogleTests, and runs the application integration tests against local PSX and SIOC test servers on the Windows runner. [Open the workflow runs](https://github.com/NWKaan/PSXseecon/actions/workflows/windows-regression.yml)
 
 To run the checks manually, sign in with write access to the repository.
 
@@ -12,7 +12,7 @@ To run the checks manually, sign in with write access to the repository.
 
 Open the **Production x64** job to see the result and log for each step. If a run fails, open the first failed step. The build log shows compiler and linker errors, and the test logs show the names and output of failing tests. [GitHub guide to workflow logs](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs)
 
-For a temporary runner or download failure, choose **Re-run jobs** and then **Re-run failed jobs** on the run page. This tests the same commit again. After fixing the code, push the new commit and check its run. [GitHub guide to re-running jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+For a temporary runner or download failure, choose **Re-run jobs** and then **Re-run failed jobs** on the run page. This tests the same commit again. After fixing the code, push the new commit and start a new run for that branch. [GitHub guide to re-running jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
 ## Run GoogleTests locally
 
