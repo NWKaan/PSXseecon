@@ -29,5 +29,5 @@
 
 // info for resource building, can therefore not be replaced by const strings ...
 
-#define VER_FILEVERSION 4, 3, 0, 0
-#define VER_FILEVERSION_STR "4.3.0"
+#define VER_FILEVERSION 4, 4, 0, 0
+#define VER_FILEVERSION_STR "4.4.0"
