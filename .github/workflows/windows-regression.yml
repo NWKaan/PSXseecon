@@ -16,7 +16,7 @@ permissions:
 jobs:
   production-x64:
     name: Production x64
-    runs-on: windows-2025-vs2026
+    runs-on: windows-2025
     timeout-minutes: 20
 
     steps:
