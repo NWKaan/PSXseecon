@@ -128,7 +128,7 @@ namespace nwk {
 			myTextOut(hdc, x1, y1, kHostaddressStr);
 			myTextOut(hdc, x2, y1, *g_CfgPSXHostAddress);
 			writePort(hdc, x1, y2);
-			myTextOut(hdc, x2, y2, "10747"s);
+			myTextOut(hdc, x2, y2, std::format("{}", g_CfgPSXPort));
 
 			fillMiddleBorderLeft(hdc, PSX_status_ ? kGreenBrush_ : kRedBrush_);
 
