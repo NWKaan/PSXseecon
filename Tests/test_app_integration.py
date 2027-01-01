@@ -139,32 +139,37 @@ class ApplicationIntegrationTest(unittest.TestCase):
         stack.callback(stop_process, process)
         return process
 
+    def start_network_application(self, stack, sioc_port, controls, displays, *, psx_port=None, monitor_psx_out=False):
+        directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
+        psx_port_setting = f"PSX_PORT={psx_port}\n" if psx_port is not None else ""
+        psx_monitor_setting = "MONITOR_PSX_OUT=1\n" if monitor_psx_out else ""
+        write_ssi_file(directory / "Integration.ssi", controls | displays)
+        (directory / "PSXseecon.cfg").write_text(
+            "CONFIG_FILE=Integration.ssi\n"
+            "IOCP_HOSTADDRESS=127.0.0.1\n"
+            f"IOCP_port={sioc_port}\n"
+            f"PSX_HOSTADDRESS=127.0.0.1\n{psx_port_setting}{psx_monitor_setting}",
+            encoding="ascii",
+        )
+        return self.start_application(stack, directory), directory / "Log.txt"
+
     @contextmanager
     def running_application(
         self, late_peer=None, extra_controls=(), initial_psx=b"", initial_outputs=(), *,
         custom_psx_port=False, monitor_psx_out=False,
     ):
         with ExitStack() as stack:
-            directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="psxseecon-test-")))
             listeners = {"SIOC": bind_server(stack, 0), "PSX": bind_server(stack, 0 if custom_psx_port else PSX_PORT)}
             for name, listener in listeners.items():
                 if name != late_peer:
                     listener.listen(1)
             sioc_port = listeners["SIOC"].getsockname()[1]
-            psx_port_setting = f"PSX_PORT={listeners['PSX'].getsockname()[1]}\n" if custom_psx_port else ""
-            psx_monitor_setting = "MONITOR_PSX_OUT=1\n" if monitor_psx_out else ""
+            psx_port = listeners["PSX"].getsockname()[1] if custom_psx_port else None
             controls = {HDG.control, *extra_controls}
             displays = {HDG.display, *(number for number, _ in initial_outputs)}
-            write_ssi_file(directory / "Integration.ssi", controls | displays)
-            (directory / "PSXseecon.cfg").write_text(
-                "CONFIG_FILE=Integration.ssi\n"
-                "IOCP_HOSTADDRESS=127.0.0.1\n"
-                f"IOCP_port={sioc_port}\n"
-                f"PSX_HOSTADDRESS=127.0.0.1\n{psx_port_setting}{psx_monitor_setting}",
-                encoding="ascii",
+            process, log = self.start_network_application(
+                stack, sioc_port, controls, displays, psx_port=psx_port, monitor_psx_out=monitor_psx_out,
             )
-            process = self.start_application(stack, directory)
-            log = directory / "Log.txt"
             try:
                 peers = {
                     name: Peer(stack, name, listener)
@@ -388,6 +393,25 @@ class ApplicationIntegrationTest(unittest.TestCase):
     def test_psx_server_can_start_late(self):
         with self.running_application(late_peer="PSX") as (process, psx, sioc, log):
             self.close_application(process, psx, sioc, log)
+
+    def test_window_close_during_psx_retries_notifies_sioc(self):
+        with ExitStack() as stack:
+            sioc_listener = bind_server(stack, 0)
+            sioc_listener.listen(1)
+            # Reserve the PSX port without listening so every connection attempt is refused.
+            offline_psx = bind_server(stack, 0)
+            process, log = self.start_network_application(
+                stack, sioc_listener.getsockname()[1], {HDG.control}, {HDG.display},
+                psx_port=offline_psx.getsockname()[1],
+            )
+            sioc = Peer(stack, "SIOC", sioc_listener)
+            sioc.expect_line(f"Arn.Inicio:{HDG.control}:\r\n".encode("ascii"))
+            self.wait_for_repeated_refusal(process, log, "PSX")
+
+            close_main_window(process.pid)
+            sioc.expect_line(b"Arn.Fin:\r\n")
+            self.assert_exited(process, log, "E_USER_CLOSE")
+            sioc.expect_eof()
 
     def test_sioc_server_can_start_late(self):
         with self.running_application(late_peer="SIOC") as (process, psx, sioc, log):
